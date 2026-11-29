@@ -7743,7 +7743,9 @@ void loop() {
             parkGSub = 4; parkGOdBorde = od; parkRumboRef = parkGRumbo;
             Serial.print("G BORDE madera 2 od="); Serial.print(od, 0); Serial.print(" r="); Serial.println(r, 0);
           }
-          if (parkGSub == 0 && fabsf(r - PARK_G_PARED_MM) <= 40.0f) parkGErr = r - PARK_G_PARED_MM;   // solo pared: ni bajadas de madera ni huecos
+          { static float rPrev = -1.0f;   // pared: lecturas 150-500 sin salto > 40 mm (la bajada de la madera 1 salta; 456: a 265 el filtro +-40 dejaba sin correccion)
+            if (parkGSub == 0 && r > 150.0f && r < 500.0f && rPrev > 0.0f && fabsf(r - rPrev) <= 40.0f) parkGErr = r - PARK_G_PARED_MM;
+            rPrev = (parkGSub == 0) ? r : -1.0f; }
         }
         if (parkGSub == 3 && od - parkGOdBorde >= 150.0f) {   // no vio el borde: lo supone 40 mm despues de la bajada
           parkGSub = 4; parkGOdBorde += 40.0f; parkRumboRef = parkGRumbo; Serial.println("G borde no visto: supuesto bajada+40");
