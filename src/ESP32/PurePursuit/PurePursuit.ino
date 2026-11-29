@@ -5021,6 +5021,33 @@ float parkPlanHolgura(float w, float h, float thDeg, bool soloFrente = false) {
   return best;
 }
 
+// Marco de entrada por el borde de la madera visto en reversa (GEOM CW).
+static bool parkGeomCwEntrada() {
+  return PARK_G_GEOM_CW_PLAN && PARK_GEOM_ANCLA_LOCAL && parkGeomModo
+      && parkDirecto && !direccionIzquierda && parkGeomAnclaSec >= 0
+      && PARK_PL_RECTA && PARK_PL_WF > 0.0f;
+}
+
+static constexpr float PARK_GEOM_CW_RADIO_MM = 160.0f;
+static constexpr float PARK_GEOM_CW_ANG_DEG = 58.0f;
+static constexpr float PARK_GEOM_CW_W_MM = 43.0f;   // objetivo longitudinal al salir del arco INT
+static constexpr float PARK_GEOM_CW_H_MM = 110.0f;  // reserva recorrido lateral para enderezar en el zigzag
+static constexpr float PARK_GEOM_CW_COAST_MM = 25.0f;
+
+// Retroceso longitudinal de EXT, recta e INT, hasta el corte de T2.
+static float parkGeomCwRetroceso(float h, float t0, float t) {
+  const float r = PARK_GEOM_CW_RADIO_MM;
+  const float t2 = PARK_PL_T2 * DEG_TO_RAD;
+  const float rectaH = h - PARK_GEOM_CW_H_MM - r * (cosf(t0) + cosf(t2) - 2.0f * cosf(t));
+  return r * (2.0f * sinf(t) - sinf(t0) - sinf(t2)) + max(rectaH, 0.0f) / tanf(t);
+}
+
+static float parkGeomCwMaxT1(float h, float t0, float lo) {
+  const float t2 = PARK_PL_T2 * DEG_TO_RAD;
+  const float cosMax = (cosf(t0) + cosf(t2) - (h - PARK_GEOM_CW_H_MM) / PARK_GEOM_CW_RADIO_MM) * 0.5f;
+  return acosf(constrain(cosMax, cosf(80.0f * DEG_TO_RAD), cosf(lo)));
+}
+
 // Angulo th1 del plan RECTA: arco EXT (radio RI) hasta th1, recta, arco INT de vuelta a 0; desde (w0,h0) llega a (wf,hf).
 float parkPlanT1Solve(float w0, float h0, float th0Deg, float wf, float hf, float rExt, float rInt) {
   float dW = w0 - wf, dH = h0 - hf, t0 = th0Deg * DEG_TO_RAD, th = 1.05f;
@@ -9145,12 +9172,22 @@ void loop() {
         }
         // rumbo hacia la pared proporcional a la altura que falta (th negativo = nariz a la pared); anguloGyro: + = izquierda
         float thCmd = -constrain(PARK_REV_KH * (ph - PARK_REV_H0), 0.0f, 20.0f);
+        const bool geomCw = parkGeomCwEntrada();
+        // Acerca el eje a la banda de escaneo una vez pasada la madera.
+        if (geomCw && pw >= 250.0f) thCmd = -constrain(0.50f * (ph - 305.0f), 0.0f, 30.0f);
         servoRumboPark(direccionIzquierda ? thCmd : -thCmd);
         setMotor(PARK_REV_AVANCE_PWM);
         // para donde la recta a PARK_REV_TH1 (arco EXT + recta + arco INT) llega a (WF, HEND): w = WF + R(2 sin t) + (h-HEND-2R(1-cos t))/tan t
         float t1 = PARK_REV_TH1 * 0.0174533f;
         float wStop = PARK_PL_WF + 2.0f * PARK_PL_RI * sinf(t1) + max(ph - PARK_PL_HEND - 2.0f * PARK_PL_RI * (1.0f - cosf(t1)), 0.0f) / tanf(t1);
         if (parkGeomModo && PARK_GEOM_WSTOP > 0.0f) wStop = PARK_GEOM_WSTOP;
+        if (geomCw) {
+          const float rumbo = parkThCarril();
+          const float t0 = isfinite(rumbo) ? rumbo * DEG_TO_RAD : 0.0f;
+          const float lo = 25.0f * DEG_TO_RAD;
+          const float t = fminf(PARK_GEOM_CW_ANG_DEG * DEG_TO_RAD, parkGeomCwMaxT1(ph, t0, lo));
+          wStop = PARK_GEOM_CW_W_MM + parkGeomCwRetroceso(ph, t0, t) - PARK_GEOM_CW_COAST_MM;
+        }
         bool senalAdelante = distF_filtrada > 0 && distF_filtrada <= PARK_REV_DF_CM && fabsf(parkThCarril()) <= 12.0f && millis() - parkFaseMs > 300;   // la senal de la entrada del cuadrante esta delante del cajon
         if (!parkRevAnc && (pw >= wStop + PARK_REV_SIN_ANCLA_MM || senalAdelante || millis() - parkFaseMs > 6000)) { parkRevCaeAU(senalAdelante ? "senal adelante" : "sin ver la madera"); break; }
         const bool limiteAvance = senalAdelante || millis() - parkFaseMs > 6000;
@@ -9498,8 +9535,9 @@ void loop() {
         // El rumbo de la pared medido con los sonares trae hasta ~10 grados de error; el del carril (pose del tapete) no.
         if (PARK_PL_THLANE && !isnan(parkThCarril())) th = parkThCarril();
         const bool arcoCalibrado = PARK_PL_ARCO_CALIBRADO && PARK_PL_RECTA && parkDirecto && !parkRevModo;
-        const float rInt = arcoCalibrado ? PARK_PL_RI_INT_MM : PARK_PL_RI;
-        const float hFinal = arcoCalibrado ? PARK_PL_ARCO_H_MM : PARK_PL_HEND;
+        const bool geomCw = parkGeomCwEntrada();
+        const float rInt = geomCw ? PARK_GEOM_CW_RADIO_MM : (arcoCalibrado ? PARK_PL_RI_INT_MM : PARK_PL_RI);
+        const float hFinal = geomCw ? PARK_GEOM_CW_H_MM : (arcoCalibrado ? PARK_PL_ARCO_H_MM : PARK_PL_HEND);
         if (!parkPlanMov) {
           // Parado: elige sentido y volante del tramo que viene y deja que las ruedas lleguen.
           int i = parkPlanI; if (PARK_PL_ZZ && i >= 2 && i <= 5) i = 6;
@@ -9531,8 +9569,29 @@ void loop() {
               if (parkDirecto && h0 < PARK_PL_H_BAJA_MM) wf += PARK_PL_WF_H_BAJA;   // entrada muy pegada a la pared (n4 s24 h0 268): el plan se queda sin altura para la recta y la cola roza el poste 2
               // Deja la nariz pasar por fuera de la punta de la segunda madera.
               if (arcoCalibrado) wf = PARK_PL_ARCO_W_MM;
-              float t = parkPlanT1Solve(w0, h0, th, wf, hFinal, PARK_PL_RI, rInt);
-              parkPlanT1 = min(max(t - (h0 > PARK_REV_ALTA_H ? PARK_REV_LEAD_ALTA : PARK_PL_LEAD), 20.0f), PARK_PL_T1_MAX);
+              float t;
+              if (geomCw) {
+                // En la rama con recta positiva, el retroceso disminuye al abrir el arco.
+                // Resuelve dentro de esa rama usando la pose ya detenida.
+                const float t0 = th * DEG_TO_RAD;
+                float lo = 25.0f * DEG_TO_RAD;
+                float hi = parkGeomCwMaxT1(h0, t0, lo);
+                if (w0 - PARK_GEOM_CW_W_MM < parkGeomCwRetroceso(h0, t0, hi)) {
+                  parkRevCaeAU("entrada GEOM CW sin recta factible");
+                  break;
+                }
+                for (int k = 0; k < 12; ++k) {
+                  const float mid = 0.5f * (lo + hi);
+                  if (parkGeomCwRetroceso(h0, t0, mid) > w0 - PARK_GEOM_CW_W_MM) lo = mid;
+                  else hi = mid;
+                }
+                t = 0.5f * (lo + hi) * RAD_TO_DEG;
+                // El corte anticipado deja el arco cerca de T1 al llegar el servo al centro.
+                parkPlanT1 = t + 2.0f;
+              } else {
+                t = parkPlanT1Solve(w0, h0, th, wf, hFinal, PARK_PL_RI, rInt);
+                parkPlanT1 = min(max(t - (h0 > PARK_REV_ALTA_H ? PARK_REV_LEAD_ALTA : PARK_PL_LEAD), 20.0f), PARK_PL_T1_MAX);
+              }
               if (!parkDirecto && !parkGeomModo && isfinite(rutaPgf) && alongSalidaMm() > rutaPgf - PARK_PL_U_PG_BACK_MM)
                 parkPlanT1 = min(parkPlanT1, PARK_PL_U_PG_TH_MAX);
               Serial.print("PARK plan T1 w0="); Serial.print(w0, 0); Serial.print(" h0="); Serial.print(h0, 0);
@@ -9707,7 +9766,7 @@ void loop() {
           }
         }
 #endif
-        if (!fin && PARK_PL_ZZ_FRONT_GUARD && PARK_PL_ZZ && parkPlanI >= 6
+        if (!fin && PARK_PL_ZZ_FRONT_GUARD && PARK_PL_ZZ && parkPlanI >= (geomCw ? 2 : 6)
             && parkPlanDir > 0 && encVelMmS > 0.0f) {
           // Reserva este corte adicional para los tramos tardíos. Un eco
           // longitudinal puede llegar después que la esquina. Evalúa
