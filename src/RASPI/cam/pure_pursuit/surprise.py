@@ -253,13 +253,20 @@ class SurpriseInterpreter:
                 if candidate in (50, 150) and (foot is None or (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX > (C.SURPRISE_TALL_MAX_MM if candidate == 150 else max_mm)):
                     candidate = None
                 track = None
+                # orillas442: al pie sin piso o en la orilla la distancia salta 200-260 mm entre cuadros y el track se partía.
+                # Y si el mismo seat ya tiene racha de votos en la ventana: el pie de la señal chica se mueve más de 140 mm entre cuadros.
+                racha = seat is not None and any(t.seat == seat and t.votes and t.visible == color and self.frame-t.last <= 5 for t in self.tracks)
+                gate = max(140.0, float(C.SURPRISE_EDGE_TRACK_MM)) if C.SURPRISE_EDGE_TRACK_MM and (edge or not supported or racha) else 140.0
                 if point is not None:
                     choices = [(math.dist(point, t.point), i, t) for i, t in enumerate(self.tracks)
                                if i not in used and t.visible == color and self.frame-t.last <= 5
                                and (t.seat is None or seat is None or t.seat == seat)]
                     if choices:
-                        distance, i, nearest = min(choices, key=lambda item: item[0])
-                        if distance < 140:
+                        # Con la compuerta abierta (orilla o sin piso) gana el track más reciente: uno viejo y más cerca
+                        # le quitaba el cuadro al chico activo (orillas442, W/T2 cuadro 219).
+                        order = (lambda item: (-item[2].last, item[0])) if gate > 140.0 else (lambda item: item[0])
+                        distance, i, nearest = min(choices, key=order)
+                        if distance < gate:
                             track = nearest
                             used.add(i)
                     if track is None:
