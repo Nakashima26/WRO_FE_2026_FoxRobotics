@@ -2057,7 +2057,7 @@ unsigned long parkSTofMs = 0, parkSPausa = 0, parkSThMs = 0;
 // Cada PARK_G_LOG_MS imprime "G,ms,fase,sub,od_mm,yaw_deg,servo,tL,tR,tB,tF,v" (yaw + = izquierda,
 // relativo al rumbo de la recta). Logger/mando en la PC: scripts/parking_geo/guiado.py. false = carrera normal.
 const bool    PARK_TEST_GUIADO = true;
-PARK_AJ float PARK_G_PARED_MM  = 327.0f;  // orillas445: hueco ~30 cm (era 287)
+PARK_AJ float PARK_G_PARED_MM  = 287.0f;  // ToF antes de la madera 1 (445: ~291). Los 327 eran DESPUES de la madera 2 con el rumbo abierto
 //  // lectura del ToF lateral a seguir (hueco 26 cm + 27.3 del montaje)
 PARK_AJ int   PARK_G_PWM       = 95;
 PARK_AJ float PARK_G_KP        = 0.05f;   // grados de rumbo por mm de error a la pared
@@ -2079,6 +2079,13 @@ PARK_AJ float PARK_R_T2        = 3.0f;    // en el guiado la reversa INT sigue h
 int   parkRLeg = 0; bool parkRMov = false; float parkROd0 = 0;
 int   parkGSub = 0, parkGSrv = 0, parkGMarca = 0;
 float parkGOd0 = 0, parkGOdB1 = 0, parkGRef = 0, parkGErr = 0, parkGRumbo = 0;
+float parkGPared = -1.0f;   // lectura de pared reciente (EMA, solo pared limpia): las maderas se detectan RELATIVAS a esto
+float parkGI = 0.0f;        // integral del rumbo (servo): 461 se quedo +2.5 grados con P solo (servo 70 = recto real)
+PARK_AJ float PARK_G_BAJADA_MM = 100.0f;  // madera = lectura <= pared - esto (461: madera 2 en 176 con pared 370; el 160 fijo no la vio)
+PARK_AJ float PARK_G_SUBIDA_MM = 50.0f;   // fin de madera (hueco) = lectura >= pared - esto
+PARK_AJ float PARK_G_KI        = 2.0f;    // servo por grado*s
+PARK_AJ float PARK_G_I_MAX     = 12.0f;   // tope de la integral (servo)
+
 unsigned long parkGTofMs = 0, parkGLogMs = 0;
 int   parkGPiSeq = -1, parkGPiCmd = 0;   // mando de la Pi (gsq/gsv): 1 i, 2 d, 3 c, 4 m, 5 z; 0 = ya aplicado
 bool                 parkSinULinea               = false;
@@ -3355,7 +3362,7 @@ bool parkFinTramo(float mm, unsigned long ms) {
 #if FOX_TOF && FOX_ENCODER
 // ── Log del parking hacia la Pi (Serial2): sale en el "esp" del _tele.jsonl ─────────────────────────
 // PL  cada PARK_PLOG_MS durante las fases 60/61/70/50-59:
-//     PL,ms,fase,tramo,srv,dir,pwm,od(mm*10),v(mm/s),yaw(deg*100, anguloGyro),ref(deg*100),tL,tR,tB,tF,edadL,edadR,edadB,edadF,perdidos
+//     PL,ms,fase,tramo,srv,dir,pwm,od(mm*10),v(mm/s),yaw(deg*100, anguloGyro),ref(deg*100),tL,tR,tB,tF,edadL,edadR,edadB,edadF,perdidos,pared(mm),integral(servo*10)
 // PEV en cada evento (madera, corte de tramo, fin): PEV,ms,fase,tramo,motivo,od(mm*10),yaw*100,tL,tR,tB,tF,v
 // Solo escribe si cabe en el buffer de TX (no bloquea el loop); los que no caben cuentan en "perdidos".
 const bool          PARK_PLOG    = true;
@@ -3377,10 +3384,11 @@ void parkPLog() {
   if (millis() - parkPLogMs < PARK_PLOG_MS) return;
   parkPLogMs = millis();
   char b[160];
-  const int n = snprintf(b, sizeof(b), "PL,%lu,%d,%d,%d,%d,%d,%ld,%d,%ld,%ld,%d,%d,%d,%d,%d,%d,%d,%d,%lu\n",
+  const int n = snprintf(b, sizeof(b), "PL,%lu,%d,%d,%d,%d,%d,%ld,%d,%ld,%ld,%d,%d,%d,%d,%d,%d,%d,%d,%lu,%d,%d\n",
     millis(), parkFase, parkPLogTramo(), ultimoServo, motorDirActual, pwmActual,
     lroundf(odomMmF * 10.0f), (int)lroundf(encVelMmS), lroundf(anguloGyro * 100.0f), lroundf(parkRumboRef * 100.0f),
-    tofMm[0], tofMm[1], tofMm[2], tofMm[3], parkPLogEdad(0), parkPLogEdad(1), parkPLogEdad(2), parkPLogEdad(3), parkPLogPerd);
+    tofMm[0], tofMm[1], tofMm[2], tofMm[3], parkPLogEdad(0), parkPLogEdad(1), parkPLogEdad(2), parkPLogEdad(3), parkPLogPerd,
+    (int)lroundf(parkGPared), (int)lroundf(parkGI * 10.0f));
   if (n > 0 && Serial2.availableForWrite() > n) Serial2.write((const uint8_t *)b, n); else parkPLogPerd++;
 }
 void parkPEv(const char *motivo) {
@@ -3613,7 +3621,7 @@ void iniciarParkGuiado() {
   resetParkScan();
   const int l = tofMm[0], r = tofMm[1];
   parkParedEsIzquierda = (l > 0 && (r <= 0 || l < r));
-  parkFase = 60; parkGSub = 0; parkGRef = anguloGyro; parkGRumbo = anguloGyro; parkGErr = 0;
+  parkFase = 60; parkGSub = 0; parkGRef = anguloGyro; parkGRumbo = anguloGyro; parkGErr = 0; parkGPared = -1.0f; parkGI = 0.0f;
   parkGOd0 = odomMmF; parkGOdB1 = 0; parkGSrv = centroServo; parkGMarca = 0; parkFaseMs = millis();
   Serial.print("G INICIO: pared "); Serial.print(parkParedEsIzquierda ? "IZQUIERDA" : "DERECHA");
   Serial.print(" tL="); Serial.print(l); Serial.print(" tR="); Serial.println(r);
@@ -7770,15 +7778,15 @@ void loop() {
         const float r = (float)tofMm[side], od = odomMmF - parkGOd0;
         bool parar = false; const char *why = "";
         if (nuevo && r > 0) {
-          if (parkGSub == 0 && r <= PARK_G_TABLA_MM && od > 30.0f) {
+          if (parkGSub == 0 && parkGPared > 0.0f && r <= parkGPared - PARK_G_BAJADA_MM && od > 30.0f) {
             parkGSub = 1; parkGOdB1 = od; parkGRumbo = parkGRef;   // maderas: rumbo recto del arranque (orillas447: la bajada de la madera 1 entro al error y lo abrio +5 grados)
             parkPEv("MADERA1");
             Serial.print("G MADERA 1 od="); Serial.print(od, 0); Serial.print(" r="); Serial.println(r, 0);
-          } else if (parkGSub == 1 && r > PARK_G_TABLA_MM + 60.0f) {
+          } else if (parkGSub == 1 && r >= parkGPared - PARK_G_SUBIDA_MM) {
             parkGSub = 2;
             parkPEv("HUECO");
             Serial.print("G HUECO od="); Serial.print(od, 0); Serial.print(" r="); Serial.println(r, 0);
-          } else if (parkGSub == 2 && r <= PARK_G_TABLA_MM && od - parkGOdB1 >= 200.0f) {
+          } else if (parkGSub == 2 && r <= parkGPared - PARK_G_BAJADA_MM && od - parkGOdB1 >= 200.0f) {
             if (PARK_G_AUTO == 2) {   // REPLAY: el tramo 0 (adelante 139 mm) cuenta desde esta bajada, sin parar
               parkFase = 70; parkRLeg = 0; parkRMov = true; parkROd0 = odomMmF; parkFaseMs = millis(); parkRumboRef = parkGRef;   // paralelo = rumbo del arranque
               parkPEv("MADERA2");
@@ -7793,8 +7801,11 @@ void loop() {
             Serial.print("G BORDE madera 2 od="); Serial.print(od, 0); Serial.print(" r="); Serial.println(r, 0);
           }
           { static float rPrev = -1.0f;   // pared: lecturas 150-500 sin salto > 40 mm (la bajada de la madera 1 salta; 456: a 265 el filtro +-40 dejaba sin correccion)
-            if (parkGSub == 0 && r > 150.0f && r < 500.0f && rPrev > 0.0f && fabsf(r - rPrev) <= 40.0f) parkGErr = r - PARK_G_PARED_MM;
-            rPrev = (parkGSub == 0) ? r : -1.0f; }
+            const bool limpia = r > 150.0f && r < 600.0f && rPrev > 0.0f && fabsf(r - rPrev) <= 40.0f;
+            if (parkGSub == 0 && limpia && r < 500.0f) parkGErr = r - PARK_G_PARED_MM;
+            if ((parkGSub == 0 || parkGSub == 2) && limpia && (parkGPared < 0.0f || r > parkGPared - PARK_G_BAJADA_MM))
+              parkGPared = parkGPared < 0.0f ? r : 0.8f * parkGPared + 0.2f * r;
+            rPrev = (parkGSub == 0 || parkGSub == 2) ? r : -1.0f; }
         }
         if (parkGSub == 3 && od - parkGOdBorde >= 150.0f) {   // no vio el borde: lo supone 40 mm despues de la bajada
           parkGSub = 4; parkGOdBorde += 40.0f; parkRumboRef = parkGRumbo; Serial.println("G borde no visto: supuesto bajada+40");
@@ -7821,7 +7832,16 @@ void loop() {
           break;
         }
         motorAdelante();
-        servoRumboPark(parkGSub == 0 ? parkGRef + haciaPared * constrain(PARK_G_KP * parkGErr, -PARK_G_ANG_MAX, PARK_G_ANG_MAX) : parkGRumbo);
+        {   // rumbo PI (servoRumboPark es solo P: quedaba ~2.5 grados chueco porque el recto real no es centroServo)
+          const float obj = parkGSub == 0 ? parkGRef + haciaPared * constrain(PARK_G_KP * parkGErr, -PARK_G_ANG_MAX, PARK_G_ANG_MAX) : parkGRumbo;
+          static unsigned long tI = 0;
+          const float dt = (tI == 0 || millis() - tI > 100UL) ? 0.0f : (millis() - tI) * 0.001f; tI = millis();
+          const float e = obj - anguloGyro;
+          parkGI = constrain(parkGI + PARK_G_KI * e * dt, -PARK_G_I_MAX, PARK_G_I_MAX);
+          float out = PARK_KP_ANG * e - PARK_KD_RATE * gyroRate + parkGI;
+          out = constrain(out, (float)-PARK_SERVO_MAX, (float)PARK_SERVO_MAX);
+          escribirServo(constrain(centroServo + (int)lroundf(out), SERVO_MIN_DEG, SERVO_MAX_DEG));
+        }
         setMotor(PARK_G_PWM);
         parkGLog();
         break;

@@ -11,7 +11,7 @@ import math
 import sys
 
 PL_CAMPOS = ["ms", "fase", "tramo", "srv", "dir", "pwm", "od", "v", "yaw", "ref",
-             "tL", "tR", "tB", "tF", "aL", "aR", "aB", "aF", "perd"]
+             "tL", "tR", "tB", "tF", "aL", "aR", "aB", "aF", "perd", "pared", "integ"]
 PEV_CAMPOS = ["ms", "fase", "tramo", "motivo", "od", "yaw", "tL", "tR", "tB", "tF", "v"]
 
 
@@ -24,8 +24,9 @@ def leer(path):
             continue
         for _t, l in j.get("esp") or []:
             p = l.strip().split(",")
-            if p[0] == "PL" and len(p) == len(PL_CAMPOS) + 1:
-                d = {k: int(v) for k, v in zip(PL_CAMPOS, p[1:])}
+            if p[0] == "PL" and len(p) in (len(PL_CAMPOS) - 1, len(PL_CAMPOS) + 1):
+                d = {k: 0 for k in PL_CAMPOS}
+                d.update({k: int(v) for k, v in zip(PL_CAMPOS, p[1:])})
                 d["od"] /= 10.0; d["yaw"] /= 100.0; d["ref"] /= 100.0
                 pl.append(d)
             elif p[0] == "PEV" and len(p) == len(PEV_CAMPOS) + 1:
