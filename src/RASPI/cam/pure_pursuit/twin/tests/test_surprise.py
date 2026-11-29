@@ -384,3 +384,16 @@ def test_clipped_normal_does_not_set_seat_memory(monkeypatch, flag, cut, expecte
     monkeypatch.setattr(C, "SURPRISE_CLIP_NO_NORMAL_MEM", flag)
     assert _seat_memory_ok(100, cut) is expected
     assert _seat_memory_ok(50, cut) is True
+
+
+def test_magenta_top_trim_keeps_only_red_face(monkeypatch):
+    # orillas458-459: el recuadro de un rojo chico incluía el pilar magenta de delante (90 mm en vez de 50).
+    from pure_pursuit.surprise import _magenta_top_trim
+    image = np.full((120, 120, 3), 185, dtype=np.uint8)
+    image[10:30, 20:50] = (48, 43, 79)       # magenta oscuro arriba: H 176, S 116, V 79
+    image[30:50, 20:50] = (33, 44, 142)      # rojo brillante abajo: H 3, S 196, V 142
+    trimmed = _magenta_top_trim(image, (20, 10, 30, 40))
+    assert trimmed == (20, 30, 30, 20)
+    # sin magenta arriba (solo rojo) no se recorta
+    image[10:30, 20:50] = 185
+    assert _magenta_top_trim(image, (20, 10, 30, 40)) is None

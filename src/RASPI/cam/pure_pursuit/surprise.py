@@ -130,6 +130,25 @@ def estimate_height(bev, box, frame_shape, *, camera_height=None, camera_ground=
     return z
 
 
+def _magenta_top_trim(image, box):
+    """Recorta el magenta de arriba de un recuadro rojo (orillas458-459: el recuadro de un rojo chico de 50 mm
+    cubría también el pilar magenta de delante y medía 90 mm). None si no hay esa forma."""
+    x, y, w, h = box
+    hsv = cv2.cvtColor(image[y:y+h, x:x+w], cv2.COLOR_BGR2HSV).astype(np.int32)
+    hue, sat, val = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    red = (hue <= 8) & (sat >= 110) & (val >= 40) & (val <= 235)
+    mag = (hue >= 165) & (hue <= 179) & (sat >= 90) & (val <= 160)
+    rows = np.flatnonzero(red.sum(axis=1) >= .35*w)
+    if not rows.size:
+        return None
+    r0, r1 = int(rows[0]), int(rows[-1])
+    if r0 < .15*h or h-1-r1 > .10*h or r1-r0+1 < 6:
+        return None
+    if mag[:r0].sum() < .20*r0*w:          # lo de arriba tiene que ser magenta, no cielo ni pared
+        return None
+    return (x, y+r0, w, r1-r0+1)
+
+
 def _seat_memory_ok(candidate, cut):
     """False si el 100 visto cortado (orilla o sin piso) no debe fijar la memoria del seat."""
     return not (C.SURPRISE_CLIP_NO_NORMAL_MEM and candidate == 100 and cut)
@@ -198,6 +217,17 @@ class SurpriseInterpreter:
                     z = estimate_height(bev, box, shape) if magenta >= .6 and bright < .2 else None
                     if z is not None and abs(z-50) <= C.SURPRISE_HEIGHT_TOL_MM:
                         continue
+                if (C.SURPRISE_MAGENTA_TOP_TRIM and color == "Red" and image is not None
+                        and x > 1 and y > 1 and x+w < shape[1]-1 and y+h < shape[0]-1):
+                    # Solo cuando el recuadro se lee como rojo normal (>= 75 mm): nunca toca un chico ya leído.
+                    z0 = estimate_height(bev, box, shape)
+                    trimmed = _magenta_top_trim(image, box) if z0 is not None and z0 >= 75 else None
+                    if trimmed is not None:
+                        z1 = estimate_height(bev, trimmed, shape)
+                        if z1 is not None and abs(z1-50) <= C.SURPRISE_HEIGHT_TOL_MM and ground_visible(image, trimmed):
+                            box = trimmed
+                            x, y, w, h = box
+                            refined = True
                 if (C.SURPRISE_RED_FOREGROUND and color == "Red" and image is not None
                         and x > 1 and y > 1 and x+w < shape[1]-1 and y+h < shape[0]-1):
                     foreground = _red_foreground_box(image, box)
