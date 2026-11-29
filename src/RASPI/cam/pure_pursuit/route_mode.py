@@ -1088,7 +1088,7 @@ class RouteMode:
                 plan_seats = {k: (lado if k[0] == dm.parking and pk <= _al(k[1]) < pk + far_mm else v) for k, v in plan_seats.items()}
         key = (dm.direction, dm.parking, self.park_w, self.shift,
                tuple(sorted(plan_seats.items())), tuple(sorted(plan_unknown)), extra_key, hug)
-        if key != self.key and key != self._job_key:
+        if key != self.key and key != self._job_key and key != getattr(self, "_rejected_key", None):
             # Continuidad: la ruta nueva empata EXACTO con la anterior en las
             # estaciones de adelante del carro (por ahí va mientras sube al
             # ESP); el primer plan sale de la pose del carro con su rumbo. Con
@@ -2430,6 +2430,16 @@ class RouteMode:
         return route, seats, unk
 
     def _adopt(self, route, key, conf, unknown, empty, dm, shift: float = 0.0, hold: bool = False) -> None:
+        # orillas434: S/X1R mal votado en el giro 1 + fantasmas -> 13 planes seguidos infactibles; cada uno se
+        # adoptaba y la DP sin salida devolvía un anillo pegado a la isla (±600) que no esquiva nada. Con una
+        # ruta factible en mano se sigue esa; el key se guarda para no replanear igual cada frame.
+        if (getattr(C, "ROUTE_KEEP_FEASIBLE", True) and not route.report.get("feasible")
+                and self.route is not None and self.route.report.get("feasible")):
+            self._rejected_key = key
+            self.n_rejected = getattr(self, "n_rejected", 0) + 1
+            print(f"[ROUTE] plan infactible #{self.n_rejected} descartado, sigo la ruta factible "
+                  f"(señales={sorted(f'{s}/{i}{c[0]}' for (s, i), c in conf.items())})")
+            return
         prev = getattr(self, "_conf_prev", None) or {}
         self._new_sign = any(prev.get(k) != v for k, v in conf.items())   # la ruta nueva trae una señal (o color) que la anterior no
         self._conf_prev = dict(conf)
