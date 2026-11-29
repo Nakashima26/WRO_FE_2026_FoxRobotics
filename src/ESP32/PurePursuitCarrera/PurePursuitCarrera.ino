@@ -2026,6 +2026,10 @@ PARK_AJ float PARK_S_FRENTE_LAG_S    = 0.15f;  // + v*esto al corte del frente (
 PARK_AJ float PARK_S_AVANCE_MAX_MM   = 140.0f; // tope de un tramo adelante
 PARK_AJ float PARK_S_REV_MAX_MM      = 140.0f; // tope de un tramo atras de acomodo
 PARK_AJ float PARK_S_TOK             = 2.0f;   // |theta| final
+// 506/508/509: el tramo del acomodo cortaba en 0-1 grados y al frenar (~0.3 s, el volante tarda en volver) seguia
+// girando 2.6/7.2/5.1 grados (rate 29/40/46 grados/s). Corta antes: |th| <= TOK/2 + rate*LAG (solo si th va hacia 0).
+PARK_AJ float PARK_S_TH_LAG_S        = 0.12f;
+PARK_AJ float PARK_S_TH_LAG_MAX      = 8.0f;
 PARK_AJ int   PARK_S_LEGS            = 6;      // tramos de acomodo maximos
 PARK_AJ float PARK_S_TOF_EJE_MM      = 110.6f; // ToF lateral delante del eje trasero
 PARK_AJ float PARK_S_TOF_LAT_OFS_MM  = 27.3f;  // ToF lateral metido desde el costado (62.5 - 35.2): hueco = lectura - esto
@@ -3485,7 +3489,8 @@ PARK_AJ float PARK_G_CENTRAR_OFF_MM = 0.0f;    // tF - tB objetivo
 PARK_AJ int   PARK_G_CENTRAR_MIN_MM = 25;      // corta si el ToF del lado al que va baja a esto
 PARK_AJ float PARK_G_CENTRAR_TH_MAX = 5.0f;    // mas chueco no centra (el tramo recto se mete de lado)
 void parkCentrarGuiado(const char *motivo, float th) {
-  if (!PARK_G_CENTRAR || fabsf(th) > PARK_G_CENTRAR_TH_MAX) { finalizarPark(motivo); return; }
+  (void)th;   // el angulo se revisa ya parado, en la fase 62
+  if (!PARK_G_CENTRAR) { finalizarPark(motivo); return; }
   parkCentrarMotivo = motivo; parkCentrarDir = 0;
   motorCoast(); escribirServo(centroServo);
   parkFase = 62; parkFaseMs = millis(); parkOdom0 = odomMm;
@@ -9263,7 +9268,15 @@ void loop() {
         escribirServo(centroServo);
         if (parkCentrarDir == 0) {
           motorCoast();
-          if (millis() - parkFaseMs < (unsigned long)PARK_PL_PAUSA_MS) break;   // que pare y el volante llegue al centro
+          if (millis() - parkFaseMs < (unsigned long)PARK_PL_PAUSA_MS || fabsf(encVelMmS) >= 15.0f) break;   // que pare y el volante llegue al centro
+          // Angulo ya parado: si se paso (o no llego) mas de TOK, otro tramo del acomodo.
+          const float th62 = -(parkParedEsIzquierda ? 1.0f : -1.0f) * (anguloGyro - parkRumboRef);
+          if (fabsf(th62) > PARK_S_TOK && parkSLeg < 3 + PARK_S_LEGS) {
+            char mt[32]; snprintf(mt, sizeof(mt), "CENTRAR th %.1f", th62); parkPEv(mt);
+            parkFase = 50 + min(parkSLeg, 9); parkSMov = false; parkSPausa = PARK_PL_PAUSA_MS; parkFaseMs = millis(); parkOdom0 = odomMm;
+            break;
+          }
+          if (fabsf(th62) > PARK_G_CENTRAR_TH_MAX) { parkPEv("CENTRAR chueco"); finalizarPark(parkCentrarMotivo); break; }
           const int tf = tofMm[3], tb = tofMm[2];
           const float err = (float)(tf - tb) - PARK_G_CENTRAR_OFF_MM;   // >0: sobra adelante
           if (tf <= 0 || tb <= 0 || tf > 250 || tb > 250 || fabsf(err) <= PARK_G_CENTRAR_TOL_MM) {
@@ -9493,7 +9506,8 @@ void loop() {
           else if (tb <= PARK_S_ATRAS_MM + PARK_S_ATRAS_K * fabsf(th)) { fin = true; why = "ATRAS"; }
         } else {
           // acomodo: SOLO theta, ToF real y fresco o tope de mm. Un ToF frontal invalido o lejano = aun no llega.
-          if (fabsf(th) <= PARK_S_TOK * 0.5f) { fin = true; why = "TH"; }
+          const float lead = (th * rate < 0.0f && millis() - parkFaseMs >= 150UL) ? min(fabsf(rate) * PARK_S_TH_LAG_S, PARK_S_TH_LAG_MAX) : 0.0f;
+          if (fabsf(th) <= PARK_S_TOK * 0.5f + lead) { fin = true; why = "TH"; }
           else if (parkSDir > 0 && tf <= PARK_S_FRENTE_MM + PARK_S_FRENTE_LAG_S * max(encVelMmS, 0.0f)) { fin = true; why = "FRENTE"; }
           else if (parkSDir < 0 && tb <= PARK_S_ATRAS_MM + PARK_S_ATRAS_K * fabsf(th)) { fin = true; why = "ATRAS"; }
           else if (mm >= (parkSDir > 0 ? PARK_S_AVANCE_MAX_MM : PARK_S_REV_MAX_MM)) { fin = true; why = "MM"; }
@@ -9517,7 +9531,7 @@ void loop() {
           parkSLeg++; parkSMov = false; parkSPausa = PARK_PL_PAUSA_MS; parkFaseMs = millis(); parkOdom0 = odomMm;
           if (parkSLeg == 2 && !PARK_S_INT) parkSLeg = 3;
           parkFase = 50 + min(parkSLeg, 9);
-          if (parkSLeg >= 3 && fabsf(th) <= PARK_S_TOK) { if (PARK_TEST_GUIADO) parkCentrarGuiado("SIMPLE alineado", th); else parkCerrarCentrando("SIMPLE alineado", th); break; }
+          if (parkSLeg >= 3 && (fabsf(th) <= PARK_S_TOK || (PARK_TEST_GUIADO && strcmp(why, "TH") == 0))) { if (PARK_TEST_GUIADO) parkCentrarGuiado("SIMPLE alineado", th); else parkCerrarCentrando("SIMPLE alineado", th); break; }
           if (parkSLeg >= 3 + PARK_S_LEGS) { if (PARK_TEST_GUIADO) parkCentrarGuiado("SIMPLE tramos agotados", th); else parkCerrarCentrando("SIMPLE tramos agotados", th); break; }
         }
         break;
