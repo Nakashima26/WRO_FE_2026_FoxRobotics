@@ -1099,6 +1099,11 @@ void inicioMotor(int v) { setMotorTope(v, 255); }   // la salida no se recorta a
 bool  inicioAdentro = false;   // la S de esta salida va al carril interior (latch antes de la fase 3)
 bool  inicioTarde   = false;   // isal=2 llegó en la contravuelta: la fase 1 vuelve a tope hasta casi 90°
 const int INICIO_TARDE_OVERSHOOT_DEG = 4;   // corte del servo en ese swing tardío (inercia chica: solo faltan ~18°)
+bool  inicioMiraHecho = false;   // fase 13 (mirador) solo una vez
+// Mirador: sin isal al terminar el swing corto, sigue a tope hasta INICIO_MIRA_DEG y se detiene hasta INICIO_MIRA_MS a
+// esperar la lata del asiento cercano (en real solo se ve a ~60 grados: orillas513/515/516 la decision llegaba ya encima).
+const int  INICIO_MIRA_DEG = 50;             // corte del servo; con la inercia queda a ~60
+const unsigned long INICIO_MIRA_MS = 300;
 bool  inicio3pHecho = false;   // la reversa de corrección (fase 11) solo una vez
 float inicioY0 = 0.0f, inicioOdom0 = 0.0f, inicioOdomRecto = 0.0f; // poseYf / odomMmF al INIT y al entrar a la fase 2
 unsigned long inicioFaseMs = 0;              // inicio de la fase actual (timers/rampa)
@@ -1805,7 +1810,7 @@ PARK_AJ float        PARK_SINU_DEC_ANG_DEG       = 12.0f;
 PARK_AJ long         PARK_SINU_DEC_MM            = -560;  // along al que se decide (cajon al inicio): directo si ya va pegado a la pared del cajon
 PARK_AJ long         PARK_UTURN_FONDO_ALONG_MIN  = 300;     // el frontal cerca (DF_FORZAR) solo dispara la U en ruta con along >= esto
 PARK_AJ int          PARK_SINU_FORZAR_U          = 1;     // 1: si el escaneo sin U habria que forzarlo (carro lejos de la pared o chueco, lote cerca), hace la U
-PARK_AJ float        PARK_SINU_ABORT_ANG        = 15.0f;  // DIRECTO fase0: |gyro| sobre esto → U (s20 derivaba a −22° antes de ventana vencida)
+PARK_AJ float        PARK_SINU_ABORT_ANG        = 0.0f;   // 15 -> 0: en real (orillas515/516) abortaba yendo paralelo (dR fijo) por error de rumbo de ~15 en la referencia; en el gemelo nunca disparaba  // DIRECTO fase0: |gyro| sobre esto → U (s20 derivaba a −22° antes de ventana vencida)
 bool sinUActivo() { return PARK_SIN_U && parkSinUDec != 2; }
 PARK_AJ int          PARK_SINU_GEOMETRIA         = 1;     // espera alineacion en la ruta mientras quede espacio para el sonar
 PARK_AJ long         PARK_SINU_ADELANTO_MM       = 450;
@@ -6605,7 +6610,7 @@ void loop() {
         inicioTarde    = false;
         inicioY0       = poseYf;
         inicioOdom0    = odomMmF;
-        inicio3pHecho  = false;
+        inicio3pHecho  = false; inicioMiraHecho = false;
         motorAdelante();
         // El servo llega a tope ANTES de rodar (una sola vez: con delay en cada
         // loop el chequeo de ángulo corría cada ~100 ms y la fase 1 se pasaba ~25°).
@@ -6670,12 +6675,40 @@ void loop() {
           Serial.print("INICIO fase 1: reversa de correccion ang="); Serial.println(anguloGyro, 1);
           break;
         }
+        bool mira = !inicioAdentro && piSalida == 0 && INICIO_MIRA_DEG > 0 && !inicioMiraHecho && !swingTimeout;
+        if (mira && swingListo && deltaIni < (float)INICIO_MIRA_DEG) break;   // sigue a tope hasta el mirador
+        if (mira && swingListo) {
+          inicioMiraHecho = true;
+          motorCoast();
+          inicioFase   = 13;
+          inicioFaseMs = millis();
+          Serial.print("INICIO fase 13: mirador ang="); Serial.println(anguloGyro, 1);
+          break;
+        }
         if (swingListo || swingTimeout) {
           escribirServo(centroServo);
           inicioFase      = 2;
           inicioFaseMs    = millis();
           inicioOdomRecto = odomMmF;
           if (swingTimeout) Serial.println("INICIO fase 1: timeout de swing");
+        }
+        break;
+      }
+
+      // ── Fase 13: MIRADOR — detenido a ~60 grados esperando isal; verde adentro sigue a ~90, si no sale por afuera
+      if (inicioFase == 13) {
+        motorCoast();
+        if (piSalida == 2) {
+          inicioAdentro = true;
+          inicioFase    = 1;
+          inicioFaseMs  = millis() - INICIO_RAMP_MS - INICIO_SERVO_ESPERA_MS;
+          Serial.print("INICIO mirador: isal=2 ang="); Serial.println(anguloGyro, 1);
+        } else if (piSalida == 1 || millis() - inicioFaseMs >= INICIO_MIRA_MS) {
+          escribirServo(centroServo);
+          inicioFase      = 2;
+          inicioFaseMs    = millis();
+          inicioOdomRecto = odomMmF;
+          Serial.print("INICIO mirador: afuera isal="); Serial.println(piSalida);
         }
         break;
       }
@@ -8415,12 +8448,8 @@ void loop() {
         // p1Reciente también tras la U (run 181: el poste 2 cayó 108 mm después de pka y abortó 2 mm antes de verlo).
         bool enVentanaPoste2 = !validaPoste2 || p1Reciente || fabsf(errorPoste2) <= ventanaPoste2;
           // DIRECTO chueco: abortar a U antes de gastar la ventana del poste (s20: ang−18@+0.15s, ventana@+1.7s).
-          // Hacia la pared tolera ademas el angulo que el seguidor pide por ir lejos (orillas515: dR 31 -> -15.5 y abortaba en linea).
-          const float lejosChuecoCm = (extRaw > 2 && extRaw <= (long)PARK_PARED_MAX_CM) ? max(0.0f, (float)extRaw - PARK_PARED_CM) : 0.0f;
-          const float tolChueco = PARK_SINU_ABORT_ANG + (anguloGyro * haciaPared > 0.0f
-              ? min(PARK_ANG_MAX_LEJOS_DEG, atan2f(lejosChuecoCm * 10.0f, PARK_PARED_LOOK_MM) * 57.2958f) : 0.0f);
           if (PARK_SINU_FORZAR_U && parkDirecto && parkScanSubFase == 0
-              && PARK_SINU_ABORT_ANG > 0.0f && parkSinULinea && fabsf(anguloGyro) > tolChueco
+              && PARK_SINU_ABORT_ANG > 0.0f && parkSinULinea && fabsf(anguloGyro) > PARK_SINU_ABORT_ANG
               && millis() - parkEntryMs > 150UL) {
             parkSinUDec = 2;
             parkDirecto = false;
