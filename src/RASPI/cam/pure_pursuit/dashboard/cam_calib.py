@@ -86,6 +86,10 @@ def live_frame(img: np.ndarray, cols: int, rows: int) -> bytes:
         sc = 800.0 / gray.shape[1]
         gray = cv2.resize(gray, None, fx=sc, fy=sc, interpolation=cv2.INTER_AREA)
     ok, c = cv2.findChessboardCornersSB(gray, (cols, rows), 0)
+    if not ok:   # tablero muy escorzado (cerca y cámara baja): estirado en vertical
+        from .. import calib_bev_tablero as TB
+        c = TB.find_stretched(gray, cols, rows, 0, fys=(2, 4))
+        ok = c is not None
     vis = img.copy()
     h, w = vis.shape[:2]
     if ok:

@@ -40,10 +40,26 @@ def grab(cap, n=10):
     return np.median(np.stack(frames[-n:]), axis=0).astype(np.uint8)
 
 
+def find_stretched(gray, cols, rows, flags=0, fys=(2, 4, 3, 5, 6)):
+    """findChessboardCornersSB con la imagen estirada en vertical (deshace el escorzo del tablero en el piso).
+    Devuelve las esquinas (N,1,2) en coordenadas de la imagen original, o None."""
+    for fy in fys:
+        im = cv2.resize(gray, None, fx=1.0, fy=float(fy), interpolation=cv2.INTER_CUBIC)
+        ok, c = cv2.findChessboardCornersSB(im, (cols, rows), flags)
+        if ok:
+            c = c.astype(np.float64).copy()
+            c[..., 1] /= fy
+            return c
+    return None
+
+
 def corners_grid(img, cols, rows):
     """Esquinas como (filas desde la más cercana, columnas de izquierda a derecha, 2)."""
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     ok, c = cv2.findChessboardCornersSB(gray, (cols, rows), cv2.CALIB_CB_EXHAUSTIVE | cv2.CALIB_CB_ACCURACY)
+    if not ok:   # 11-29: tablero a ~20 cm con la cámara baja = filas de atrás de ~6 px; estirar SOLO en vertical lo deshace
+        c = find_stretched(gray, cols, rows, cv2.CALIB_CB_EXHAUSTIVE)
+        ok = c is not None
     if ok:
         g = c.reshape(rows, cols, 2)
     else:   # 11-28: con brillo/papel ondulado solo sale con la imagen x2 y CALIB_CB_LARGER (crece desde un sub-tablero)
