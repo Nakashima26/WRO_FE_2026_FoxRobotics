@@ -1817,7 +1817,6 @@ PARK_AJ float        PARK_SINU_DEC_ANG_DEG       = 12.0f;
 PARK_AJ long         PARK_SINU_DEC_MM            = -560;  // along al que se decide (cajon al inicio): directo si ya va pegado a la pared del cajon
 PARK_AJ long         PARK_UTURN_FONDO_ALONG_MIN  = 300;     // el frontal cerca (DF_FORZAR) solo dispara la U en ruta con along >= esto
 PARK_AJ int          PARK_SINU_FORZAR_U          = 1;     // 1: si el escaneo sin U habria que forzarlo (carro lejos de la pared o chueco, lote cerca), hace la U
-PARK_AJ float        PARK_SINU_ABORT_ANG        = 0.0f;   // 15 -> 0: en real (orillas515/516) abortaba yendo paralelo (dR fijo) por error de rumbo de ~15 en la referencia; en el gemelo nunca disparaba  // DIRECTO fase0: |gyro| sobre esto → U (s20 derivaba a −22° antes de ventana vencida)
 bool sinUActivo() { return PARK_SIN_U && parkSinUDec != 2; }
 PARK_AJ int          PARK_SINU_GEOMETRIA         = 1;     // espera alineacion en la ruta mientras quede espacio para el sonar
 PARK_AJ long         PARK_SINU_ADELANTO_MM       = 450;
@@ -2108,6 +2107,7 @@ int   parkRLeg = 0; bool parkRMov = false; float parkROd0 = 0;
 int   parkGSub = 0, parkGSrv = 0, parkGMarca = 0;
 float parkGOd0 = 0, parkGOdB1 = 0, parkGRef = 0, parkGErr = 0, parkGRumbo = 0;
 float parkGPared = -1.0f;   // lectura de pared reciente (EMA, solo pared limpia): las maderas se detectan RELATIVAS a esto
+float parkGRPrev = -1.0f;   // escaneo de carrera: lectura ToF anterior (filtro de pared limpia, como la fase 60)
 float parkGI = 0.0f;        // integral del rumbo (servo): 461 se quedo +2.5 grados con P solo (servo 70 = recto real)
 PARK_AJ float PARK_G_BAJADA_MM = 100.0f;  // madera = lectura <= pared - esto (461: madera 2 en 176 con pared 370; el 160 fijo no la vio)
 PARK_AJ float PARK_G_SUBIDA_MM = 50.0f;   // fin de madera (hueco) = lectura >= pared - esto
@@ -3504,6 +3504,8 @@ void tofLatConoPark() {
 
 void resetParkScan() {
   tofLatConoPark();
+  { const int r = tofMm[parkParedEsIzquierda ? 0 : 1];   // maderas por ToF (criterio fase 60): pared = el ToF del lado de la pared antes de la madera 1
+    parkGSub = 0; parkGOd0 = odomMmF; parkGOdB1 = 0; parkGTofMs = 0; parkGPared = (r > 150 && r < 600) ? (float)r : -1.0f; parkGRPrev = parkGPared; }
   parkSDisparo = false; parkSFallback = false;
   parkSinULinea = false;
   parkFase             = 0;
@@ -3563,7 +3565,7 @@ void silPreParkSeed() {
   SIL_AJ(PARK_REV_ATRAS_MIN_CM); SIL_AJ(PARK_REV_B_MAX_MM);
   SIL_AJ(PARK_UTURN_ARRANQUE_MM); SIL_AJ(PARK_UTURN_ESPERA_MM); SIL_AJ(PARK_UTURN_EXT_OBJ_CM);
   SIL_AJ(PARK_UTURN_ALEJAR_CM); SIL_AJ(PARK_UTURN_ALEJAR_ANG); SIL_AJ(PARK_UTURN_ALEJAR_MAX_MM);
-  SIL_AJ(PARK_UTURN_FONDO_ALONG_MIN);  SIL_AJ(PARK_SINU_FORZAR_U); SIL_AJ(PARK_SINU_ABORT_ANG); SIL_AJ(PARK_RESCATE_LENTO); SIL_AJ(PARK_UTURN_ENDEREZA); SIL_AJ(PARK_UTURN_ENDEREZA_REST_MM); SIL_AJ(PARK_UTURN_ENDEREZA_REST_TOL); SIL_AJ(PARK_UTURN_ALEJAR_PWM); SIL_AJ(PARK_UTURN_PWM); SIL_AJ(PARK_UTURN_SIN_SETTLE); SIL_AJ(PARK_PEGADO_CICLA); SIL_AJ(PARK_UTURN_TOPE); SIL_AJ(PARK_SCAN_TOPE);
+  SIL_AJ(PARK_UTURN_FONDO_ALONG_MIN);  SIL_AJ(PARK_SINU_FORZAR_U); SIL_AJ(PARK_RESCATE_LENTO); SIL_AJ(PARK_UTURN_ENDEREZA); SIL_AJ(PARK_UTURN_ENDEREZA_REST_MM); SIL_AJ(PARK_UTURN_ENDEREZA_REST_TOL); SIL_AJ(PARK_UTURN_ALEJAR_PWM); SIL_AJ(PARK_UTURN_PWM); SIL_AJ(PARK_UTURN_SIN_SETTLE); SIL_AJ(PARK_PEGADO_CICLA); SIL_AJ(PARK_UTURN_TOPE); SIL_AJ(PARK_SCAN_TOPE);
   SIL_AJ(PARK_SCAN_RAPIDO_PWM); SIL_AJ(PARK_SCAN_U_PWM); SIL_AJ(PARK_SCAN_RAPIDO_MM); SIL_AJ(PARK_SINU_GEOMETRIA);
   SIL_AJ(PARK_UTURN_RUTA_ALONG_MM); SIL_AJ(PARK_UTURN_RUTA_ANG_MAX); SIL_AJ(PARK_UTURN_RUTA_PKA_MM); SIL_AJ(PARK_UTURN_ADELANTO_MM); SIL_AJ(PARK_UTURN_ADELANTO_EXT_CM);
 #undef SIL_AJ
@@ -3664,6 +3666,8 @@ void iniciarParkGuiado() {
 // Carrera: el 2o poste del escaneo es la bajada de la madera 2 (mismo punto que la 445). Arranca el replay 70 desde ahi.
 void iniciarParkGuiadoEnMadera2() {
   parkGHook = false; parkGSesion = true;
+  parkRSep = -1.0f; parkRSepN = 0; parkRExtra0 = 0.0f; parkRT1 = PARK_S_T1 - PARK_R_T1_ANT_DEG;   // como la fase 60 de la prueba
+  parkGPared = -1.0f;   // SEP del replay con todas las lecturas, como antes (gemelo: la pared del escaneo como filtro dejaba SEP n0 -> T1 61, 8 -> 5 estacionados)
   parkFase = 70; parkRLeg = 0; parkRMov = true; parkROd0 = odomMmF; parkFaseMs = millis();
   parkRumboRef = anguloGyro; parkGRef = anguloGyro; parkGRumbo = anguloGyro;
   parkPEv("MADERA2 carrera");
@@ -8463,6 +8467,35 @@ void loop() {
                       && (parkRosaVisto || !PARK_REQUIERE_PI || PARK_TEST_MANO);
         bool armada = poseOk && (tEn >= PARK_ARMADO_MS);
 
+#if FOX_TOF && FOX_ENCODER
+        // Maderas por el ToF lateral con el criterio de la fase 60 (prueba suelta): bajada >= PARK_G_BAJADA_MM vs la pared de antes de
+        // la madera 1, hueco, otra bajada a >= 200 mm de odometria -> madera 2 con una lectura. Gana al sonar si llega antes
+        // (orillas512/515/516: el ToF vio la madera 2 a 198/77 con pared 390 y el sonar no la confirmo).
+        if (parkGHook) {
+          const int sd = parkParedEsIzquierda ? 0 : 1;
+          const float r = (float)tofMm[sd], od = odomMmF - parkGOd0;
+          if (PARK_S_TOFT(sd) != parkGTofMs && r > 0.0f) {
+            parkGTofMs = PARK_S_TOFT(sd);
+            if (parkGSub == 0 && parkGPared > 0.0f && r <= parkGPared - PARK_G_BAJADA_MM && od > 30.0f) {
+              parkGSub = 1; parkGOdB1 = od;
+              Serial.print("PARK ToF: madera 1 r="); Serial.print(r, 0); Serial.print(" pared="); Serial.println(parkGPared, 0);
+            } else if (parkGSub == 1 && r >= parkGPared - PARK_G_SUBIDA_MM) {
+              parkGSub = 2;
+            } else if (parkGSub == 2 && r <= parkGPared - PARK_G_BAJADA_MM && od - parkGOdB1 >= 200.0f) {
+              Serial.print("PARK ToF: madera 2 r="); Serial.print(r, 0); Serial.print(" pared="); Serial.print(parkGPared, 0);
+              Serial.print(" sep="); Serial.println(od - parkGOdB1, 0);
+              iniciarParkGuiadoEnMadera2();
+              break;
+            }
+            const bool limpia = r > 150.0f && r < 600.0f && parkGRPrev > 0.0f && fabsf(r - parkGRPrev) <= 40.0f;
+            if (parkGSub == 0 && limpia && (parkGPared < 0.0f || r > parkGPared - PARK_G_BAJADA_MM))
+              parkGPared = parkGPared < 0.0f ? r : 0.8f * parkGPared + 0.2f * r;
+            parkGRPrev = parkGSub == 0 ? r : -1.0f;
+          }
+        }
+#endif
+        // Madera 1 vista por ToF: la madera 2 viene a ~272 mm; la ventana de pose de la Pi no aborta antes (orillas515/516 abortaba a +243/+257).
+        const bool m1Tof = parkGHook && parkGSub >= 1 && odomMmF - parkGOd0 - parkGOdB1 < (float)(PARK_POSTE2_POSE_MM + PARK_D_P1_ODOM_MM);
         float ventanaPoste2 = parkDirecto ? PARK_D_B2_WIN_MM : PARK_U_B2_WIN_MM;
         bool validaPoste2 = !PARK_TEST_MANO && rutaTfOk && !isnan(rutaPka) && ventanaPoste2 > 0.0f;
         float offsetPoste2 = parkDirecto ? PARK_D_B2_OFF_MM : PARK_U_B2_OFF_MM;
@@ -8471,26 +8504,12 @@ void loop() {
         bool p1Reciente = PARK_D_P1_ODOM_MM > 0 && parkP1Sonar && parkOdomPoste1 >= 0 && odomMm - parkOdomPoste1 >= PARK_POSTE2_POSE_MM - 100 && odomMm - parkOdomPoste1 < PARK_POSTE2_POSE_MM + PARK_D_P1_ODOM_MM;   // el poste 2 no puede estar a menos de ~240 mm del 1
         // p1Reciente también tras la U (run 181: el poste 2 cayó 108 mm después de pka y abortó 2 mm antes de verlo).
         bool enVentanaPoste2 = !validaPoste2 || p1Reciente || fabsf(errorPoste2) <= ventanaPoste2;
-          // DIRECTO chueco: abortar a U antes de gastar la ventana del poste (s20: ang−18@+0.15s, ventana@+1.7s).
-          if (PARK_SINU_FORZAR_U && parkDirecto && parkScanSubFase == 0
-              && PARK_SINU_ABORT_ANG > 0.0f && parkSinULinea && fabsf(anguloGyro) > PARK_SINU_ABORT_ANG
-              && millis() - parkEntryMs > 150UL) {
-            parkSinUDec = 2;
-            parkDirecto = false;
-            parkUturnPendiente = true;
-            parkUturnOdom0 = odomMm;
-            parkUturnDisparoOdom = -1;
-            contadorEsquina13 = 0;
-            estado = SIGUIENDO;
-            Serial.print("PARK: DIRECTO chueco ang="); Serial.print(anguloGyro, 1); Serial.println(" -> U");
-            break;
-          }
         // El primer poste confirmado da un origen local: espera su
         // ventana odométrica incluso si el mapa absoluto ya quedó atrás.
         const bool esperaDesdePoste1 = parkDirecto && PARK_D_P1_ODOM_MM > 0
                                     && parkScanSubFase >= 1 && parkP1Sonar && parkOdomPoste1 >= 0
                                     && odomMm - parkOdomPoste1 < PARK_POSTE2_POSE_MM - 100;
-        if (validaPoste2 && !p1Reciente && !esperaDesdePoste1
+        if (validaPoste2 && !p1Reciente && !esperaDesdePoste1 && !m1Tof
             && (parkDirecto ? errorPoste2 : -errorPoste2) > ventanaPoste2) {
           if (!parkDirecto && PARK_U_REINTENTO && parkScanSubFase >= 1 && parkScanSubFase <= 2 && parkP1Sonar && parkOdomPoste1 >= 0
               && fabsf(parkAlongPoste1 - (rutaPka - offsetPoste2)) <= ventanaPoste2) {
