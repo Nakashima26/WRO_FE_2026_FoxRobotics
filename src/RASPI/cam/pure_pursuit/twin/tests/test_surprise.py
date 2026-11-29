@@ -345,3 +345,22 @@ def test_magenta_wall_is_not_a_small_red(monkeypatch, tmp_path, flag):
     interpreter.interpret({"Red": [(200, 90, 46, 28)]}, bev, image.shape, digital, image=image)
     assert len(interpreter.observations) == (0 if flag else 1)
 
+
+@pytest.mark.parametrize("tol,confirmed", [(0, None), (2, 50)])
+def test_sin_piso_frames_keep_vote_run_when_tolerated(monkeypatch, tol, confirmed):
+    # orillas442 (W/T2): dos cuadros sin piso en la orilla borraban la racha 2 y el chico
+    # nunca llegaba a 3 votos. Con SURPRISE_SIN_PISO_TOL solo se pausa la racha.
+    from types import SimpleNamespace
+
+    from pure_pursuit import surprise
+    monkeypatch.setattr(C, "SURPRISE_SIN_PISO_TOL", tol)
+    monkeypatch.setattr(surprise, "estimate_height", lambda *a, **k: 50.0)
+    support = iter([True, True, False, False, True])
+    monkeypatch.setattr(surprise, "ground_visible", lambda image, box: next(support))
+    y = C.ROBOT_BEV_Y - 500.0/C.MM_PER_PX
+    bev = SimpleNamespace(cam_to_bev=lambda x, yy: (x, y))
+    image = np.zeros((480, 640, 3), dtype=np.uint8)
+    interpreter = SurpriseInterpreter()
+    for _ in range(5):
+        interpreter.interpret({"Red": [(300, 300, 40, 40)]}, bev, image.shape, None, image=image)
+    assert interpreter.observations[-1]["confirmed_mm"] == confirmed

@@ -141,6 +141,7 @@ class _Track:
     seat: tuple | None = None
     foot0: float | None = None   # distancia de pie al primer voto de la racha actual
     refined_vote: bool = False
+    sin_piso_run: int = 0      # cuadros seguidos sin piso con la racha ya votada (SURPRISE_SIN_PISO_TOL)
 
 
 class SurpriseInterpreter:
@@ -236,7 +237,8 @@ class SurpriseInterpreter:
                 if candidate is not None and not clipped_tall and abs(candidate-height) > float(C.SURPRISE_HEIGHT_TOL_MM):
                     candidate = None
                 supported = image is None or ground_visible(image, box)
-                if candidate in (50, 150) and not supported:
+                sin_piso = candidate in (50, 150) and not supported
+                if sin_piso:
                     candidate = None
                 # orillas413: el rojo normal en la orilla izquierda, girando, midió 61 mm y se manejó como verde.
                 edge = x < C.SURPRISE_EDGE_PX or x+w > shape[1]-C.SURPRISE_EDGE_PX
@@ -285,6 +287,7 @@ class SurpriseInterpreter:
                             candidate = None
                     if candidate is not None and (supported or track.height in (None, candidate)):
                         track.votes = track.votes+1 if candidate == track.candidate else 1
+                        track.sin_piso_run = 0
                         track.refined_vote = refined or (track.votes > 1 and track.refined_vote)
                         if track.votes == 1:
                             track.foot0 = (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX if foot is not None else None
@@ -314,15 +317,19 @@ class SurpriseInterpreter:
                                     if candidate in (50, 150) and x > 1 and x+w < shape[1]-1:
                                         self.special_columns[column] = candidate
                     else:
-                        track.votes = 0
-                        track.candidate = None
-                        # Un especial sin asiento no es permanente: orillas429 declaró 50 al verde normal a 540 mm (estimó 48)
-                        # y lo siguió tratando como 50 hasta 200 mm aunque de cerca midió 62-82. Si ya en la zona fiable
-                        # (pie <= SPECIAL_MAX) y sin recorte la altura contradice la declarada, se retira.
-                        if (track.height in (50, 150) and special is None and height is not None and not edge
-                                and foot is not None and (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX <= (C.SURPRISE_TALL_MAX_MM if track.height == 150 else max_mm)
-                                and abs(height-track.height) > float(C.SURPRISE_HEIGHT_TOL_MM)):
-                            track.height = None
+                        # orillas442: un cuadro sin piso en la orilla borraba la racha del chico (W/T2, cuadros 219-223).
+                        if sin_piso and track.votes and track.sin_piso_run < C.SURPRISE_SIN_PISO_TOL:
+                            track.sin_piso_run += 1
+                        else:
+                            track.votes = 0
+                            track.candidate = None
+                            # Un especial sin asiento no es permanente: orillas429 declaró 50 al verde normal a 540 mm (estimó 48)
+                            # y lo siguió tratando como 50 hasta 200 mm aunque de cerca midió 62-82. Si ya en la zona fiable
+                            # (pie <= SPECIAL_MAX) y sin recorte la altura contradice la declarada, se retira.
+                            if (track.height in (50, 150) and special is None and height is not None and not edge
+                                    and foot is not None and (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX <= (C.SURPRISE_TALL_MAX_MM if track.height == 150 else max_mm)
+                                    and abs(height-track.height) > float(C.SURPRISE_HEIGHT_TOL_MM)):
+                                track.height = None
                 confirmed = track.height if track is not None else None
                 logical = opposite(color) if confirmed in (50, 150) else color if confirmed == 100 else None
                 self.observations.append(dict(box=tuple(box), visible=color, driving=logical,
