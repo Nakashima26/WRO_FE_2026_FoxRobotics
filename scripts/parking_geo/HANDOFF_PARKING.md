@@ -40,6 +40,15 @@ referencia de radios (empujado el carro pivotea).
 - Abierto: con la misma separación la reversa contraria termina entre 4° y 22° (la "recta" se tuerce 4-10° según la corrida)
   y el ToF frontal llega a 13-15 mm en algunos acomodos. Resolver eso antes de subir velocidad.
 
+## Actualizacion 2026-11-29 (corridas 499-511, ver CORRIDAS_1128.md)
+- Tramo 2 (recta en reversa) corta por pose (encoder+BNO desde la madera 2): profundidad y <= -(sep - 150); el tramo 0 termina en
+  x_s calculado para que la reversa contraria empiece en x0 = -18.
+- T1 = 66 - deriva esperada de la recta (la recta se tuerce 4-8 grados segun su largo): la contraria empieza a ~65-66.
+- Acomodo: corte TH adelantado por rate*0.12 s (al frenar el carro sigue girando 3-7 grados) y el angulo se revisa ya parado.
+- Fase 62 (solo PARK_TEST_GUIADO): centrado final con volante al centro, la mitad de tF - tB.
+- 506, 508-511 entraron; 510 quedo -0.7 grados y tF 53 / tB 54. 507 choco con la esquina de la madera 2 (llego a -6 grados).
+- Abierto: el angulo con el que llega a la madera 2 (+-5 grados) cambia la deteccion y el inicio de la contraria (11-21 grados).
+
 ## Pendiente / propuesta
 1. (hecho) ganancia de pared y compensación por separación, ver arriba.
 2. Consistencia de la reversa "recta" / reversa contraria; después subir PWM de la maniobra.

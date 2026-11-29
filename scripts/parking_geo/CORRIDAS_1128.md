@@ -18,3 +18,16 @@ Notas del usuario por corrida (el resto: "corrio bien" salvo que diga otra cosa)
 - 500: sep 290, x0 -18, y0 -158; reversa izq rozo la pared EXTERIOR (patino: 235 mm para 50 grados, TIMEOUT a 17 con tB 43); al final se acomodo sin chocar (usuario). Iba muy pegado.
 - 501: sep 320, x0 -18, reversa izq hasta 9, minF 41, tR final 100.
 - 502: sep 329, x0 -18, reversa izq hasta 12, minF 52, tR final 121: usuario: no entra lo suficiente, queda ligeramente afuera. Con x0 fijo la profundidad y0 queda ~-140 siempre -> el hueco final sigue a la separacion.
+
+## 503-511 (2026-11-29): recta por profundidad, T1 por deriva, centrado y corte TH adelantado
+La reversa contraria endereza 0.34 grados/mm en todas (radio ~166) y corta por tB ~36 a ~150 mm:
+angulo final = angulo al iniciarla - 0.34*mm. La recta en reversa se tuerce mas entre mas larga.
+- 503-505 (recta por profundidad, T1 61): recta 90-138 mm -> contraria empieza a 68 y termina a 14-18; el tramo adelante (corta en tF ~45) no endereza todo y nada lo regresa: terminan pegadas enfrente (tF 46 / 2 / 32). 505 ademas llego a la madera 2 con -10.9 grados (sep 383).
+- 5f9a3c40: T1 = 66 - deriva esperada de la recta (3 + 0.05*mm, tope 8) y centrado final fase 62 (mitad de tF-tB, volante al centro).
+- 506: T1 59.1, contraria 64.7 -> 11.8, un tramo, final tF 54 / tB 56 (centrado "ya"), -2.5 grados.
+- 507: CHOCO. Llego a la madera 2 con -6.3 grados (el seguimiento de pared lo giro -7.9 tras el hueco) -> la madera se detecta ~15 mm tarde; T1 58 y y0 -172: en la contraria el costado delantero derecho pego con la esquina de la madera 2 (tR 36, SIN AVANCE a 53 grados). Pendiente: corregir la deteccion de la madera 2 por el angulo y limitar el rumbo tras el hueco.
+- 508: entro; contraria 14.9; el tramo adelante corto en 0.0 a 99 mm/s y al frenar giro hasta -7.2 (el volante tarda en volver).
+- 509: entro (usuario: perfecta); 0.9 -> -4.2 al frenar.
+- d43c67bc: corte TH adelantado rate*0.12 s (tope 8) y revision del angulo ya parado en la fase 62 (otro tramo si |th|>2).
+- 510: contraria 21.5 (x0 -27, solo 133 mm); 2 tramos; TH corto a 1.2 -> -0.35 parado; centro 15 mm; final -0.7, tF 53 / tB 54. Usuario: muy bien.
+- 511: llego a la madera 2 abierto +4.8 -> contraria 67.3 -> 18.6; TH corto a 4.9 -> -1.65 (se paso 6.5, el adelanto se quedo corto); centrado REV 9 pero tF 43 / tB 61 casi no cambio. Usuario: bien, un poco chueco pero dentro.
