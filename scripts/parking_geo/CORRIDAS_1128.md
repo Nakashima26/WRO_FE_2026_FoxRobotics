@@ -6,3 +6,5 @@ Notas del usuario por corrida (el resto: "corrio bien" salvo que diga otra cosa)
 - 478: **pego con la madera de ATRAS**. El usuario lo puso a proposito mas separado de la pared al arranque para ver que pasaba.
 - 480: usuario lo arranco MUY pegado a la pared de afuera a proposito. No alcanzo a corregir (llego pegadisimo al estacionamiento, reversa a tR 259); pego con la madera de ENFRENTE. Usuario: "no se si el pid esta muy bajo".
 - 481: ultima de la serie de 10 (usuario: "ya quedo").
+- 482: arranque pegado (237); KP de pared 0.05 no lo abrio (se quedo en 265), SEP 272 -> T1 57.4, se trabo afuera a 54 grados.
+- 483: arranque separado (414); SEP 368 -> tramo 0 +29 mm; la reversa a la izq llego a 11.8 grados (antes 20-30 a esa separacion); 3 tramos, entro bien (usuario).
