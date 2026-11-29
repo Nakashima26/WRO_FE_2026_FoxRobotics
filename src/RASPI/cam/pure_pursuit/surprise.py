@@ -6,6 +6,7 @@ BEV y el montaje de la cámara; los colores visibles se conservan en el informe.
 from dataclasses import dataclass
 import math
 
+import cv2
 import numpy as np
 
 from . import config as C
@@ -29,6 +30,29 @@ def ground_visible(image, box):
     hi = patch.max(axis=2).astype(float)
     lo = patch.min(axis=2).astype(float)
     return bool(np.mean((hi >= 70) & ((hi-lo) <= .45*np.maximum(hi,1))) >= .6)
+
+
+def _red_foreground_box(image, box):
+    """Isolate the floor-contacting red face from a reddish object behind it."""
+    x, y, w, h = box
+    blue, green, red = cv2.split(image[y:y+h, x:x+w].astype(np.float32))
+    # The broad Pi HSV mask can connect the dark wine-coloured block behind
+    # the small red sign to the bright red face (orillas440).
+    core = ((red >= 40) & (blue <= .42*red) & (green <= .60*red)).astype(np.uint8)
+    # Pick the vertical extent of the dense foreground, ignoring sparse blur
+    # at the join. Keep the full box when there is no clear split at the top.
+    rows = np.flatnonzero(np.count_nonzero(core, axis=1) >= .35*w)
+    if not rows.size or rows[0] < .15*h or h-1-rows[-1] > .10*h:
+        return box
+    # A real split has a second, weaker red region above the core. A sparse
+    # or dark top alone could be the illuminated face of a normal sign.
+    weak_red = (red >= 40) & (green <= .60*red) & (blue > .42*red) & (blue <= .70*red)
+    if np.mean(weak_red[:rows[0]]) < .15:
+        return box
+    cols = np.flatnonzero(np.count_nonzero(core[rows[0]:rows[-1]+1], axis=0) >= .35*len(rows))
+    if not cols.size:
+        return box
+    return (x+int(cols[0]), y+int(rows[0]), int(cols[-1]-cols[0]+1), int(rows[-1]-rows[0]+1))
 
 
 def validate_reference(samples):
@@ -104,6 +128,7 @@ class _Track:
     last: int = 0
     seat: tuple | None = None
     foot0: float | None = None   # distancia de pie al primer voto de la racha actual
+    refined_vote: bool = False
 
 
 class SurpriseInterpreter:
@@ -120,6 +145,7 @@ class SurpriseInterpreter:
         self.frame = 0
         self.seats = {}
         self.special_columns = {}
+        self.refined_seats = set()
         self.observations = []
 
     def reset(self):
@@ -137,6 +163,21 @@ class SurpriseInterpreter:
         for color in ("Red", "Green"):
             for box in positions.get(color, ()):
                 x, y, w, h = box
+                refined = False
+                if (C.SURPRISE_RED_FOREGROUND and color == "Red" and image is not None
+                        and x > 1 and y > 1 and x+w < shape[1]-1 and y+h < shape[0]-1):
+                    foreground = _red_foreground_box(image, box)
+                    if foreground != box:
+                        z = estimate_height(bev, foreground, shape)
+                        fx, fy, fw, fh = foreground
+                        ffoot = bev.cam_to_bev(fx+(fw-1)/2, fy+fh-1)
+                        if (z is not None and abs(z-50) <= C.SURPRISE_HEIGHT_TOL_MM
+                                and fh <= C.SURPRISE_SMALL_HW_MAX*fw
+                                and ffoot is not None and (C.ROBOT_BEV_Y-ffoot[1])*C.MM_PER_PX <= max_mm
+                                and ground_visible(image, foreground)):
+                            box = foreground
+                            x, y, w, h = box
+                            refined = True
                 # Si el pie sale del cuadro, no inventar su posición usando
                 # el borde de la imagen: ObstacleMemory sigue con la anterior.
                 foot = bev.cam_to_bev(x+(w-1)/2, y+h-1) if y+h < shape[0]-1 else None
@@ -203,10 +244,14 @@ class SurpriseInterpreter:
                         track = _Track(point, color)
                         self.tracks.append(track)
                         used.add(len(self.tracks)-1)
+                    previous_seat = track.seat
                     track.point, track.last, track.seat = point, self.frame, seat
+                    if (previous_seat in self.refined_seats and previous_seat != seat
+                            and track.height == 50):
+                        track.height = None
                     if seat in self.seats:
                         saved_color, saved_height = self.seats[seat]
-                        if saved_color == color:
+                        if saved_color == color and (seat not in self.refined_seats or candidate == 50):
                             track.height = saved_height
                     if candidate == 50 and seat is not None and self.seats.get(seat) == (color, 100):
                         # La altura no cambia en la carrera y la cima solo se puede perder (sombra/viñeta arriba del
@@ -220,6 +265,7 @@ class SurpriseInterpreter:
                             candidate = None
                     if candidate is not None and (supported or track.height in (None, candidate)):
                         track.votes = track.votes+1 if candidate == track.candidate else 1
+                        track.refined_vote = refined or (track.votes > 1 and track.refined_vote)
                         if track.votes == 1:
                             track.foot0 = (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX if foot is not None else None
                         track.candidate = candidate
@@ -239,8 +285,14 @@ class SurpriseInterpreter:
                                 self.special_columns.pop(column, None)
                             if seat is not None:
                                 self.seats[seat] = (color, candidate)
-                                if candidate in (50, 150) and x > 1 and x+w < shape[1]-1:
-                                    self.special_columns[column] = candidate
+                                if candidate == 50 and (track.refined_vote or seat in self.refined_seats):
+                                    # Un recorte dentro de un contorno mixto no autoriza
+                                    # a rotular otros contornos de la misma columna.
+                                    self.refined_seats.add(seat)
+                                else:
+                                    self.refined_seats.discard(seat)
+                                    if candidate in (50, 150) and x > 1 and x+w < shape[1]-1:
+                                        self.special_columns[column] = candidate
                     else:
                         track.votes = 0
                         track.candidate = None

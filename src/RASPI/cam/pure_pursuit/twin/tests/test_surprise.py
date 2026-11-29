@@ -267,3 +267,51 @@ def test_squat_small_at_frame_edge_is_special(monkeypatch):
     squat={'Red':[(4,y+h-w,w,w)],'Green':[]}
     for _ in range(4):out=interpreter.interpret(squat,bev,image.shape,dm)
     assert out['Green']
+
+
+@pytest.mark.parametrize("refinement,mixed,expected", [
+    (False, True, None),
+    (True, True, 50),
+    (True, False, None),
+])
+def test_orillas440_red_face_with_background(monkeypatch, tmp_path, refinement, mixed, expected):
+    from types import SimpleNamespace
+
+    from pure_pursuit.bev import BEVTransformer
+
+    monkeypatch.setattr(C, "SURPRISE_RED_FOREGROUND", refinement)
+    monkeypatch.setattr(C, "SURPRISE_HEIGHT_TOL_MM", 14)
+    bev = BEVTransformer(tmp_path / "bev_calib.npz")
+    bev.H = np.array([
+        [-0.658880375, -2.980203296, 449.006203811],
+        [0.150740676, -5.822478452, 682.653619562],
+        [0.000408156, -0.015106762, 1.0],
+    ])
+    bev.H_inv = np.linalg.inv(bev.H)
+    # Frames 70–72 of orillas440. The recorded detection included both
+    # the near red face and the wine-coloured background above it.
+    frames = [
+        ((373, 68, 81, 80), (408, 98, 44, 46), (-310, 718, 241.92)),
+        ((351, 67, 85, 86), (384, 102, 48, 48), (-352, 697, 251.91)),
+        ((287, 69, 83, 87), (319, 102, 45, 52), (-426, 679, 271.43)),
+    ]
+    interpreter = SurpriseInterpreter()
+    for index, (box, foreground, pose) in enumerate(frames, 1):
+        image = np.full((480, 640, 3), 185, dtype=np.uint8)
+        x, y, w, h = box
+        image[y:y+h, x:x+w] = (48, 43, 79) if mixed else (33, 44, 142)
+        x, y, w, h = foreground
+        image[y:y+h, x:x+w] = (33, 44, 142)
+        # Ground in the foreground's foot column even where the rectangle
+        # extends to meet the other object.
+        image[y+h:box[1]+box[3], x:x+w] = 185
+        digital = SimpleNamespace(direction="CCW", pose_xy=pose[:2], _view_heading=pose[2],
+                                  confirmed={("W", "T1"): "Red"})
+        logical = interpreter.interpret({"Red": [box]}, bev, image.shape, digital, image=image)
+        if index < 3:
+            assert not logical.get("Green")
+    assert bool(logical.get("Green")) == (expected == 50)
+    assert interpreter.observations[0]["confirmed_mm"] == expected
+    if expected == 50:
+        assert interpreter.seats[("W", "T1")] == ("Red", 50)
+        assert not interpreter.special_columns
