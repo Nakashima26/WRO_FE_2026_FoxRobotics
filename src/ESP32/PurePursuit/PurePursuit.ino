@@ -2060,8 +2060,8 @@ const bool    PARK_TEST_GUIADO = true;
 PARK_AJ float PARK_G_PARED_MM  = 300.0f;  // usuario 11-28: 330 casi pega atras (471 reverseo a 380 por el rumbo en el hueco)
 //  // lectura del ToF lateral a seguir (hueco 26 cm + 27.3 del montaje)
 PARK_AJ int   PARK_G_PWM       = 95;
-PARK_AJ float PARK_G_KP        = 0.05f;   // grados de rumbo por mm de error a la pared
-PARK_AJ float PARK_G_ANG_MAX   = 7.0f;
+PARK_AJ float PARK_G_KP        = 0.15f;   // grados de rumbo por mm de error a la pared (482: con 0.05 cerraba ~1/2 del error en 700 mm y se quedo en 265 con meta 300)
+PARK_AJ float PARK_G_ANG_MAX   = 10.0f;
 PARK_AJ float PARK_G_TABLA_MM  = 160.0f;  // lectura <= esto = punta de madera
 PARK_AJ float PARK_G_MAX_MM    = 3000.0f; // tope del escaneo sin ver las dos maderas
 PARK_AJ int   PARK_G_LOG_MS    = 40;
