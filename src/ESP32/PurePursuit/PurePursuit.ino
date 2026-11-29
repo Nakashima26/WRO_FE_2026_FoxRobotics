@@ -2057,7 +2057,7 @@ unsigned long parkSTofMs = 0, parkSPausa = 0, parkSThMs = 0;
 // Cada PARK_G_LOG_MS imprime "G,ms,fase,sub,od_mm,yaw_deg,servo,tL,tR,tB,tF,v" (yaw + = izquierda,
 // relativo al rumbo de la recta). Logger/mando en la PC: scripts/parking_geo/guiado.py. false = carrera normal.
 const bool    PARK_TEST_GUIADO = true;
-PARK_AJ float PARK_G_PARED_MM  = 330.0f;  // usuario 11-28: primero una distancia fija que siempre alcance (462 a 280 llego pegadisimo; 445 reverseo a 332)
+PARK_AJ float PARK_G_PARED_MM  = 300.0f;  // usuario 11-28: 330 casi pega atras (471 reverseo a 380 por el rumbo en el hueco)
 //  // lectura del ToF lateral a seguir (hueco 26 cm + 27.3 del montaje)
 PARK_AJ int   PARK_G_PWM       = 95;
 PARK_AJ float PARK_G_KP        = 0.05f;   // grados de rumbo por mm de error a la pared
@@ -7802,7 +7802,7 @@ void loop() {
           }
           { static float rPrev = -1.0f;   // pared: lecturas 150-500 sin salto > 40 mm (la bajada de la madera 1 salta; 456: a 265 el filtro +-40 dejaba sin correccion)
             const bool limpia = r > 150.0f && r < 600.0f && rPrev > 0.0f && fabsf(r - rPrev) <= 40.0f;
-            if (parkGSub == 0 && limpia && r < 500.0f) parkGErr = r - PARK_G_PARED_MM;
+            if ((parkGSub == 0 || parkGSub == 2) && limpia && r < 500.0f) parkGErr = r - PARK_G_PARED_MM;   // 471: en el hueco solo rumbo y se abrio a 380
             if ((parkGSub == 0 || parkGSub == 2) && limpia && (parkGPared < 0.0f || r > parkGPared - PARK_G_BAJADA_MM))
               parkGPared = parkGPared < 0.0f ? r : 0.8f * parkGPared + 0.2f * r;
             rPrev = (parkGSub == 0 || parkGSub == 2) ? r : -1.0f; }
@@ -7833,7 +7833,7 @@ void loop() {
         }
         motorAdelante();
         {   // rumbo PI (servoRumboPark es solo P: quedaba ~2.5 grados chueco porque el recto real no es centroServo)
-          const float obj = parkGSub == 0 ? parkGRef + haciaPared * constrain(PARK_G_KP * parkGErr, -PARK_G_ANG_MAX, PARK_G_ANG_MAX) : parkGRumbo;
+          const float obj = (parkGSub == 0 || parkGSub == 2) ? parkGRef + haciaPared * constrain(PARK_G_KP * parkGErr, -PARK_G_ANG_MAX, PARK_G_ANG_MAX) : parkGRumbo;
           static unsigned long tI = 0;
           const float dt = (tI == 0 || millis() - tI > 100UL) ? 0.0f : (millis() - tI) * 0.001f; tI = millis();
           const float e = obj - anguloGyro;
