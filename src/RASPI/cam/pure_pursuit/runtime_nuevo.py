@@ -624,6 +624,20 @@ class PPRuntime:
             pass
         return ""
 
+    def _guiado_suffix(self) -> str:
+        """PARK_TEST_GUIADO del ESP: mando de volante por WiFi. /tmp/guiado_cmd = "<seq> <i|d|c|m|z>"
+        (lo escribe scripts/parking_geo/guiado_wifi.py por ssh). Sin el archivo no agrega nada."""
+        now = time.monotonic()
+        if now >= getattr(self, "_guiado_poll", 0.0):
+            self._guiado_poll = now + 0.1
+            try:
+                seq, cmd = Path("/tmp/guiado_cmd").read_text().split()[:2]
+                code = "idcmz".index(cmd.lower()) + 1
+                self._guiado = f",gsq={int(seq)},gsv={code}"
+            except (OSError, ValueError, IndexError):
+                self._guiado = ""
+        return getattr(self, "_guiado", "")
+
     def _build_serial_message(self, obs_norm: float, state: str, n_mem_obs: int,
                                pasado: bool, interior: bool,
                                turn_block: bool = False) -> str:
@@ -640,7 +654,8 @@ class PPRuntime:
                 f"state={state},prio={int(has_obstacle)},mem={mem_out},pp=1,"
                 f"pasado={int(pasado)},intr={int(interior)},"
                 f"inicio={inicio},"
-                f"park={self._park_state},pd={self._park_dist_cm}")
+                f"park={self._park_state},pd={self._park_dist_cm}"
+                + self._guiado_suffix())
 
     # ── Mapa de pista ─────────────────────────────────────────────────────────
 
@@ -1456,6 +1471,10 @@ class PPRuntime:
         if not quieto_s or not self.cfg.record_orillas:
             return False
         now = time.monotonic()
+        # PARK_TEST_GUIADO (pkf 60/61): el carro se mueve a mano y parado; se graba hasta que salga de esas fases.
+        if ack and (",pkf=60" in ack or ",pkf=61" in ack):
+            self._rec_t_mov = now
+            return False
         # Movimiento por la pose del encoder (px/py del ACK; vel= llega siempre en 0).
         pos = None
         if ack and "px=" in ack and "py=" in ack:
