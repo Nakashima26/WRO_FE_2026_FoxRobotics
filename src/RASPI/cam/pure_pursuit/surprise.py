@@ -130,6 +130,13 @@ def estimate_height(bev, box, frame_shape, *, camera_height=None, camera_ground=
     return z
 
 
+def _track_gate(opened, car_mm, edge_mm):
+    """Compuerta de asociación de tracks (mm): 140 fijos; abierta, crece hasta edge_mm sin pasar de lo que se movió el carro + holgura."""
+    if not opened or car_mm is None or not edge_mm:
+        return 140.0
+    return max(140.0, min(float(edge_mm), car_mm + C.SURPRISE_EDGE_TRACK_SLACK_MM))
+
+
 @dataclass
 class _Track:
     point: tuple
@@ -141,6 +148,7 @@ class _Track:
     seat: tuple | None = None
     foot0: float | None = None   # distancia de pie al primer voto de la racha actual
     refined_vote: bool = False
+    pose: tuple | None = None   # pose del carro en la última observación (odometría para la compuerta)
     sin_piso_run: int = 0      # cuadros seguidos sin piso con la racha ya votada (SURPRISE_SIN_PISO_TOL)
 
 
@@ -253,28 +261,32 @@ class SurpriseInterpreter:
                 if candidate in (50, 150) and (foot is None or (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX > (C.SURPRISE_TALL_MAX_MM if candidate == 150 else max_mm)):
                     candidate = None
                 track = None
-                # orillas442: al pie sin piso o en la orilla la distancia salta 200-260 mm entre cuadros y el track se partía.
-                # Y si el mismo seat ya tiene racha de votos en la ventana: el pie de la señal chica se mueve más de 140 mm entre cuadros.
+                # orillas442: el pie del chico W/T2 saltó 200-360 mm entre cuadros sin piso y en la orilla y el track se partía.
+                # La compuerta solo se abre en ese caso, con seat y racha de votos del mismo seat, altura plausible de pilar
+                # (no 37 mm) y no más que lo que se movió el carro (odometría) + holgura.
                 racha = seat is not None and any(t.seat == seat and t.votes and t.visible == color and self.frame-t.last <= 5 for t in self.tracks)
-                gate = max(140.0, float(C.SURPRISE_EDGE_TRACK_MM)) if C.SURPRISE_EDGE_TRACK_MM and (edge or not supported or racha) else 140.0
+                opened = bool(C.SURPRISE_EDGE_TRACK_MM) and (edge or not supported or not C.SURPRISE_EDGE_TRACK_EDGE_ONLY) and racha and height is not None and abs(height-50) <= C.SURPRISE_EDGE_TRACK_BAND_MM
+                pose_now = tuple(digital.pose_xy) if digital is not None and getattr(digital, "pose_xy", None) is not None else None
                 if point is not None:
-                    choices = [(math.dist(point, t.point), i, t) for i, t in enumerate(self.tracks)
-                               if i not in used and t.visible == color and self.frame-t.last <= 5
-                               and (t.seat is None or seat is None or t.seat == seat)]
+                    choices = []
+                    for i, t in enumerate(self.tracks):
+                        if i in used or t.visible != color or self.frame-t.last > 5 or not (t.seat is None or seat is None or t.seat == seat):
+                            continue
+                        car = math.dist(pose_now[:2], t.pose[:2]) if (opened and pose_now is not None and t.pose is not None) else None
+                        d = math.dist(point, t.point)
+                        if d < _track_gate(opened, car, C.SURPRISE_EDGE_TRACK_MM):
+                            choices.append((d, i, t))
                     if choices:
-                        # Con la compuerta abierta (orilla o sin piso) gana el track más reciente: uno viejo y más cerca
-                        # le quitaba el cuadro al chico activo (orillas442, W/T2 cuadro 219).
-                        order = (lambda item: (-item[2].last, item[0])) if gate > 140.0 else (lambda item: item[0])
-                        distance, i, nearest = min(choices, key=order)
-                        if distance < gate:
-                            track = nearest
-                            used.add(i)
+                        # Con la compuerta abierta gana el track más reciente: uno viejo y más cerca le quitaba el cuadro al chico activo.
+                        order = (lambda item: (-item[2].last, item[0])) if opened else (lambda item: item[0])
+                        _, i, track = min(choices, key=order)
+                        used.add(i)
                     if track is None:
                         track = _Track(point, color)
                         self.tracks.append(track)
                         used.add(len(self.tracks)-1)
                     previous_seat = track.seat
-                    track.point, track.last, track.seat = point, self.frame, seat
+                    track.point, track.last, track.seat, track.pose = point, self.frame, seat, pose_now
                     if (previous_seat in self.refined_seats and previous_seat != seat
                             and track.height == 50):
                         track.height = None

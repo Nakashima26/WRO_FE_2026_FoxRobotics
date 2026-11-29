@@ -366,40 +366,12 @@ def test_sin_piso_frames_keep_vote_run_when_tolerated(monkeypatch, tol, confirme
     assert interpreter.observations[-1]["confirmed_mm"] == confirmed
 
 
-@pytest.mark.parametrize("gate_mm,tracks", [(0.0, 2), (320.0, 1)])
-def test_unsupported_foot_jump_keeps_track_when_gate_opened(monkeypatch, gate_mm, tracks):
-    # orillas442 (W/T2, cuadros 218-223): el pie saltó 255-265 mm sin piso y el track se partió.
-    from types import SimpleNamespace
 
-    from pure_pursuit import surprise
-    monkeypatch.setattr(C, "SURPRISE_EDGE_TRACK_MM", gate_mm)
-    monkeypatch.setattr(surprise, "estimate_height", lambda *a, **k: 50.0)
-    monkeypatch.setattr(surprise, "ground_visible", lambda image, box: False)
-    feet = iter([500.0, 800.0])
-    bev = SimpleNamespace(cam_to_bev=lambda x, yy: (x, C.ROBOT_BEV_Y - next(feet)/C.MM_PER_PX))
-    image = np.zeros((480, 640, 3), dtype=np.uint8)
-    interpreter = SurpriseInterpreter()
-    for _ in range(2):
-        interpreter.interpret({"Red": [(300, 300, 40, 40)]}, bev, image.shape, None, image=image)
-    assert len(interpreter.tracks) == tracks
-
-
-def test_open_gate_prefers_most_recent_track(monkeypatch):
-    # orillas442 cuadro 219: un track viejo del mismo color y seat quedaba más cerca y se llevaba el cuadro
-    # del chico activo. Con la compuerta abierta gana el más reciente.
-    from types import SimpleNamespace
-
-    from pure_pursuit import surprise
-    monkeypatch.setattr(C, "SURPRISE_EDGE_TRACK_MM", 400.0)
-    monkeypatch.setattr(surprise, "estimate_height", lambda *a, **k: 50.0)
-    monkeypatch.setattr(surprise, "ground_visible", lambda image, box: False)
-    y = C.ROBOT_BEV_Y - 500.0/C.MM_PER_PX
-    bev = SimpleNamespace(cam_to_bev=lambda x, yy: (x, y))
-    image = np.zeros((480, 640, 3), dtype=np.uint8)
-    interpreter = SurpriseInterpreter()
-    interpreter.frame = 5
-    stale = surprise._Track((200.0, 500.0), "Red", last=1)   # a 38 mm del cuadro, pero de hace 4 cuadros
-    recent = surprise._Track((-100.0, 300.0), "Red", last=4)  # a 393 mm, dentro de la compuerta de 400
-    interpreter.tracks = [stale, recent]
-    interpreter.interpret({"Red": [(300, 300, 40, 40)]}, bev, image.shape, None, image=image)
-    assert recent.last == 6 and stale.last == 1
+def test_track_gate_is_bounded_by_car_motion():
+    # orillas442: la compuerta abierta crece solo hasta lo que se movió el carro + holgura, nunca 400 mm fijos.
+    from pure_pursuit.surprise import _track_gate
+    assert _track_gate(False, 0.0, 400.0) == 140.0
+    assert _track_gate(True, None, 400.0) == 140.0
+    assert _track_gate(True, 0.0, 0.0) == 140.0
+    assert _track_gate(True, 50.0, 400.0) == 150.0
+    assert _track_gate(True, 1000.0, 400.0) == 400.0

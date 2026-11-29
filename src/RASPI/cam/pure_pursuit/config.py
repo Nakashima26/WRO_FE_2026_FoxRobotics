@@ -1880,7 +1880,10 @@ MAP_LOG_COST_EVERY_N = 60
 # Regla sorpresa WRO, 9 noviembre 2026. Activar solo en el intento declarado.
 SURPRISE_RULE = False
 SURPRISE_RED_FOREGROUND = False  # separa el rojo de primer plano dentro de un contorno mixto
-SURPRISE_EDGE_TRACK_MM = 0.0  # opt-in: distancia de asociación de tracks (mm) cuando el cuadro es de orilla o sin piso (0 = 140 mm fijos; orillas442)
+SURPRISE_EDGE_TRACK_MM = 0.0  # opt-in: compuerta de asociación de tracks abierta (mm, máximo); 0 = 140 mm fijos (orillas442)
+SURPRISE_EDGE_TRACK_EDGE_ONLY = False  # True: solo en orilla o sin piso (pierde el W/T2 de orillas442); False: también con piso si hay racha del mismo seat
+SURPRISE_EDGE_TRACK_BAND_MM = 10.0  # la compuerta abierta solo acepta alturas de 50 ±10 mm (orillas439: 37 y 83 mm en verde E/T2)
+SURPRISE_EDGE_TRACK_SLACK_MM = 100.0  # holgura sobre lo que se movió el carro; con 200 mm el W/T2 de 442 sube, pero también W/T1 falsos (cuadros 82 y 152)
 SURPRISE_SIN_PISO_TOL = 0  # cuadros seguidos sin piso que no borran la racha de votos (0 = como antes; orillas442)
 SURPRISE_RED_NOT_MAGENTA = False  # descarta rojos que son magenta oscuro (pared del cajón) antes de medir la sorpresa
 SURPRISE_HEIGHT_TOL_MM = 18.0
