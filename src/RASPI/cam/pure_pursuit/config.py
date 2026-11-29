@@ -1958,6 +1958,7 @@ ROUTE_PARK_NEAR_PWM = 140       # tope rv cerca del cajon a la salida de la esqu
 ROUTE_PARK_NEAR_MM = 900.0
 ROUTE_PARK_NEAR_PKA_MAX = 100.0
 ROUTE_LAP2_PROFILE_TC_MAX = 8   # perfil de pursuit (curvatura vista desde el lookahead) para 4 <= tc < esto; 8 = solo la vuelta 2
+ROUTE_FINAL_AFTER_INSIDE = False  # busca la banda exterior tras la última señal que obliga a pasar por dentro
 ROUTE_FINAL_W = 20.0
 ROUTE_FINAL_DROP_FAR = 0   # mm: en el final (hug) las señales de la recta del cajón entre pk y pk+esto se planean por el lado de la pared; 0 = apagado
 

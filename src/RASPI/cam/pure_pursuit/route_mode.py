@@ -1071,9 +1071,23 @@ class RouteMode:
                 and tcf >= int(getattr(C, "ROUTE_FINAL_TC", 11)) and getattr(C, "ROUTE_FINAL_HUG", True)):
             # Final sin U: la ruta lleva al carro a la pared del cajón antes de la primera madera.
             pk = _stall_far_along(dm.parking, dm.direction, self.park_w)
-            if True:
-              hug = (float(getattr(C, "ROUTE_FINAL_D_MM", 640.0)), pk - 304.0 - float(getattr(C, "ROUTE_FINAL_LEAD_MM", 1300.0)),
-                   pk, float(getattr(C, "ROUTE_FINAL_W", 20.0)))
+            hug = (float(C.ROUTE_FINAL_D_MM), pk - 304.0 - float(C.ROUTE_FINAL_LEAD_MM),
+                   pk, float(C.ROUTE_FINAL_W))
+            if C.ROUTE_FINAL_AFTER_INSIDE:
+                # En sentido de carrera, T1 y T2 intercambian sus posiciones.
+                sign = 1 if dm.direction == "CW" else -1
+                inside = "Red" if dm.direction == "CW" else "Green"
+                signals = [(sign * (w - OUTER_HALF_MM), color)
+                           for (section, seat), color in plan_seats.items()
+                           if section == dm.parking and seat in SEATS
+                           for _, w in (SEATS[seat],)
+                           if sign * (w - OUTER_HALF_MM) < pk]
+                if signals:
+                    last, color = max(signals)
+                    if color == inside and pk - 280.0 - last >= 400.0:
+                        # 280 mm reservados para detectar la madera y armar el escaneo.
+                        # La DP conserva las restricciones de lado y holgura.
+                        hug = (750.0, last + 100.0, pk, 80.0)
             far_mm = float(getattr(C, "ROUTE_FINAL_DROP_FAR", 0) or 0)   # ventana (mm) pasando pk; 0 = apagado
             if far_mm > 0:
                 # El carro se estaciona antes de pk: las señales de la recta del cajón más allá no se rebasan por su lado,
