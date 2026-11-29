@@ -3353,7 +3353,51 @@ bool parkFinTramo(float mm, unsigned long ms) {
 }
 
 // ── Cierre de ESTACIONANDO (apaga motor, centra servo y finaliza carrera) ─────
+#if FOX_TOF && FOX_ENCODER
+// ── Log del parking hacia la Pi (Serial2): sale en el "esp" del _tele.jsonl ─────────────────────────
+// PL  cada PARK_PLOG_MS durante las fases 60/61/70/50-59:
+//     PL,ms,fase,tramo,srv,dir,pwm,od(mm*10),v(mm/s),yaw(deg*100, anguloGyro),ref(deg*100),tL,tR,tB,tF,edadL,edadR,edadB,edadF,perdidos
+// PEV en cada evento (madera, corte de tramo, fin): PEV,ms,fase,tramo,motivo,od(mm*10),yaw*100,tL,tR,tB,tF,v
+// Solo escribe si cabe en el buffer de TX (no bloquea el loop); los que no caben cuentan en "perdidos".
+const bool          PARK_PLOG    = true;
+const unsigned long PARK_PLOG_MS = 20;
+unsigned long parkPLogMs = 0, parkPLogPerd = 0;
+int parkPLogTramo() {
+  if (parkFase == 60 || parkFase == 61) return parkGSub;
+  if (parkFase == 70) return parkRLeg;
+  if (parkFase >= 50 && parkFase <= 59) return parkSLeg;
+  return -1;
+}
+int parkPLogEdad(int i) {
+  const unsigned long e = millis() - PARK_S_TOFT(i);
+  return e > 999UL ? 999 : (int)e;
+}
+void parkPLog() {
+  if (!PARK_PLOG) return;
+  if (!(parkFase == 60 || parkFase == 61 || parkFase == 70 || (parkFase >= 50 && parkFase <= 59))) return;
+  if (millis() - parkPLogMs < PARK_PLOG_MS) return;
+  parkPLogMs = millis();
+  char b[160];
+  const int n = snprintf(b, sizeof(b), "PL,%lu,%d,%d,%d,%d,%d,%ld,%d,%ld,%ld,%d,%d,%d,%d,%d,%d,%d,%d,%lu\n",
+    millis(), parkFase, parkPLogTramo(), ultimoServo, motorDirActual, pwmActual,
+    lroundf(odomMmF * 10.0f), (int)lroundf(encVelMmS), lroundf(anguloGyro * 100.0f), lroundf(parkRumboRef * 100.0f),
+    tofMm[0], tofMm[1], tofMm[2], tofMm[3], parkPLogEdad(0), parkPLogEdad(1), parkPLogEdad(2), parkPLogEdad(3), parkPLogPerd);
+  if (n > 0 && Serial2.availableForWrite() > n) Serial2.write((const uint8_t *)b, n); else parkPLogPerd++;
+}
+void parkPEv(const char *motivo) {
+  if (!PARK_PLOG) return;
+  char b[180];
+  const int n = snprintf(b, sizeof(b), "PEV,%lu,%d,%d,%s,%ld,%ld,%d,%d,%d,%d,%d\n",
+    millis(), parkFase, parkPLogTramo(), motivo, lroundf(odomMmF * 10.0f), lroundf(anguloGyro * 100.0f),
+    tofMm[0], tofMm[1], tofMm[2], tofMm[3], (int)lroundf(encVelMmS));
+  if (n > 0 && Serial2.availableForWrite() > n) Serial2.write((const uint8_t *)b, n); else parkPLogPerd++;
+}
+
+#endif
 void finalizarPark(const char *motivo) {
+#if FOX_TOF && FOX_ENCODER
+  parkPEv(motivo);
+#endif
   motorCoast();
   escribirServo(centroServo);
   parkFase     = 7;
@@ -6257,6 +6301,7 @@ void loop() {
   readPiSerial();
   lpsMarca(2, lpsT);
 #if FOX_TOF && FOX_ENCODER
+  if (estado == ESTACIONANDO) parkPLog();
   // PARK_TEST_GUIADO a mano (fase 61): el volante se atiende aqui, antes de cualquier return del loop que centre el servo.
   if (PARK_TEST_GUIADO && estado == ESTACIONANDO && parkFase == 61) {
     motorCoast();
@@ -7708,6 +7753,7 @@ void loop() {
         else if (millis() - parkFaseMs >= 5000UL) why = "TIMEOUT";
         if (why) {
           motorCoast();
+          parkPEv(why);
           Serial.print("R tramo "); Serial.print(parkRLeg); Serial.print(" fin ("); Serial.print(why); Serial.print(") mm=");
           Serial.print(hecho, 0); Serial.print(" yaw="); Serial.print(anguloGyro - parkRumboRef, 1);
           Serial.print(" tB="); Serial.print(tofMm[2]); Serial.print(" tF="); Serial.println(tofMm[3]);
@@ -7727,13 +7773,16 @@ void loop() {
         if (nuevo && r > 0) {
           if (parkGSub == 0 && r <= PARK_G_TABLA_MM && od > 30.0f) {
             parkGSub = 1; parkGOdB1 = od; parkGRumbo = parkGRef;   // maderas: rumbo recto del arranque (orillas447: la bajada de la madera 1 entro al error y lo abrio +5 grados)
+            parkPEv("MADERA1");
             Serial.print("G MADERA 1 od="); Serial.print(od, 0); Serial.print(" r="); Serial.println(r, 0);
           } else if (parkGSub == 1 && r > PARK_G_TABLA_MM + 60.0f) {
             parkGSub = 2;
+            parkPEv("HUECO");
             Serial.print("G HUECO od="); Serial.print(od, 0); Serial.print(" r="); Serial.println(r, 0);
           } else if (parkGSub == 2 && r <= PARK_G_TABLA_MM && od - parkGOdB1 >= 200.0f) {
             if (PARK_G_AUTO == 2) {   // REPLAY: el tramo 0 (adelante 139 mm) cuenta desde esta bajada, sin parar
               parkFase = 70; parkRLeg = 0; parkRMov = true; parkROd0 = odomMmF; parkFaseMs = millis(); parkRumboRef = parkGRef;   // paralelo = rumbo del arranque
+              parkPEv("MADERA2");
               Serial.print("G MADERA 2 od="); Serial.print(od, 0); Serial.print(" r="); Serial.println(r, 0);
               Serial.println("R REPLAY 445: tramo 0 ADELANTE centro mm=139");
               break;
@@ -9300,6 +9349,7 @@ void loop() {
         }
         if (fin) {
           motorCoast();
+          parkPEv(why);
           Serial.print("PARK S tramo "); Serial.print(parkSLeg); Serial.print(" fin ("); Serial.print(why);
           Serial.print(") th="); Serial.print(th, 1); Serial.print(" mm="); Serial.print(mm, 0);
           Serial.print(" tB="); Serial.print(tbOk ? tofMm[2] : -1); Serial.print(" tF="); Serial.println(tfOk ? tofMm[3] : -1);
