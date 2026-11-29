@@ -106,3 +106,23 @@ def test_render_performance():
         cam.render_camera(field, 0.0, 500.0, 0.0)
     dt = (time.perf_counter() - t0) / 5.0
     assert dt < 0.040
+
+
+def test_tape_on_floor_matches_bev_geometry(monkeypatch):
+    root = Path(__file__).resolve().parents[2]
+    monkeypatch.setenv("TWIN_CAMERA_FROM_CALIB", str(root / "bev_calib.npz"))
+    monkeypatch.setenv("TWIN_LENS_CALIB", str(root / "lens_calib.npz"))
+    monkeypatch.setenv("TWIN_TAPE_ON_FLOOR", "1")
+    cam, bev, _, _ = CameraModel.twin_camera_and_bev(TwinParams())
+    corners = cam._ribbon((-10, 1000), (10, 1000), 5)
+    camera_xyz = cam._to_cam(
+        corners, cam.params.right_mm, cam.params.forward_from_rear_axle_mm,
+        cam.params.height_mm, 0.0, 1.0,
+    )
+    image = cam._project(camera_xyz)
+    from pure_pursuit.bev import BEVTransformer
+    floor = np.array(corners, dtype=np.float32)[:, :2]
+    floor[:, 1] -= cam.vehicle.vehicle.wheelbase_mm
+    expected = BEVTransformer._real_mm_to_bev_px(floor)
+    actual = np.array([bev.cam_to_bev(*pixel) for pixel in image])
+    np.testing.assert_allclose(actual, expected, atol=0.01)

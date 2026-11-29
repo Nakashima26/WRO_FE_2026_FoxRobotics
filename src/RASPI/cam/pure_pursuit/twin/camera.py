@@ -104,6 +104,7 @@ class CameraModel:
     _vv: np.ndarray | None = None
 
     def __post_init__(self) -> None:
+        self._tape_z_mm = 0.0 if os.environ.get("TWIN_TAPE_ON_FLOOR") == "1" else 1.0
         self._build_intrinsics()
 
     def _build_intrinsics(self) -> None:
@@ -653,14 +654,14 @@ class CameraModel:
             CameraModel._quad_corners(2, z1, x0, x1, y0, y1),
         )
 
-    @staticmethod
-    def _ribbon(a, b, half):
+    def _ribbon(self, a, b, half):
         ax, ay = a
         bx, by = b
         dx, dy = bx - ax, by - ay
         length = math.hypot(dx, dy) or 1.0
         px, py = -dy / length * half, dx / length * half
-        z = 1.0
+        # El pintor compone las cintas encima del fondo sin z-buffer.
+        z = self._tape_z_mm
         return (
             (ax + px, ay + py, z),
             (bx + px, by + py, z),
