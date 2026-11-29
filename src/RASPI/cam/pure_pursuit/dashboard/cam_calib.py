@@ -177,7 +177,7 @@ def fit(snap: np.ndarray | None, current_H: np.ndarray | None, tune: bool = True
     sqs = {c.get("sq", 25.0) for c in CAPTURES}
     if tune and len(sqs) == 1:
         # Ajuste fino: cada tablero se puede mover un poco de lo medido + tamaño real del cuadro.
-        tuned = TB.tune_pose(CAPTURES, K, rv, tv, sqs.pop())
+        tuned = TB.tune_pose(CAPTURES, K, rv, tv, sqs.pop(), fit_square=False)   # cuadro vs altura: no se separan (11-29)
         rv, tv, err_px, floor = tuned["rv"], tuned["tv"], tuned["err_px"], tuned["floor"]
     pose = TB.pose_report(rv, tv)
     R, _ = cv2.Rodrigues(rv)
