@@ -2013,6 +2013,7 @@ PARK_AJ float PARK_S_T1              = 63.0f;  // orillas445 a mano: 63 (era 55 
 PARK_AJ float PARK_S_T1_ANT_S        = 0.20f;  // pasa a recto antes: theta + tasa*esto >= T1 (orillas438: el servo siguio 32->45)
 PARK_AJ float PARK_S_RECTA_TB_MM     = 110.0f; // orillas445: 110
 PARK_AJ float PARK_S_ATRAS_K         = 0.5f;   // mm por grado: inclinado la esquina toca antes (455: toco a 35 grados con tB 38)
+PARK_AJ float PARK_S_CIEGO_MM        = 30.0f;  // tramo adelante sin ToF frontal valido: no avanza mas que esto
 PARK_AJ int   PARK_S_QUIETO_MS       = 400;    // tramo sin giro del BNO (a tope) o sin encoder (recto) -> contacto, se corta
 // // ToF trasero que corta la recta (sim: 100 da la ventana mas ancha de 22 a 30 cm)
 PARK_AJ float PARK_S_RECTA_MAX_MM    = 380.0f; // tope de la recta si el ToF trasero no lee
@@ -2063,7 +2064,7 @@ unsigned long parkSTofMs = 0, parkSPausa = 0, parkSThMs = 0;
 // Cada PARK_G_LOG_MS imprime "G,ms,fase,sub,od_mm,yaw_deg,servo,tL,tR,tB,tF,v" (yaw + = izquierda,
 // relativo al rumbo de la recta). Logger/mando en la PC: scripts/parking_geo/guiado.py. false = carrera normal.
 const bool    PARK_TEST_GUIADO = true;
-PARK_AJ float PARK_G_PARED_MM  = 327.0f;  // orillas445: hueco ~30 cm (era 287)
+PARK_AJ float PARK_G_PARED_MM  = 287.0f;  // ToF antes de la madera 1 (445: ~285; los 327 eran DESPUES de la madera 2 con el rumbo abierto: 457 empezo la reversa 5 cm afuera)
 //  // lectura del ToF lateral a seguir (hueco 26 cm + 27.3 del montaje)
 PARK_AJ int   PARK_G_PWM       = 95;
 PARK_AJ float PARK_G_KP        = 0.05f;   // grados de rumbo por mm de error a la pared
@@ -9301,7 +9302,8 @@ void loop() {
         } else {
           // acomodo: SOLO theta, ToF real y fresco o tope de mm. Un ToF frontal invalido o lejano = aun no llega.
           if (fabsf(th) <= PARK_S_TOK * 0.5f) { fin = true; why = "TH"; }
-          else if (parkSDir > 0 && tf <= PARK_S_FRENTE_MM + PARK_S_FRENTE_LAG_S * max(encVelMmS, 0.0f)) { fin = true; why = "FRENTE"; }
+          else if (parkSDir > 0 && tf <= PARK_S_FRENTE_MM + PARK_S_ATRAS_K * fabsf(th) + PARK_S_FRENTE_LAG_S * max(encVelMmS, 0.0f)) { fin = true; why = "FRENTE"; }   // inclinado la esquina toca antes (457 a 30 grados)
+          else if (parkSDir > 0 && !tfOk && mm >= PARK_S_CIEGO_MM) { fin = true; why = "CIEGO"; }   // 457: ToF frontal en -1 al arrancar el tramo
           else if (parkSDir < 0 && tb <= PARK_S_ATRAS_MM + PARK_S_ATRAS_K * fabsf(th)) { fin = true; why = "ATRAS"; }
           else if (mm >= (parkSDir > 0 ? PARK_S_AVANCE_MAX_MM : PARK_S_REV_MAX_MM)) { fin = true; why = "MM"; }
         }
