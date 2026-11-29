@@ -13,3 +13,4 @@ Notas del usuario por corrida (el resto: "corrio bien" salvo que diga otra cosa)
 - 486: pegado (229); KP 0.15 llego a ~290-309 (rumbo hasta +9 al corregir); la orilla de la madera 2 entro al error de pared -> +6 grados al reversear; SEP 335 +13; reversa izq hasta 4.4 grados con tB 30; 3 tramos; usuario: entro pero la esquina delantera casi pega con la madera de enfrente al reversear a la izquierda.
 - 487: (firmware sin el fix de orilla) SEP 307, +4 grados al reversear, reversa izq hasta 19, 4 tramos, minF 13.
 - 488: pegado (222) -> 312 y derecho (-0.9) con el fix de orilla; reversa izq hasta 22 con tB 41; 4 tramos, minF 15; bien (usuario).
+- 498: tramo 0 +20 mm pero x0 igual (-35): la recta por tB 170 lo compensa; reversa izq hasta 30, minF 6, quedo chueco (usuario).

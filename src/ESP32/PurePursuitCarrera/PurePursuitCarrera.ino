@@ -2090,6 +2090,12 @@ PARK_AJ float PARK_R_SEP_CERCA_MM = 290.0f;  // abajo de esto: girar menos en el
 PARK_AJ float PARK_R_T1_POR_CM    = 2.0f;    // grados menos por cm de separacion de menos
 PARK_AJ float PARK_R_T1_MIN_DEG   = 40.0f;
 float parkRSep = -1.0f, parkRT1 = 61.0f, parkRExtra0 = 0.0f;
+// Pose por encoder + BNO desde la bajada de la madera 2: x a lo largo (+ adelante), y hacia la isla (+).
+// La reversa recta corta en x <= PARK_R_X0_MM: el corte por ToF trasero (170) dejaba siempre x0 ~ -35..-47 (473-498)
+// y la reversa contraria se quedaba a 20-30 grados; las buenas arrancaron en x0 -10..-26 (476/486).
+PARK_AJ float PARK_R_X0_MM       = -15.0f;
+PARK_AJ float PARK_R_RECTA_TB_SEG = 100.0f;   // seguro: la recta corta igual si el ToF trasero baja a esto (472 a 109 pego afuera)
+float parkPX = 0.0f, parkPY = 0.0f, parkPOd = 0.0f;
 int   parkRSepN = 0; unsigned long parkRSepMs = 0;
 PARK_AJ int   PARK_R_TRAMOS_ENC = 3;      // tramos del replay por encoder (adelante, rev hacia pared, rev recta); el resto por BNO + ToF
 PARK_AJ float PARK_R_T2        = 3.0f;    // en el guiado la reversa INT sigue hasta el ToF trasero (o casi paralelo); orillas446 paro a 52 grados con 139 mm libres
@@ -7726,6 +7732,11 @@ void loop() {
       // volante (0 centro, +1 hacia la pared, -1 al otro lado), sentido (+1 adelante) y mm de la corrida a mano.
       // El tramo 0 arranca en movimiento desde la bajada de la madera 2. Solo corta antes por ToF <= PARK_R_SEGURO_MM.
       if (parkFase == 70) {
+        {   // pose por encoder + BNO (x a lo largo del cajon desde la bajada de la madera 2)
+          const float dOd = odomMmF - parkPOd; parkPOd = odomMmF;
+          const float a = (anguloGyro - parkRumboRef) * 0.0174533f;
+          parkPX += dOd * cosf(a); parkPY += dOd * sinf(a);
+        }
         static const int8_t RSRV[] = {0, 1, 0, -1, 1, -1};
         static const int8_t RDIR[] = {1, -1, -1, -1, 1, -1};
         static const float  RMM[]  = {139, 158, 140, 79, 41, 35};
@@ -7789,13 +7800,15 @@ void loop() {
         if (parkRLeg != 1 && hecho + coast + (parkRLeg == 0 ? PARK_R_T0_RODADA_MM - parkRExtra0 : 0.0f) >= (parkRLeg == 2 ? PARK_R_RECTA_MAX_MM : RMM[parkRLeg] * PARK_R_ESCALA)) why = "MM";
         else if (parkRLeg == 1 && fabsf(anguloGyro - parkRumboRef) >= parkRT1) why = "T1 BNO";   // 455: por encoder llego solo a 52
         else if (parkRLeg == 1 && hecho >= PARK_R_T1_MAX_MM) why = "T1 tope mm";
-        else if (parkRLeg == 2 && tbOk && tofMm[2] <= PARK_R_RECTA_TB_MM) why = "ToF ATRAS recta";   // 445: recta hasta ToF trasero ~110
+        else if (parkRLeg == 2 && parkPX <= PARK_R_X0_MM) why = "X0";
+        else if (parkRLeg == 2 && tbOk && tofMm[2] <= PARK_R_RECTA_TB_SEG) why = "ToF ATRAS recta";   // 445: recta hasta ToF trasero ~110
         else if (dir < 0 && tbOk && tofMm[2] <= PARK_R_SEGURO_MM) why = "ToF ATRAS";
         else if (dir > 0 && parkRLeg > 0 && tfOk && tofMm[3] <= PARK_R_SEGURO_MM) why = "ToF FRENTE";
         else if (millis() - parkFaseMs >= 5000UL) why = "TIMEOUT";
         if (why) {
           motorCoast();
           parkPEv(why);
+          { char mp[40]; snprintf(mp, sizeof(mp), "POSE x %d y %d", (int)lroundf(parkPX), (int)lroundf(parkPY)); parkPEv(mp); }
           if (parkRLeg == 0) {
             char m[48]; snprintf(m, sizeof(m), "SEP %d n%d extra %d T1 %.1f", (int)lroundf(parkRSep), parkRSepN, (int)lroundf(parkRExtra0), parkRT1);
             parkPEv(m); Serial.println(m);
@@ -7828,7 +7841,8 @@ void loop() {
           } else if (parkGSub == 2 && r <= parkGPared - PARK_G_BAJADA_MM && od - parkGOdB1 >= 200.0f) {
             if (PARK_G_AUTO == 2) {   // REPLAY: el tramo 0 (adelante 139 mm) cuenta desde esta bajada, sin parar
               parkFase = 70; parkRLeg = 0; parkRMov = true; parkROd0 = odomMmF; parkFaseMs = millis(); parkRumboRef = parkGRef;
-              parkRSep = -1.0f; parkRSepN = 0; parkRExtra0 = 0.0f; parkRT1 = PARK_S_T1 - PARK_R_T1_ANT_DEG;   // paralelo = rumbo del arranque
+              parkRSep = -1.0f; parkRSepN = 0; parkRExtra0 = 0.0f; parkRT1 = PARK_S_T1 - PARK_R_T1_ANT_DEG;
+              parkPX = 0.0f; parkPY = 0.0f; parkPOd = odomMmF;   // paralelo = rumbo del arranque
               parkPEv("MADERA2");
               Serial.print("G MADERA 2 od="); Serial.print(od, 0); Serial.print(" r="); Serial.println(r, 0);
               Serial.println("R REPLAY 445: tramo 0 ADELANTE centro mm=139");
