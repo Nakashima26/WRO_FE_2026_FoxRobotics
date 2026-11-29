@@ -2074,6 +2074,8 @@ PARK_AJ float PARK_G_E_MM      = -10.0f;  // eje trasero respecto a la cara de a
 float parkGOdBorde = 0;
 PARK_AJ float PARK_R_ESCALA    = 1.0f;    // REPLAY: multiplica los mm de cada tramo
 PARK_AJ float PARK_R_SEGURO_MM = 25.0f;   // REPLAY: corta el tramo si el ToF de ese lado lee esto o menos
+PARK_AJ int   PARK_R_TRAMOS_ENC = 3;      // tramos del replay por encoder (adelante, rev hacia pared, rev recta); el resto por BNO + ToF
+PARK_AJ float PARK_R_T2        = 3.0f;    // en el guiado la reversa INT sigue hasta el ToF trasero (o casi paralelo); orillas446 paro a 52 grados con 139 mm libres
 int   parkRLeg = 0; bool parkRMov = false; float parkROd0 = 0;
 int   parkGSub = 0, parkGSrv = 0, parkGMarca = 0;
 float parkGOd0 = 0, parkGOdB1 = 0, parkGRef = 0, parkGErr = 0, parkGRumbo = 0;
@@ -7657,8 +7659,13 @@ void loop() {
         static const int8_t RSRV[] = {0, 1, 0, -1, 1, -1};
         static const int8_t RDIR[] = {1, -1, -1, -1, 1, -1};
         static const float  RMM[]  = {139, 158, 140, 79, 41, 35};
-        const int RN = 6;
-        if (parkRLeg >= RN) { escribirServo(centroServo); finalizarPark("REPLAY 445 terminado"); break; }
+        const int RN = PARK_R_TRAMOS_ENC;   // los primeros tramos por encoder; despues manda el BNO + ToF (fase 52 en adelante)
+        if (parkRLeg >= RN) {
+          motorCoast();
+          parkFase = 52; parkSLeg = 2; parkSMov = false; parkSPausa = PARK_PL_PAUSA_MS; parkFaseMs = millis(); parkOdom0 = odomMm;
+          Serial.println("R -> acomodo por BNO + ToF (fase 52)");
+          break;
+        }
         const int srv = RSRV[parkRLeg] == 0 ? centroServo : (RSRV[parkRLeg] > 0 ? servoHaciaPared : servoDesdePared);
         const int dir = RDIR[parkRLeg];
         if (!parkRMov) {
@@ -7727,7 +7734,7 @@ void loop() {
             Serial.print("G HUECO od="); Serial.print(od, 0); Serial.print(" r="); Serial.println(r, 0);
           } else if (parkGSub == 2 && r <= PARK_G_TABLA_MM && od - parkGOdB1 >= 200.0f) {
             if (PARK_G_AUTO == 2) {   // REPLAY: el tramo 0 (adelante 139 mm) cuenta desde esta bajada, sin parar
-              parkFase = 70; parkRLeg = 0; parkRMov = true; parkROd0 = odomMmF; parkFaseMs = millis(); parkRumboRef = parkGRumbo;
+              parkFase = 70; parkRLeg = 0; parkRMov = true; parkROd0 = odomMmF; parkFaseMs = millis(); parkRumboRef = parkGRef;   // paralelo = rumbo del arranque
               Serial.print("G MADERA 2 od="); Serial.print(od, 0); Serial.print(" r="); Serial.println(r, 0);
               Serial.println("R REPLAY 445: tramo 0 ADELANTE centro mm=139");
               break;
@@ -9278,7 +9285,7 @@ void loop() {
           if (tb <= PARK_S_RECTA_TB_MM) { fin = true; why = "TB"; }
           else if (mm >= PARK_S_RECTA_MAX_MM) { fin = true; why = "MAX"; }
         } else if (parkSLeg == 2) {
-          if (th <= PARK_S_T2) { fin = true; why = "T2"; }
+          if (th <= ((PARK_TEST_GUIADO && PARK_G_AUTO == 2) ? PARK_R_T2 : PARK_S_T2)) { fin = true; why = "T2"; }
           else if (tb <= PARK_S_ATRAS_MM) { fin = true; why = "ATRAS"; }
         } else {
           // acomodo: SOLO theta, ToF real y fresco o tope de mm. Un ToF frontal invalido o lejano = aun no llega.
