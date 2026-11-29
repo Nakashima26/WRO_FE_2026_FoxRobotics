@@ -10,3 +10,4 @@ Notas del usuario por corrida (el resto: "corrio bien" salvo que diga otra cosa)
 - 483: arranque separado (414); SEP 368 -> tramo 0 +29 mm; la reversa a la izq llego a 11.8 grados (antes 20-30 a esa separacion); 3 tramos, entro bien (usuario).
 - 484: separado (426); SEP 394 -> +42 mm; reversa izq hasta 28.5 grados (478 sin compensar a 397: 39); 4 tramos, minF 23; entro bien (usuario). K 0.5 se queda corto a ~400.
 - 485: separado (438); SEP 400 -> +45 mm; reversa izq hasta 24.9; 4 tramos, minF 14; entro bien (usuario).
+- 486: pegado (229); KP 0.15 llego a ~290-309 (rumbo hasta +9 al corregir); la orilla de la madera 2 entro al error de pared -> +6 grados al reversear; SEP 335 +13; reversa izq hasta 4.4 grados con tB 30; 3 tramos; usuario: entro pero la esquina delantera casi pega con la madera de enfrente al reversear a la izquierda.

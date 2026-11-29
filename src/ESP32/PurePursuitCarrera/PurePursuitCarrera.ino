@@ -7842,7 +7842,7 @@ void loop() {
           }
           { static float rPrev = -1.0f;   // pared: lecturas 150-500 sin salto > 40 mm (la bajada de la madera 1 salta; 456: a 265 el filtro +-40 dejaba sin correccion)
             const bool limpia = r > 150.0f && r < 600.0f && rPrev > 0.0f && fabsf(r - rPrev) <= 40.0f;
-            if ((parkGSub == 0 || parkGSub == 2) && limpia && r < 500.0f) parkGErr = r - PARK_G_PARED_MM;   // 471: en el hueco solo rumbo y se abrio a 380
+            if ((parkGSub == 0 || parkGSub == 2) && limpia && r < 500.0f && (parkGPared < 0.0f || r >= parkGPared - 40.0f)) parkGErr = r - PARK_G_PARED_MM;   // 486: la orilla de la madera 2 (309->189 en pasos < 40) entro al error y lo abrio +6 grados
             if ((parkGSub == 0 || parkGSub == 2) && limpia && (parkGPared < 0.0f || r > parkGPared - PARK_G_BAJADA_MM))
               parkGPared = parkGPared < 0.0f ? r : 0.8f * parkGPared + 0.2f * r;
             rPrev = (parkGSub == 0 || parkGSub == 2) ? r : -1.0f; }
