@@ -2075,6 +2075,7 @@ float parkGOdBorde = 0;
 PARK_AJ float PARK_R_ESCALA    = 1.0f;    // REPLAY: multiplica los mm de cada tramo
 PARK_AJ float PARK_R_SEGURO_MM = 25.0f;   // REPLAY: corta el tramo si el ToF de ese lado lee esto o menos
 PARK_AJ float PARK_R_RECTA_MAX_MM = 230.0f;  // reversa recta: corta por ToF trasero <= PARK_S_RECTA_TB_MM; esto es el tope (445: 140 mm)
+PARK_AJ float PARK_R_T0_RODADA_MM = 10.0f;  // orillas447: tras cortar el tramo 0 siguio rodando 12 mm mientras giraba el volante (quedo 2 cm adelante de la 445)
 PARK_AJ int   PARK_R_TRAMOS_ENC = 3;      // tramos del replay por encoder (adelante, rev hacia pared, rev recta); el resto por BNO + ToF
 PARK_AJ float PARK_R_T2        = 3.0f;    // en el guiado la reversa INT sigue hasta el ToF trasero (o casi paralelo); orillas446 paro a 52 grados con 139 mm libres
 int   parkRLeg = 0; bool parkRMov = false; float parkROd0 = 0;
@@ -7704,7 +7705,7 @@ void loop() {
         const bool tbOk = tofMm[2] > 0 && millis() - PARK_S_TOFT(2) <= 80UL;
         const bool tfOk = tofMm[3] > 0 && millis() - PARK_S_TOFT(3) <= 80UL;
         const char *why = nullptr;
-        if (hecho + coast >= (parkRLeg == 2 ? PARK_R_RECTA_MAX_MM : RMM[parkRLeg] * PARK_R_ESCALA)) why = "MM";
+        if (hecho + coast + (parkRLeg == 0 ? PARK_R_T0_RODADA_MM : 0.0f) >= (parkRLeg == 2 ? PARK_R_RECTA_MAX_MM : RMM[parkRLeg] * PARK_R_ESCALA)) why = "MM";
         else if (parkRLeg == 2 && tbOk && tofMm[2] <= PARK_S_RECTA_TB_MM) why = "ToF ATRAS recta";   // 445: recta hasta ToF trasero ~110
         else if (dir < 0 && tbOk && tofMm[2] <= PARK_R_SEGURO_MM) why = "ToF ATRAS";
         else if (dir > 0 && parkRLeg > 0 && tfOk && tofMm[3] <= PARK_R_SEGURO_MM) why = "ToF FRENTE";
