@@ -971,6 +971,7 @@ class RouteMode:
             half_seats |= {k for k in rule if k[0] in {s for s, _ in half_seats}}
             plan_seats = {**plan_seats, **ghosts}
             plan_unknown = [k for k in plan_unknown if k not in half_seats]
+        frozen_only = {}
         if getattr(C, "ROUTE_MAP_FREEZE", False):
             # Vueltas 2-3 (tc >= 4): lo que ya tenía color (confirmado, provisional o fantasma de fila) no vuelve a vacío ni
             # a desconocido para el planificador; solo cambia de color si el mapa actual lo dice. Un solo punto: da igual por qué se vació.
@@ -981,10 +982,10 @@ class RouteMode:
                 fz = self.__dict__.setdefault("_map_freeze", {})
                 for k, col in plan_seats.items():
                     fz[k] = col
-                back = {k: col for k, col in fz.items() if k not in plan_seats and (k[0] != dm.parking or getattr(C, "ROUTE_MAP_FREEZE_PARK", False))}
-                if back:
-                    plan_seats = {**plan_seats, **back}
-                    plan_unknown = [k for k in plan_unknown if k not in back]
+                frozen_only = {k: col for k, col in fz.items() if k not in plan_seats and (k[0] != dm.parking or getattr(C, "ROUTE_MAP_FREEZE_PARK", False))}
+                if frozen_only:
+                    plan_seats = {**plan_seats, **frozen_only}
+                    plan_unknown = [k for k in plan_unknown if k not in frozen_only]
         if getattr(C, "ROUTE_COLUMN_CONFLICT", False):
             # Por regla nunca hay dos señales en la misma columna (T2/T4, T1/T3, X1/X2). Un provisional o fantasma
             # que contradice a la confirmada de su columna toma el color de la confirmada (run 182: S/T2 Green
@@ -1100,6 +1101,11 @@ class RouteMode:
                 # Sigue siendo obstáculo: se planea por el lado de la pared (rojo=derecha en CCW, verde=izquierda en CW).
                 lado = "Red" if dm.direction == "CCW" else "Green"
                 plan_seats = {k: (lado if k[0] == dm.parking and pk <= _al(k[1]) < pk + far_mm else v) for k, v in plan_seats.items()}
+        guard = C.ROUTE_REPLAN_STALE_MAP and self.fixed and 1 <= (tcf or 0) < 4
+        previous = self.route
+        loading = (guard and bool(self.upload) and self.esp_route is not None
+                   and self.esp_route.report["wall_mm"] >= 220
+                   and self._row_ghost_outward(self._conf_prev, conf, pose))
         key = (dm.direction, dm.parking, self.park_w, self.shift,
                tuple(sorted(plan_seats.items())), tuple(sorted(plan_unknown)), extra_key, hug)
         if key != self.key and key != self._job_key and key != getattr(self, "_rejected_key", None):
@@ -1123,7 +1129,18 @@ class RouteMode:
                 lock = {(k0 + j) % nst: float(self.route.d_stations[(k0 + j) % nst]) for j in range(nl)}
                 anchor = None
             args = (dm.direction, plan_seats, dm.parking, plan_unknown, anchor, lock, self.park_w, extra, hug)
-            plan_kwargs = {"fb": self._ghost_fb, "tc": getattr(self, "_tc_max", 0)}
+            stale = set()
+            if guard and frozen_only:
+                # Solo retirar una hipótesis congelada que contradice una
+                # confirmación y ya quedó detrás. Los obstáculos por delante
+                # conservan todas sus restricciones.
+                hd = math.radians(pose[2])
+                fx, fy = math.sin(hd), math.cos(hd)
+                for sec, seat in set(frozen_only) & self._rule_empty(conf):
+                    sx, sy = section_to_world(sec, *SEATS[seat])
+                    if (pose[0] - sx) * fx + (pose[1] - sy) * fy > 100:
+                        stale.add((sec, seat))
+            plan_kwargs = {"fb": self._ghost_fb, "tc": getattr(self, "_tc_max", 0), "stale": stale}
             hold = anchor_replan and self.route is not None
             if getattr(C, "ROUTE_PLAN_ASYNC", False):
                 # Carro real: la DP tarda ~1-2 s en la Pi; corre aparte y el
@@ -1294,6 +1311,8 @@ class RouteMode:
                 t = min(max((float(d_int) - near) / span, 0.0), 1.0)
                 cap = int(round(lo + t * (255 - lo)))
                 self.rv = cap if self.rv is None else min(int(self.rv), cap)
+        if guard:
+            self._cap_interrupted_upload(previous, loading, _ack_num(ack or "", "od"), slow)
         fpw = getattr(C, "ROUTE_FINAL_PWM", None)
         if fpw is not None and tc is not None and tc >= int(getattr(C, "ROUTE_FINAL_TC", 11)) and self.fixed:
             self.rv = int(fpw) if self.rv is None else min(self.rv, int(fpw))   # última recta hacia el cajón: tope propio (con el perfil pursuit hasta tc 12 llegaba rápido y chocaba el cajón)
@@ -2436,16 +2455,51 @@ class RouteMode:
         ty = dm.pose_xy[1] - (p0x * fy + p0y * ly)
         return tx + px * fx + py * lx, ty + px * fy + py * ly, (th - yaw) % 360.0
 
+    @staticmethod
+    def _row_ghost_outward(planned, confirmed, pose):
+        """Hipótesis próxima de fila mientras el carro gira hacia su pared."""
+        x, y, heading = pose
+        hd = math.radians(heading)
+        fx, fy = math.sin(hd), math.cos(hd)
+        min_outward = OUTER_HALF_MM * math.sin(math.radians(20))
+        confirmed_cols = {(sec, _COL[seat], col) for (sec, seat), col in confirmed.items()}
+        for (sec, seat), col in planned.items():
+            if (sec, seat) in confirmed or (sec, _COL[seat], col) not in confirmed_cols:
+                continue
+            wx, wy = section_to_world(sec, 0, OUTER_HALF_MM)
+            sx, sy = section_to_world(sec, *SEATS[seat])
+            if fx * wx + fy * wy > min_outward and math.hypot(x - sx, y - sy) < 750:
+                return True
+        return False
+
+    def _cap_interrupted_upload(self, previous, loading, od, slow):
+        if (loading and od is not None and previous is not None and previous is not self.route
+                and previous.report["wall_mm"] < 150 and self.route.report["wall_mm"] < 150):
+            # Dos trazas estrechas se reemplazan antes de que llegue RTE.
+            # Sostener el tope durante la transición aunque llegue otro plan.
+            self._narrow_upload_until_od = od + 350
+        if od is not None and od < getattr(self, "_narrow_upload_until_od", -1):
+            self.rv = slow if self.rv is None else min(self.rv, slow)
+
     def _run_plan(self, *args, **kwargs) -> None:
         self._job_out, self._job_conf, self._job_unknown = self._solve_plan(*args, **kwargs)
 
     @staticmethod
-    def _solve_plan(direction, conf, parking, unknown, anchor, lock, park_w, extra, hug, *, fb, tc):
+    def _solve_plan(direction, conf, parking, unknown, anchor, lock, park_w, extra, hug, *, fb, tc, stale=()):
         for seats, unk in ((conf, unknown), fb) if fb is not None and getattr(C, "ROUTE_GHOST_FALLBACK", False) else ((conf, unknown),):
             route = RR.plan(direction, seats, parking, prm=_prm_for(unk, tc), unknown=unk, anchor=anchor,
                             lock=lock, park_w=park_w, extra=extra, hug=hug)
             if route.report.get("feasible"):
                 break   # con fantasmas infactible (dos filas de la misma columna pegadas): se planea sin ellos
+        stale_seats = stale.intersection(seats) if stale else set()
+        if stale_seats and not route.report.get("feasible"):
+            # La otra hipótesis tenía color solo por el mapa congelado. Dar
+            # prioridad a las señales vigentes si esto recupera una solución.
+            seen = {k: v for k, v in seats.items() if k not in stale_seats}
+            alternate = RR.plan(direction, seen, parking, prm=_prm_for(unk, tc),
+                                unknown=unk, anchor=anchor, lock=lock, park_w=park_w, extra=extra, hug=hug)
+            if alternate.report.get("feasible"):
+                return alternate, seen, unk
         return route, seats, unk
 
     def _adopt(self, route, key, conf, unknown, empty, dm, shift: float = 0.0, hold: bool = False) -> None:

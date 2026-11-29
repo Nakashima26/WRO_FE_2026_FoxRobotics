@@ -1486,6 +1486,7 @@ ROUTE_PROV_RULES = False
 # Señal medio vista (color provisional, sin confirmar): la ruta esquiva también la otra fila de su
 # columna con el mismo color, descarta por regla la X de en medio, y esos asientos ya no frenan.
 ROUTE_HALF_SEEN = True
+ROUTE_REPLAN_STALE_MAP = False  # reintento con asientos congelados contradictorios y tope al interrumpir una carga estrecha
 ROUTE_CONF_GHOST_TC = 4   # vuelta 1 (tc < esto): la señal confirmada también esquiva la otra fila de su columna si la mediana lateral cae a <= ROUTE_CONF_GHOST_TOL_MM; None = apagado
 ROUTE_CONF_GHOST_TOL_MM = 150.0
 ROUTE_COLUMN_CONFLICT = False   # provisional/fantasma que contradice el color de la confirmada de su columna toma ese color (run 182)
