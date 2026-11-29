@@ -1469,7 +1469,7 @@ class PPRuntime:
             return False
         now = time.monotonic()
         # PARK_TEST_GUIADO (pkf 60/61): el carro se mueve a mano y parado; se graba hasta que salga de esas fases.
-        if ack and (",pkf=60" in ack or ",pkf=61" in ack):
+        if ack and re.search(r",pkf=(5\d|6[01]|70)(?:[,.]|$)", ack):   # parking guiado (60/61/70/50-59): grabar toda la maniobra
             self._rec_t_mov = now
             return False
         # Movimiento por la pose del encoder (px/py del ACK; vel= llega siempre en 0).
