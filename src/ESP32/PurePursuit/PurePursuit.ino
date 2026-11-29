@@ -107,6 +107,7 @@ uint32_t bnoDtAccMs=0;      // ms que cubren esos grados
 uint8_t bnoBuf[19];
 int bnoN=0;
 uint32_t bnoMalos=0;
+uint32_t bnoPaquetes=0;      // paquetes RVC buenos desde el arranque (PRE imu=: el dashboard detecta BNO muerto)
 // Aceleración del paquete RVC (bytes 9-14, int16 en mg, ejes del BNO, con gravedad).
 // Se promedian los paquetes entre ACKs (ACK bax/bay/baz) y se guarda el pico de |x|,|y|
 // (bxm/bym) para comparar con el encoder y ver si la llanta patina. Solo diagnóstico.
@@ -4170,6 +4171,7 @@ void leerBNO() {
       bnoDtAccMs += ahora - bnoLastMs;
     }
     bnoYaw = bnoYawNuevo; bnoYawValid = true; bnoLastMs = ahora;
+    bnoPaquetes++;
   }
 }
 #endif
@@ -5150,6 +5152,13 @@ void enviarPRE() {
   for (int i = 0; i < TOF_N; i++) { if (i) Serial2.print('/'); Serial2.print(tofRaw[i]); }
 #if FOX_ENCODER
   Serial2.print(" enc="); Serial2.print(leerEncoder());   // banco: escala del encoder empujando a mano
+#endif
+#if FOX_BNO
+  // BNO: ms desde el último paquete RVC (-1 = nunca) / paquetes buenos / checksums malos / yaw.
+  // orillas435/436: el BNO no mandaba nada, yaw=0 fijo y la salida del cajón giró en círculos.
+  Serial2.print(" imu="); Serial2.print(bnoYawValid ? (long)(millis() - bnoLastMs) : -1L);
+  Serial2.print('/'); Serial2.print(bnoPaquetes); Serial2.print('/'); Serial2.print(bnoMalos);
+  Serial2.print('/'); Serial2.print(bnoYaw, 1);
 #endif
   Serial2.println();
 }

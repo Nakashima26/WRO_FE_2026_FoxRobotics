@@ -340,6 +340,27 @@ function drawSensors() {
 }
 
 // ── Checklist ───────────────────────────────────────────────────────────────
+// BNO muerto (orillas435/436): yaw=0 fijo, la salida del cajón gira en círculos.
+// Quieto: PRE imu=edad_ms/paquetes/malos/yaw (edad -1 = nunca llegó un paquete).
+// Corriendo: el ACK trae bno=; si el carro avanza 300 mm (od=) y bno no cambia, está muerto.
+const IMU_RUN = { bno: null, od: null };
+function imuNow(t) {
+  const p = t.pre, a = t.ack;
+  if (p) {
+    if (!Array.isArray(p.imu)) return ["warn", "sin dato (firmware sin imu= en PRE)"];
+    const [age, n, bad, yaw] = p.imu;
+    if (age < 0) return ["bad", "MUERTO: nunca llegó un paquete (cable / alimentación J6). Apaga y prende el carro"];
+    if (age > 500) return ["bad", `MUERTO: último paquete hace ${fmt(age / 1000, 1)} s (${n} buenos, ${bad} malos)`];
+    return [bad > n * 0.05 ? "warn" : "ok", `yaw ${fmt(yaw, 1)}° · ${n} paquetes · ${bad} malos`];
+  }
+  if (a && a.bno !== undefined && a.od !== undefined) {
+    if (IMU_RUN.bno !== a.bno || IMU_RUN.od === null || a.od < IMU_RUN.od) { IMU_RUN.bno = a.bno; IMU_RUN.od = a.od; }
+    const moved = a.od - IMU_RUN.od;
+    return moved > 300 ? ["bad", `MUERTO: avanzó ${fmt(moved, 0)} mm con bno=${a.bno} fijo`] : ["ok", `bno ${fmt(a.bno, 1)}°`];
+  }
+  return ["warn", "sin datos del ESP"];
+}
+
 function drawChecklist() {
   const t = S.tele || {}, sy = S.sys || {}, items = [];
   const add = (st, txt, d = "") => items.push(`<li class="${st}"><b>${st === "ok" ? "✓" : st === "bad" ? "✗" : "!"}</b>${txt}<span class="d">${d}</span></li>`);
@@ -357,6 +378,7 @@ function drawChecklist() {
       add(String(t.pre.i) === okI ? "ok" : "bad", "ToF iniciados al arrancar el ESP", `i=${t.pre.i}`);
     }
   } else add("bad", "4 ToF con lectura", "sin datos");
+  if (fwNow() === "obs") { const g = imuNow(t); add(g[0], "Giroscopio (BNO085)", g[1]); }
   add(t.fps >= 30 ? "ok" : t.fps >= 20 ? "warn" : "bad", "Cámara y loop", `${fmt(t.fps, 0)} fps`);
   add(sy.temp_c == null ? "warn" : sy.temp_c < 70 ? "ok" : sy.temp_c < 80 ? "warn" : "bad", "Temperatura de la Pi", `${fmt(sy.temp_c, 0)} °C`);
   add(sy.throttled === 0 ? "ok" : sy.throttled === null || sy.throttled === undefined ? "warn" : "bad", "Sin bajo voltaje ni throttling",
