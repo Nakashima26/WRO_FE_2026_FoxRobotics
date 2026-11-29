@@ -2068,7 +2068,7 @@ PARK_AJ float PARK_G_TABLA_MM  = 160.0f;  // lectura <= esto = punta de madera
 PARK_AJ float PARK_G_MAX_MM    = 3000.0f; // tope del escaneo sin ver las dos maderas
 PARK_AJ int   PARK_G_LOG_MS    = 40;
 PARK_AJ int   PARK_G_AUTO      = 2;       // 2 = REPLAY de orillas445 por encoder (fase 70); 1 = maniobra por sensores (fases 50-59); 0 = se para y espera el volante a mano
-PARK_AJ bool  PARK_G_GEOM_CW_PLAN = true; // CW: usar el ancla geométrica tras detectar la madera en reversa
+PARK_AJ bool  PARK_G_GEOM_CW_PLAN = false; // CW: usar el ancla geométrica tras detectar la madera en reversa
 PARK_AJ float PARK_G_REV_EDGE_MM = 20.0f;  // GEOM: la madera 2 vista en reversa es su cara de afuera; el borde del replay (cara del cajon) esta ~grosor atras
 PARK_AJ float PARK_G_E_MM      = -10.0f;  // eje trasero respecto a la cara de afuera de la madera 2 al empezar la reversa (orillas445: ~ -1 cm)
 float parkGOdBorde = 0;
