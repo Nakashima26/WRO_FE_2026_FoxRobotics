@@ -2042,6 +2042,24 @@ unsigned long parkSTofMs = 0, parkSPausa = 0, parkSThMs = 0;
 #else
 #define PARK_S_TOFT(i) millis()
 #endif
+// ══ PARK_TEST_GUIADO (2026-11-28): medir el parking a mano ══════════════════════════════════════════
+// Al dar GO el carro sigue la pared exterior (el lado con el ToF lateral mas cercano) a PARK_G_PARED_MM,
+// sin ruta ni mapa: madera 1 -> hueco -> madera 2 y SE PARA al ver la madera 2 (fase 60 -> 61). En la
+// fase 61 el motor queda suelto (lo empujan con la mano) y el volante obedece al USB Serial:
+//   i = tope izquierda · d = tope derecha · c = centro · m = marca · z = cero de odometria y angulo
+// Cada PARK_G_LOG_MS imprime "G,ms,fase,sub,od_mm,yaw_deg,servo,tL,tR,tB,tF,v" (yaw + = izquierda,
+// relativo al rumbo de la recta). Logger/mando en la PC: scripts/parking_geo/guiado.py. false = carrera normal.
+const bool    PARK_TEST_GUIADO = true;
+PARK_AJ float PARK_G_PARED_MM  = 287.0f;  // lectura del ToF lateral a seguir (hueco 26 cm + 27.3 del montaje)
+PARK_AJ int   PARK_G_PWM       = 95;
+PARK_AJ float PARK_G_KP        = 0.05f;   // grados de rumbo por mm de error a la pared
+PARK_AJ float PARK_G_ANG_MAX   = 7.0f;
+PARK_AJ float PARK_G_TABLA_MM  = 160.0f;  // lectura <= esto = punta de madera
+PARK_AJ float PARK_G_MAX_MM    = 3000.0f; // tope del escaneo sin ver las dos maderas
+PARK_AJ int   PARK_G_LOG_MS    = 40;
+int   parkGSub = 0, parkGSrv = 0, parkGMarca = 0;
+float parkGOd0 = 0, parkGOdB1 = 0, parkGRef = 0, parkGErr = 0, parkGRumbo = 0;
+unsigned long parkGTofMs = 0, parkGLogMs = 0;
 bool                 parkSinULinea               = false;
 float                parkPlanClrPrev             = 1e9f;
 float                parkPlanT1                  = 80.0f;
@@ -3514,6 +3532,29 @@ void iniciarEstacionando() {
   Serial.println(PARK_TEST_MANO ? " (PRUEBA A MANO, motor apagado)" : "");
   Serial.println("==================================================");
 }
+
+#if FOX_TOF && FOX_ENCODER
+void parkGLog() {
+  if (millis() - parkGLogMs < (unsigned long)PARK_G_LOG_MS) return;
+  parkGLogMs = millis();
+  Serial.print("G,"); Serial.print(millis()); Serial.print(','); Serial.print(parkFase); Serial.print(','); Serial.print(parkGSub);
+  Serial.print(','); Serial.print(odomMmF - parkGOd0, 1); Serial.print(','); Serial.print(anguloGyro - parkGRef, 2);
+  Serial.print(','); Serial.print(ultimoServo);
+  for (int i = 0; i < TOF_N; i++) { Serial.print(','); Serial.print(tofMm[i]); }
+  Serial.print(','); Serial.println(encVelMmS, 0);
+}
+void iniciarParkGuiado() {
+  estado = ESTACIONANDO; parkBuscando = false;
+  resetParkScan();
+  const int l = tofMm[0], r = tofMm[1];
+  parkParedEsIzquierda = (l > 0 && (r <= 0 || l < r));
+  parkFase = 60; parkGSub = 0; parkGRef = anguloGyro; parkGRumbo = anguloGyro; parkGErr = 0;
+  parkGOd0 = odomMmF; parkGOdB1 = 0; parkGSrv = centroServo; parkGMarca = 0; parkFaseMs = millis();
+  Serial.print("G INICIO: pared "); Serial.print(parkParedEsIzquierda ? "IZQUIERDA" : "DERECHA");
+  Serial.print(" tL="); Serial.print(l); Serial.print(" tR="); Serial.println(r);
+  Serial.println("G cols: ms,fase,sub,od_mm,yaw_deg,servo,tL,tR,tB,tF,v");
+}
+#endif
 
 void iniciarEstacionandoRetorno() {
   estado       = ESTACIONANDO;
@@ -6250,6 +6291,11 @@ void loop() {
     }
     // Las pruebas arrancan en el modo que diga PARK_MODO (punta o paralelo).
     bool pruebaPark = !MODO_CONTINUO && PARK_MODO != PARK_NINGUNO;
+#if FOX_TOF && FOX_ENCODER
+    if (pruebaPark && PARK_TEST_GUIADO) {
+      iniciarParkGuiado();
+    } else
+#endif
     if (pruebaPark && PARK_MODO == PARK_PARALELO && PARK_TEST_DIRECTO) {
       iniciarEstacionando();
     } else if (pruebaPark && PARK_TEST_RETORNO) {
@@ -7557,6 +7603,56 @@ void loop() {
       if (parkPlFrenteHabilitado()) parkPlMideFrente(haciaPared);
 #endif
       if (piPark >= 1) parkRosaVisto = true;
+
+#if FOX_TOF && FOX_ENCODER
+      // ── Fases 60-61: PARK_TEST_GUIADO (ver arriba) ──────────────────────────
+      if (parkFase == 60) {
+        const int side = parkParedEsIzquierda ? 0 : 1;
+        const bool nuevo = PARK_S_TOFT(side) != parkGTofMs; parkGTofMs = PARK_S_TOFT(side);
+        const float r = (float)tofMm[side], od = odomMmF - parkGOd0;
+        bool parar = false; const char *why = "";
+        if (nuevo && r > 0) {
+          if (parkGSub == 0 && r <= PARK_G_TABLA_MM && od > 30.0f) {
+            parkGSub = 1; parkGOdB1 = od; parkGRumbo = parkGRef + haciaPared * constrain(PARK_G_KP * parkGErr, -PARK_G_ANG_MAX, PARK_G_ANG_MAX);
+            Serial.print("G MADERA 1 od="); Serial.print(od, 0); Serial.print(" r="); Serial.println(r, 0);
+          } else if (parkGSub == 1 && r > PARK_G_TABLA_MM + 60.0f) {
+            parkGSub = 2;
+            Serial.print("G HUECO od="); Serial.print(od, 0); Serial.print(" r="); Serial.println(r, 0);
+          } else if (parkGSub == 2 && r <= PARK_G_TABLA_MM && od - parkGOdB1 >= 200.0f) {
+            parar = true; why = "MADERA 2";
+          }
+          if (parkGSub == 0 && r > PARK_G_TABLA_MM && r < 600.0f) parkGErr = r - PARK_G_PARED_MM;
+        }
+        if (!parar && od >= PARK_G_MAX_MM) { parar = true; why = "SIN MADERA 2 (tope)"; }
+        if (parar) {
+          motorCoast(); parkGSrv = centroServo; escribirServo(centroServo);
+          parkFase = 61; parkFaseMs = millis();
+          Serial.print("G "); Serial.print(why); Serial.print(" od="); Serial.print(od, 0); Serial.print(" r="); Serial.print(r, 0);
+          Serial.print(" v="); Serial.print(encVelMmS, 0); Serial.println(" -> PARADO. Mano: i/d/c volante, m marca, z cero");
+          parkGLogMs = 0; parkGLog();
+          break;
+        }
+        motorAdelante();
+        servoRumboPark(parkGSub == 0 ? parkGRef + haciaPared * constrain(PARK_G_KP * parkGErr, -PARK_G_ANG_MAX, PARK_G_ANG_MAX) : parkGRumbo);
+        setMotor(PARK_G_PWM);
+        parkGLog();
+        break;
+      }
+      if (parkFase == 61) {
+        motorCoast();
+        while (Serial.available() > 0) {
+          const char c = (char)Serial.read();
+          if (c == 'i' || c == 'I')      { parkGSrv = SERVO_MAX_DEG; Serial.println("G VOLANTE izquierda"); }
+          else if (c == 'd' || c == 'D') { parkGSrv = SERVO_MIN_DEG; Serial.println("G VOLANTE derecha"); }
+          else if (c == 'c' || c == 'C') { parkGSrv = centroServo;   Serial.println("G VOLANTE centro"); }
+          else if (c == 'm' || c == 'M') { Serial.print("G MARCA "); Serial.println(++parkGMarca); }
+          else if (c == 'z' || c == 'Z') { parkGOd0 = odomMmF; parkGRef = anguloGyro; Serial.println("G CERO"); }
+        }
+        escribirServo(parkGSrv);
+        parkGLog();
+        break;
+      }
+#endif
 
       const int alejarPwm = direccionIzquierda && PARK_UTURN_CCW_ALEJAR_PWM > 0
                              ? (int)PARK_UTURN_CCW_ALEJAR_PWM
