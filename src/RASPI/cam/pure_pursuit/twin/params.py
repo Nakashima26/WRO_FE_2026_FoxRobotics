@@ -223,6 +223,15 @@ class MotorParams:
                 raise ValueError("TWIN_FWD_SLOW_RADII_MM requiere radios positivos y finitos: der,izq")
             self.slow_forward_radii_mm = right_mm, left_mm
             _prov("motor.slow_forward_radii_mm", "medido", f"TWIN_FWD_SLOW_RADII_MM={slow_fwd} (adelante < {self.slow_forward_v_mm_s:.0f} mm/s)")
+        if os.environ.get("TWIN_REPLAY_CAL") == "1":
+            # Replay de estacionamiento (fase 70, orillas492/493/495): sin esto el tramo 1 a tope en reversa
+            # gira 0.52 °/mm en el gemelo contra 0.357 real (radio por defecto ~113 mm). 160 mm dio el mejor banco CCW.
+            if reverse_radii is None:
+                self.reverse_radii_mm = (160.0, 160.0)
+                _prov("motor.reverse_radii_mm", "medido", "TWIN_REPLAY_CAL=1 (orillas492/493/495 tramo 1 de fase 70)")
+            if slow_fwd is None:
+                self.slow_forward_radii_mm = (145.0, 172.0)
+                _prov("motor.slow_forward_radii_mm", "medido", "TWIN_REPLAY_CAL=1 (11-28, adelante lento)")
         if os.environ.get("TWIN_MOTOR_REAL") == "1":
             # Curva efectiva bajo carga: pendiente media de los ACK y recuperación
             # progresiva del extremo medido con el N30 en recta a fondo.
