@@ -375,3 +375,12 @@ def test_track_gate_is_bounded_by_car_motion():
     assert _track_gate(True, 0.0, 0.0) == 140.0
     assert _track_gate(True, 50.0, 400.0) == 150.0
     assert _track_gate(True, 1000.0, 400.0) == 400.0
+
+
+@pytest.mark.parametrize("flag,cut,expected", [(False, True, True), (True, False, True), (True, True, False)])
+def test_clipped_normal_does_not_set_seat_memory(monkeypatch, flag, cut, expected):
+    # orillas452-454: el 100 cortado en la orilla o sin piso no es tamaño medido; con la bandera apagada no cambia nada.
+    from pure_pursuit.surprise import _seat_memory_ok
+    monkeypatch.setattr(C, "SURPRISE_CLIP_NO_NORMAL_MEM", flag)
+    assert _seat_memory_ok(100, cut) is expected
+    assert _seat_memory_ok(50, cut) is True

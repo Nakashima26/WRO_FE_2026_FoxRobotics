@@ -130,6 +130,11 @@ def estimate_height(bev, box, frame_shape, *, camera_height=None, camera_ground=
     return z
 
 
+def _seat_memory_ok(candidate, cut):
+    """False si el 100 visto cortado (orilla o sin piso) no debe fijar la memoria del seat."""
+    return not (C.SURPRISE_CLIP_NO_NORMAL_MEM and candidate == 100 and cut)
+
+
 def _track_gate(opened, car_mm, edge_mm):
     """Compuerta de asociación de tracks (mm): 140 fijos; abierta, crece hasta edge_mm sin pasar de lo que se movió el carro + holgura."""
     if not opened or car_mm is None or not edge_mm:
@@ -311,7 +316,11 @@ class SurpriseInterpreter:
                         if track.votes == 1:
                             track.foot0 = (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX if foot is not None else None
                         track.candidate = candidate
-                        required = 1 if candidate == 100 and track.height in (None, 100) and abs(height-100) <= 8 else int(C.SURPRISE_CONFIRM_FRAMES)
+                        # orillas452: un solo cuadro de 104 mm en W/T2 fijó la memoria 100 y bloqueó el chico 28 cuadros.
+                        one_vote = candidate == 100 and track.height in (None, 100) and abs(height-100) <= 8
+                        if one_vote and C.SURPRISE_NORMAL_MEM3:
+                            one_vote = False
+                        required = 1 if one_vote else int(C.SURPRISE_CONFIRM_FRAMES)
                         # orillas429/430: a 540-600 mm el verde normal mide 48-57 igual que el chico real, así que no se
                         # declara 50/150 con una sola mirada de lejos: la racha de votos debe acercarse SURPRISE_APPROACH_MM
                         # (el normal sube de 48 a 80 al acercarse; el chico se queda en 50-62).
@@ -325,7 +334,8 @@ class SurpriseInterpreter:
                             track.height = candidate
                             if candidate == 100:
                                 self.special_columns.pop(column, None)
-                            if seat is not None:
+                            # orillas452-454: un 100 visto cortado en la orilla o sin piso no es tamaño medido (el carro iba pegado a la pared).
+                            if seat is not None and _seat_memory_ok(candidate, edge or not supported):
                                 self.seats[seat] = (color, candidate)
                                 if candidate == 50 and (track.refined_vote or seat in self.refined_seats):
                                     # Un recorte dentro de un contorno mixto no autoriza
