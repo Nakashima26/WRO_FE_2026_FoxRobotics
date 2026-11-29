@@ -1048,7 +1048,7 @@ const bool INICIO_REVERSA              = false; // true = fases 4-8 de antes (re
 // Servo a tope ANTES de mover el carro: con la llanta interior a ~53° (R ~140 mm) el arco
 // necesita ~95 mm libres delante de la nariz; arrancar mientras el servo viaja (~73° a
 // ~600°/s) se come ese margen y la esquina delantera toca la madera de enfrente.
-const unsigned long INICIO_SERVO_ESPERA_MS = 100;
+const unsigned long INICIO_SERVO_ESPERA_MS = 300;   // 100 -> 300: en real (orillas512-515) los primeros ~50 mm salian casi rectos (yaw<6) con el servo aun viajando; a 60 grados iba ~75 mm mas adelante y topaba la lata de T2
 // Aun así, con R ~140 mm la esquina delantera exterior toca la madera de enfrente a ~36° de
 // giro (por ~6 mm). A los INICIO_3P_ANG_DEG da una reversa corta con el servo al otro tope
 // (la nariz sigue entrando y la cola ya se alejó de la madera de atrás) y vuelve al arco.
