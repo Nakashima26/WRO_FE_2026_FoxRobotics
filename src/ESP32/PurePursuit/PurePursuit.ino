@@ -2068,6 +2068,7 @@ PARK_AJ float PARK_G_E_MM      = -10.0f;  // eje trasero respecto a la cara de a
 float parkGOdBorde = 0;
 PARK_AJ float PARK_R_ESCALA    = 1.0f;    // REPLAY: multiplica los mm de cada tramo
 PARK_AJ float PARK_R_SEGURO_MM = 25.0f;   // REPLAY: corta el tramo si el ToF de ese lado lee esto o menos
+PARK_AJ float PARK_R_RECTA_MAX_MM = 230.0f;  // reversa recta: corta por ToF trasero <= PARK_S_RECTA_TB_MM; esto es el tope (445: 140 mm)
 PARK_AJ int   PARK_R_TRAMOS_ENC = 3;      // tramos del replay por encoder (adelante, rev hacia pared, rev recta); el resto por BNO + ToF
 PARK_AJ float PARK_R_T2        = 3.0f;    // en el guiado la reversa INT sigue hasta el ToF trasero (o casi paralelo); orillas446 paro a 52 grados con 139 mm libres
 int   parkRLeg = 0; bool parkRMov = false; float parkROd0 = 0;
@@ -7692,7 +7693,8 @@ void loop() {
         const bool tbOk = tofMm[2] > 0 && millis() - PARK_S_TOFT(2) <= 80UL;
         const bool tfOk = tofMm[3] > 0 && millis() - PARK_S_TOFT(3) <= 80UL;
         const char *why = nullptr;
-        if (hecho + coast >= RMM[parkRLeg] * PARK_R_ESCALA) why = "MM";
+        if (hecho + coast >= (parkRLeg == 2 ? PARK_R_RECTA_MAX_MM : RMM[parkRLeg] * PARK_R_ESCALA)) why = "MM";
+        else if (parkRLeg == 2 && tbOk && tofMm[2] <= PARK_S_RECTA_TB_MM) why = "ToF ATRAS recta";   // 445: recta hasta ToF trasero ~110
         else if (dir < 0 && tbOk && tofMm[2] <= PARK_R_SEGURO_MM) why = "ToF ATRAS";
         else if (dir > 0 && parkRLeg > 0 && tfOk && tofMm[3] <= PARK_R_SEGURO_MM) why = "ToF FRENTE";
         else if (millis() - parkFaseMs >= 5000UL) why = "TIMEOUT";
@@ -7716,7 +7718,7 @@ void loop() {
         bool parar = false; const char *why = "";
         if (nuevo && r > 0) {
           if (parkGSub == 0 && r <= PARK_G_TABLA_MM && od > 30.0f) {
-            parkGSub = 1; parkGOdB1 = od; parkGRumbo = parkGRef + haciaPared * constrain(PARK_G_KP * parkGErr, -PARK_G_ANG_MAX, PARK_G_ANG_MAX);
+            parkGSub = 1; parkGOdB1 = od; parkGRumbo = parkGRef;   // maderas: rumbo recto del arranque (orillas447: la bajada de la madera 1 entro al error y lo abrio +5 grados)
             Serial.print("G MADERA 1 od="); Serial.print(od, 0); Serial.print(" r="); Serial.println(r, 0);
           } else if (parkGSub == 1 && r > PARK_G_TABLA_MM + 60.0f) {
             parkGSub = 2;
@@ -7734,7 +7736,7 @@ void loop() {
             parkGSub = 4; parkGOdBorde = od; parkRumboRef = parkGRumbo;
             Serial.print("G BORDE madera 2 od="); Serial.print(od, 0); Serial.print(" r="); Serial.println(r, 0);
           }
-          if (parkGSub == 0 && r > PARK_G_TABLA_MM && r < 600.0f) parkGErr = r - PARK_G_PARED_MM;
+          if (parkGSub == 0 && fabsf(r - PARK_G_PARED_MM) <= 40.0f) parkGErr = r - PARK_G_PARED_MM;   // solo pared: ni bajadas de madera ni huecos
         }
         if (parkGSub == 3 && od - parkGOdBorde >= 150.0f) {   // no vio el borde: lo supone 40 mm despues de la bajada
           parkGSub = 4; parkGOdBorde += 40.0f; parkRumboRef = parkGRumbo; Serial.println("G borde no visto: supuesto bajada+40");
