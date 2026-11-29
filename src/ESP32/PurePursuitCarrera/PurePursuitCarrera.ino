@@ -2080,6 +2080,7 @@ PARK_AJ float PARK_R_RECTA_MAX_MM = 230.0f;  // reversa recta: corta por ToF tra
 PARK_AJ float PARK_R_T0_RODADA_MM = 10.0f;  // orillas447: tras cortar el tramo 0 siguio rodando 12 mm mientras giraba el volante (quedo 2 cm adelante de la 445)
 PARK_AJ float PARK_R_T1_ANT_DEG = 2.0f;    // tramo 1 (rev a tope hacia la pared) corta a PARK_S_T1 - esto por BNO
 PARK_AJ float PARK_R_T1_MAX_MM  = 230.0f;  // tope del tramo 1
+PARK_AJ float PARK_R_RECTA_TB_MM = 170.0f;  // reversa recta hasta ToF trasero (inclinado ~65-70 apunta a la pared de AFUERA): 472 a 109 quedo tan hondo que al girar a la izq la llanta pego con la pared de afuera; 447 corto a 177 y fue la mejor
 PARK_AJ int   PARK_R_TRAMOS_ENC = 3;      // tramos del replay por encoder (adelante, rev hacia pared, rev recta); el resto por BNO + ToF
 PARK_AJ float PARK_R_T2        = 3.0f;    // en el guiado la reversa INT sigue hasta el ToF trasero (o casi paralelo); orillas446 paro a 52 grados con 139 mm libres
 int   parkRLeg = 0; bool parkRMov = false; float parkROd0 = 0;
@@ -7765,7 +7766,7 @@ void loop() {
         if (parkRLeg != 1 && hecho + coast + (parkRLeg == 0 ? PARK_R_T0_RODADA_MM : 0.0f) >= (parkRLeg == 2 ? PARK_R_RECTA_MAX_MM : RMM[parkRLeg] * PARK_R_ESCALA)) why = "MM";
         else if (parkRLeg == 1 && fabsf(anguloGyro - parkRumboRef) >= PARK_S_T1 - PARK_R_T1_ANT_DEG) why = "T1 BNO";   // 455: por encoder llego solo a 52
         else if (parkRLeg == 1 && hecho >= PARK_R_T1_MAX_MM) why = "T1 tope mm";
-        else if (parkRLeg == 2 && tbOk && tofMm[2] <= PARK_S_RECTA_TB_MM) why = "ToF ATRAS recta";   // 445: recta hasta ToF trasero ~110
+        else if (parkRLeg == 2 && tbOk && tofMm[2] <= PARK_R_RECTA_TB_MM) why = "ToF ATRAS recta";   // 445: recta hasta ToF trasero ~110
         else if (dir < 0 && tbOk && tofMm[2] <= PARK_R_SEGURO_MM) why = "ToF ATRAS";
         else if (dir > 0 && parkRLeg > 0 && tfOk && tofMm[3] <= PARK_R_SEGURO_MM) why = "ToF FRENTE";
         else if (millis() - parkFaseMs >= 5000UL) why = "TIMEOUT";
