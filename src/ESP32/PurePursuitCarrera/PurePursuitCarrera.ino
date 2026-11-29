@@ -2012,6 +2012,8 @@ PARK_AJ float PARK_S_T1              = 63.0f;  // orillas445 a mano: 63 (era 55 
 //  // angulo de entrada (grados de nariz hacia la isla)
 PARK_AJ float PARK_S_T1_ANT_S        = 0.20f;  // pasa a recto antes: theta + tasa*esto >= T1 (orillas438: el servo siguio 32->45)
 PARK_AJ float PARK_S_RECTA_TB_MM     = 110.0f; // orillas445: 110
+PARK_AJ float PARK_S_ATRAS_K         = 0.5f;   // mm por grado: inclinado la esquina toca antes (455: toco a 35 grados con tB 38)
+PARK_AJ int   PARK_S_QUIETO_MS       = 400;    // tramo sin giro del BNO (a tope) o sin encoder (recto) -> contacto, se corta
 // // ToF trasero que corta la recta (sim: 100 da la ventana mas ancha de 22 a 30 cm)
 PARK_AJ float PARK_S_RECTA_MAX_MM    = 380.0f; // tope de la recta si el ToF trasero no lee
 PARK_AJ float PARK_S_T2              = 28.0f;  // orillas445: INT hasta ~26-30
@@ -2076,6 +2078,8 @@ PARK_AJ float PARK_R_ESCALA    = 1.0f;    // REPLAY: multiplica los mm de cada t
 PARK_AJ float PARK_R_SEGURO_MM = 25.0f;   // REPLAY: corta el tramo si el ToF de ese lado lee esto o menos
 PARK_AJ float PARK_R_RECTA_MAX_MM = 230.0f;  // reversa recta: corta por ToF trasero <= PARK_S_RECTA_TB_MM; esto es el tope (445: 140 mm)
 PARK_AJ float PARK_R_T0_RODADA_MM = 10.0f;  // orillas447: tras cortar el tramo 0 siguio rodando 12 mm mientras giraba el volante (quedo 2 cm adelante de la 445)
+PARK_AJ float PARK_R_T1_ANT_DEG = 2.0f;    // tramo 1 (rev a tope hacia la pared) corta a PARK_S_T1 - esto por BNO
+PARK_AJ float PARK_R_T1_MAX_MM  = 230.0f;  // tope del tramo 1
 PARK_AJ int   PARK_R_TRAMOS_ENC = 3;      // tramos del replay por encoder (adelante, rev hacia pared, rev recta); el resto por BNO + ToF
 PARK_AJ float PARK_R_T2        = 3.0f;    // en el guiado la reversa INT sigue hasta el ToF trasero (o casi paralelo); orillas446 paro a 52 grados con 139 mm libres
 int   parkRLeg = 0; bool parkRMov = false; float parkROd0 = 0;
@@ -7705,7 +7709,9 @@ void loop() {
         const bool tbOk = tofMm[2] > 0 && millis() - PARK_S_TOFT(2) <= 80UL;
         const bool tfOk = tofMm[3] > 0 && millis() - PARK_S_TOFT(3) <= 80UL;
         const char *why = nullptr;
-        if (hecho + coast + (parkRLeg == 0 ? PARK_R_T0_RODADA_MM : 0.0f) >= (parkRLeg == 2 ? PARK_R_RECTA_MAX_MM : RMM[parkRLeg] * PARK_R_ESCALA)) why = "MM";
+        if (parkRLeg != 1 && hecho + coast + (parkRLeg == 0 ? PARK_R_T0_RODADA_MM : 0.0f) >= (parkRLeg == 2 ? PARK_R_RECTA_MAX_MM : RMM[parkRLeg] * PARK_R_ESCALA)) why = "MM";
+        else if (parkRLeg == 1 && fabsf(anguloGyro - parkRumboRef) >= PARK_S_T1 - PARK_R_T1_ANT_DEG) why = "T1 BNO";   // 455: por encoder llego solo a 52
+        else if (parkRLeg == 1 && hecho >= PARK_R_T1_MAX_MM) why = "T1 tope mm";
         else if (parkRLeg == 2 && tbOk && tofMm[2] <= PARK_S_RECTA_TB_MM) why = "ToF ATRAS recta";   // 445: recta hasta ToF trasero ~110
         else if (dir < 0 && tbOk && tofMm[2] <= PARK_R_SEGURO_MM) why = "ToF ATRAS";
         else if (dir > 0 && parkRLeg > 0 && tfOk && tofMm[3] <= PARK_R_SEGURO_MM) why = "ToF FRENTE";
@@ -9289,12 +9295,12 @@ void loop() {
           else if (mm >= PARK_S_RECTA_MAX_MM) { fin = true; why = "MAX"; }
         } else if (parkSLeg == 2) {
           if (th <= ((PARK_TEST_GUIADO && PARK_G_AUTO == 2) ? PARK_R_T2 : PARK_S_T2)) { fin = true; why = "T2"; }
-          else if (tb <= PARK_S_ATRAS_MM) { fin = true; why = "ATRAS"; }
+          else if (tb <= PARK_S_ATRAS_MM + PARK_S_ATRAS_K * fabsf(th)) { fin = true; why = "ATRAS"; }
         } else {
           // acomodo: SOLO theta, ToF real y fresco o tope de mm. Un ToF frontal invalido o lejano = aun no llega.
           if (fabsf(th) <= PARK_S_TOK * 0.5f) { fin = true; why = "TH"; }
           else if (parkSDir > 0 && tf <= PARK_S_FRENTE_MM + PARK_S_FRENTE_LAG_S * max(encVelMmS, 0.0f)) { fin = true; why = "FRENTE"; }
-          else if (parkSDir < 0 && tb <= PARK_S_ATRAS_MM) { fin = true; why = "ATRAS"; }
+          else if (parkSDir < 0 && tb <= PARK_S_ATRAS_MM + PARK_S_ATRAS_K * fabsf(th)) { fin = true; why = "ATRAS"; }
           else if (mm >= (parkSDir > 0 ? PARK_S_AVANCE_MAX_MM : PARK_S_REV_MAX_MM)) { fin = true; why = "MM"; }
         }
         if (!fin && millis() - parkFaseMs >= 4000UL) { fin = true; why = "TIMEOUT"; }
@@ -9302,10 +9308,10 @@ void loop() {
           static float th0 = 0.0f, od0 = 0.0f; static unsigned long t0 = 0, quieto = 0; static int leg0 = -1;
           if (leg0 != parkSLeg || millis() - parkFaseMs < 30UL) { leg0 = parkSLeg; th0 = th; od0 = odomMmF; t0 = millis(); quieto = 0; }
           if (millis() - t0 >= 300UL) {
-            quieto = (fabsf(th - th0) < 0.5f && fabsf(odomMmF - od0) < 4.0f) ? quieto + (millis() - t0) : 0;
+            quieto = (fabsf(th - th0) < 0.5f && (fabsf(odomMmF - od0) < 4.0f || parkSSrv != centroServo)) ? quieto + (millis() - t0) : 0;   // 455: pegado a la madera, ruedas patinando 134 mm con el BNO fijo
             th0 = th; od0 = odomMmF; t0 = millis();
           }
-          if (!fin && quieto >= (unsigned long)PARK_PL_AVANCE_MS) { fin = true; why = "SIN AVANCE"; }
+          if (!fin && quieto >= (unsigned long)PARK_S_QUIETO_MS) { fin = true; why = "SIN AVANCE"; }
         }
         if (fin) {
           motorCoast();
