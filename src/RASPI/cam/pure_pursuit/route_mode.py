@@ -343,6 +343,7 @@ class RouteMode:
         self.n_retries = 0
         self.esp_route = None        # última ruta completa en el ESP (tras su RTE)
         self.empty: set = set()
+        self._x2_ded_logged = False  # ROUTE_CARD_X2_DEDUCE: el print sale una vez
         self.view_count: dict = {}
         self.rv = None
         self._rv_last = None
@@ -432,6 +433,17 @@ class RouteMode:
                             empty.discard((sec, s))
                             self.view_count[(sec, s)] = 0
         empty |= self._rule_empty(conf)
+        if getattr(C, "ROUTE_CARD_X2_DEDUCE", False) and not any((sec, "X2") in conf for sec in SECTIONS_CW):
+            # la cinta X2 nunca va en la recta del cajón (PARKING_FORBIDDEN_SEATS)
+            resolved = [sec for sec in SECTIONS_CW if all((sec, s) in conf or (sec, s) in empty for s in SEATS)]
+            cand = [sec for sec in SECTIONS_CW if sec != dm.parking and sec not in resolved
+                    and not any((sec, s) in conf for s in SEATS if s != "X2") and (sec, "X2") not in empty]
+            if len(cand) == 1:
+                last = cand[0]
+                empty |= {(last, s) for s in SEATS if s != "X2"}
+                if not self._x2_ded_logged:
+                    self._x2_ded_logged = True
+                    print(f"[ROUTE] carta X2: {last} solo X2 (deducido)", flush=True)
         return conf, empty
 
     def _rule_empty(self, seats: dict) -> set:

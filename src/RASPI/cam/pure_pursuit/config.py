@@ -1386,6 +1386,7 @@ ROUTE_LOCALIZER = True
 # (ROUTE_VIEW_*); frena si el próximo sin resolver está cerca sobre la ruta.
 ROUTE_LAP1 = True
 ROUTE_EMPTY_FRAMES = 16
+ROUTE_CARD_X2_DEDUCE = True   # carta única X2: si 3 rectas resueltas sin X2, la 4a solo tiene X2 (resto vacío)
 ROUTE_VIEW_HALF_DEG = 45.0
 ROUTE_VIEW_MAX_MM = 550.0
 # Planificador (ring_route.RouteParams): premio por estación que ve un asiento sin ver y castigo por pasar lejos de él
