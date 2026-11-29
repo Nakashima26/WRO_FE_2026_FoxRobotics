@@ -30,9 +30,19 @@ Radios medidos: reversa a tope hacia la pared ~160 mm (consistente); reversa a t
 La reversa "recta" (servo 75) siempre gira +5..+12°. La corrida hecha a mano (445, `MEDIDAS_PARK_445.md`) NO sirve de
 referencia de radios (empujado el carro pivotea).
 
+## Actualización 23:47 (corridas 482-488)
+- Pared: `PARK_G_KP` 0.05 → **0.15**°/mm, tope 7 → 10°. Arrancando a 22-23 cm ya llega a ~300 (482 con 0.05 se quedó en 265).
+- El error de pared solo usa lecturas ≥ pared − 40 mm: la orilla de la madera 2 (bajada gradual) abría el carro +4..+6° antes de reversear (486/487).
+- **Compensación por separación** (`PARK_R_SEP_*`): se mide el ToF lateral tras la madera 2 durante el tramo 0.
+  - > 310 mm: el tramo 0 avanza +0.5 mm por mm de más (tope 80). 483 (368, +29) y 484/485 (~400, +42/+45) entraron bien.
+  - < 290 mm: T1 −2°/cm (mín 40).
+  - Queda en el log como evento `SEP <sep> n<muestras> extra <mm> T1 <deg>`.
+- Abierto: con la misma separación la reversa contraria termina entre 4° y 22° (la "recta" se tuerce 4-10° según la corrida)
+  y el ToF frontal llega a 13-15 mm en algunos acomodos. Resolver eso antes de subir velocidad.
+
 ## Pendiente / propuesta
-1. Seguir la pared con más ganancia (KP 0.10, tope 12°) para llegar a 300 aunque arranque ±15 cm.
-2. Compensar la separación restante moviendo dónde empieza la reversa: tramo 0 += 0.55·(tR − 300) mm (= 1/tan 61°).
+1. (hecho) ganancia de pared y compensación por separación, ver arriba.
+2. Consistencia de la reversa "recta" / reversa contraria; después subir PWM de la maniobra.
 3. En carrera: llegar al estacionamiento siguiendo la pared exterior a ~300 mm y disparar esta misma maniobra.
 
 ## Logs
