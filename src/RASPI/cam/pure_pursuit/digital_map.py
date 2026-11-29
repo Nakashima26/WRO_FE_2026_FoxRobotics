@@ -194,6 +194,7 @@ class DigitalMap:
         self._line_fix_hist: list[float] = []
         self.confirmed: dict[tuple[str, str], str] = {}
         self._best: dict[tuple[str, str], float] = {}
+        self._x_conflict: dict[tuple[str, str], int] = {}
         if self.direction:
             if self.blind:
                 self.park_w = PARK_W_MIN if self.direction == "CW" else PARK_W_MAX
@@ -550,6 +551,7 @@ class DigitalMap:
             if not ranked:
                 continue
             ranked.sort(key=lambda t: t[0])
+            self._x_contradicted(ranked[0], color, side)
             near = [
                 c for c in ranked
                 if c[0] <= 320.0 and self._seat_ok(c[1], c[2], color, wx, wy)
@@ -572,6 +574,13 @@ class DigitalMap:
                 weak = mis > _VOTE_MISALIGN_DEG
             else:
                 weak = False
+            # Lata de la recta siguiente vista de frente desde esta (orillas399-401: el rojo del inicio de N visto
+            # desde E a ~800 mm con el carro aún recto caía 200 mm corto, en N/T1 en vez de N/T3): ahí la fila es
+            # puro rango y el rango lejano es lo que peor mide la cámara real. Cuenta, pero confirma ya girando.
+            nxt = getattr(C, "DIGITAL_MAP_NEXT_ROW_WEAK_DEG", None)
+            if (not weak and nxt is not None and sec != self.section
+                    and abs((self._view_heading - _heading(sec, self.direction) + 180.0) % 360.0 - 180.0) > float(nxt)):
+                weak = True
             # Fila observada (coordenada lateral de la recta) antes de pegarla a un asiento:
             # route_mode la usa para saber qué filas de la columna son posibles (señal medio vista).
             obs = self._row_obs.setdefault((sec, _COL[sid], color), [])
@@ -676,6 +685,21 @@ class DigitalMap:
                     out[(sec, sid)] = color
         return out
 
+    def correct_special_color(self, seat, visible, driving):
+        """Correct the known sign's color without moving its row."""
+        section, sid = seat
+        for other, column in _COL.items():
+            if column != _COL[sid]:
+                continue
+            key = (section, other)
+            if self.confirmed.get(key) == visible:
+                self.confirmed[key] = driving
+                self._votes[key] = {"Red": 0, "Green": 0}
+                print(f"[DMAP] {section}/{other} {visible} -> {driving} (altura confirmada)", flush=True)
+            bucket = self._votes.get(key)
+            if bucket is not None:
+                bucket[visible] = 0
+
     def _keep_closer_row(self, sec: str, sid: str, color: str) -> None:
         """T1 y T3 son la misma altura, solo cambia la fila. Se queda la más cercana."""
         col = _COL[sid]
@@ -773,6 +797,28 @@ class DigitalMap:
             if sid == "X2" and col == color and s != sec:
                 return True
         return False
+
+    def _x_contradicted(self, top, color: str, side: bool) -> None:
+        """Una X confirmada no admite otra lata en la recta. Si se sigue viendo una lata de otro color
+        de frente sobre un asiento T, la X estaba mal (orillas368: rojo de S/T3 visto de lejos cayó en
+        S/X1, la carta tiraba el verde de S/T4 y lo chocó las 3 vueltas). Se suelta la X aunque esté congelada."""
+        dist, sec, sid = top[0], top[1], top[2]
+        if side or self.in_stall or sec != self.section or sid in ("X1", "X2") or dist > 160.0:
+            return
+        xs = [(sec, x) for x in ("X1", "X2") if self.confirmed.get((sec, x)) not in (None, color)]
+        if not xs:
+            return
+        k = (sec, color)
+        self._x_conflict[k] = self._x_conflict.get(k, 0) + 1
+        if self._x_conflict[k] < int(getattr(C, "DIGITAL_MAP_X_CONFLICT_N", 5)):
+            return
+        self._x_conflict[k] = 0
+        for key in xs:
+            was = self.confirmed.pop(key)
+            self._votes.pop(key, None)
+            self._best.pop(key, None)
+            print(f"[DMAP] {key[0]}/{key[1]} {was} SOLTADA: {color} visto en {sec}/{sid} (la carta no deja X con otra lata)",
+                  flush=True)
 
     def _seat_ok(self, sec: str, sid: str, color: str, wx: float, wy: float) -> bool:
         """Este asiento no rompe la carta de la recta."""

@@ -175,7 +175,7 @@ LOC_SIGN_CORNER_NO_YAW = None       # True: K[2]=0 en esquina/giro (no corregir 
 LOC_SIGN_CORNER_YAW_NU_MIN = None   # con NO_YAW: solo anula rumbo si |nu| supera este mm (None = siempre)
 LOC_SIGN_CORNER_KEYS = None         # p. ej. ("tL",): gate solo en esos ToF; None = todos los sign/bloque
 LOC_SIGN_TURN_YAW_DEG = None        # |Δyaw| por ACK que cuenta como giro (típ. 0.5–1°)
-LOC_TOF_MAX_MM = {"tL": 650.0, "tR": 450.0, "tF": 240.0, "tB": 240.0}
+LOC_TOF_MAX_MM = {"tL": 650.0, "tR": 450.0, "tF": 400.0, "tB": 240.0}  # tF 240->400 (orillas404: tF 341 a la pared W = pose 11 cm atrás, descartado; giró tarde y pegó en la 1a madera)
 # orillas159 (tL 650): con la pared a >700 el izquierdo se satura y lee 600-645 (esperado 768/793/733 -> 645/622/607),
 # salto falso de 121 mm. orillas160 (tL 600 y esperado <= 600): sin esos saltos pero la recta 3 (pared a 573-690)
 # perdió el izquierdo y el golpe volvió (-88/-90). LOC_TOF_EXPECT_GATE: se descarta si lo esperado pasa de
@@ -1395,6 +1395,8 @@ ROUTE_BLIND_PWM = None   # tope antes de fijar el avance del cajón (arranque ci
 # menos de ROUTE_PREFIX_STOP_CM, y sin evidencia para el cajón con el frontal pegado (odometría patinando).
 ROUTE_PREFIX_PWM = 130
 ROUTE_FIX_UNIQUE_PREFIX_SEAT = False  # CCW: ancla la pose con una señal estable y un único asiento posible
+ROUTE_FIX_SEAT_ODO_OVER_MM = 0.0  # asiento único: tolera que la odometría de la salida se pase hasta esto (orillas360: 355)
+ROUTE_FIX_BLUE_RANGE_MARGIN_MM = None  # margen propio del voto azul (None = el de la naranja); orillas363: la odometría se pasó ~430
 ROUTE_PREFIX_STOP_CM = 40.0
 ROUTE_PREFIX_STOP_FRAMES = 20
 ROUTE_FIX_STUCK_DF_CM = 12.0
@@ -1594,6 +1596,10 @@ ROUTE_FIX_PILLAR_PAIR = False
 # 3-4 votos: +170 y estacionó), y el ESP tomó el estacionamiento ya al lado de la madera. Gemelo (8 semillas,
 # [PRUEBA]): los votos de la línea quedan a ~+40 de la verdad y entre sí a ±15; la media del sonar a 100-300.
 ROUTE_FIX_LINE_MIN = 1
+ROUTE_FIX_FORCE_WAIT_LINE_N = 0   # >0: un arranque forzado espera N votos de línea consistentes (o azul) hasta los topes de _force_wait
+ROUTE_FIX_BLUE_EARLY_N = 0   # >0: N votos azules consecutivos (span <= EARLY_SPAN_MM) fijan el arranque sin esperar DECIDE_N
+ROUTE_FIX_BLUE_EARLY_SPAN_MM = 30.0
+ROUTE_FIX_POST_BLUE_FEWVOTE_RNG_MM = 0.0   # >0: _post_blue con este alcance si el arranque se fijó con <=2 votos
 # Fijado por masa (no forzado) solo si cuadra con la mediana de la línea naranja (si hay ≥ ROUTE_FIX_LINE_MIN lecturas): |δ − mediana| ≤ esto; None = sin chequeo
 ROUTE_FIX_LINE_TOL_MM = None
 # La cinta solo decide si los ToF no la contradicen: con >= ROUTE_FIX_LINE_TOF_MIN_INFORM lecturas informativas,
@@ -1603,6 +1609,7 @@ ROUTE_FIX_LINE_TOF_LR = None
 ROUTE_FIX_LINE_TOF_MIN_INFORM = 3
 # Holgura (mm) del δ de un voto de la cinta más allá del rango del cajón; fuera de eso se busca otra esquina.
 ROUTE_FIX_LINE_RANGE_MARGIN_MM = 150.0
+ROUTE_FIX_LINE_MIN_NA = 0.3  # |n·a| mínimo de la naranja en el voto por recta; 0.7 = solo cinta que cruza de frente (CCW decide la azul)
 ROUTE_PARK_OBS_PRIOR = False  # Corrige pka al cierre de carrera si las observaciones lo contradicen.
 ROUTE_PARK_REFINE = False  # Solo Pi: refina pka con las dos maderas vistas por el ToF exterior.
 ROUTE_PARK_GEOM_EXT = 0  # Pi+ESP opt-in (g_geom): manda pge=1 para que el ESP, si iba a hacer la U, se pegue a la pared exterior pasado el cajon y lo busque en reversa con el sonar. 0 apagado, 1 solo con senal de entrada verde.
@@ -1699,7 +1706,7 @@ ROUTE_SWAP_DIFF_MM = None   # None: siempre; mm: solo si la ruta nueva se aparta
 ROUTE_UPLOAD_SLOW = True
 # Mientras sube una ruta que cambia (ver ROUTE_UPLOAD_DIFF_MM), el ESP gira con el obs de la Pi
 # (ruta nueva) en vez de su ruta vieja (ps=1 en el V2) y no se aplica ROUTE_UPLOAD_PWM. False: sin cambio.
-ROUTE_UPLOAD_PI_STEER = False
+ROUTE_UPLOAD_PI_STEER = True   # 11-27 orillas408: el ESP siguió 0.7 s la ruta vieja sin el rojo E/T2 (subidas cortadas por replanes); banco 384: 34 vs 36 fallas, −0.32 s
 # Error lateral (mm, odometría) arriba del cual se baja a ROUTE_SLOW_PWM.
 ROUTE_CTE_SLOW_MM = 40.0
 # Frames máximos detenido esperando ver un asiento (luego sigue lento).
@@ -1714,6 +1721,7 @@ ROUTE_UNSEEN_MAX_TC = 4
 DIGITAL_MAP_CONFIRM_VOTES = 3
 DIGITAL_MAP_CONFIRM_DIST_MM = 160.0
 DIGITAL_MAP_CONFIRM_LEAD = 2
+DIGITAL_MAP_NEXT_ROW_WEAK_DEG = 60.0  # recta siguiente vista casi de frente: vota sin confirmar fila (orillas399-401)
 DIGITAL_MAP_RECHECK_COLOR = False  # exigir evidencia cercana y unívoca para rectificar un asiento
 # Arranque ciego (start_fix.py): el cajón puede estar en cualquier punto de la
 # recta de salida (pegado a la pared exterior). Se arranca suponiéndolo lo más
@@ -1873,6 +1881,13 @@ MAP_LOG_COST_EVERY_N = 60
 SURPRISE_RULE = False
 SURPRISE_HEIGHT_TOL_MM = 18.0
 SURPRISE_CONFIRM_FRAMES = 3
+SURPRISE_EDGE_PX = 48   # px: sin señal especial (50/150) tan cerca de la orilla del cuadro (orillas413: rojo a x=8 midió 61 mm)
+SURPRISE_SPECIAL_MAX_MM = 1000.0   # mm del pie: más lejos la altura sale baja (orillas425: normales a 1.3 m = 40-58 mm; orillas429/430: verde normal a 540-590 mm midió 48-57 y se declaró 50). A <=300 mm el normal mide >=68 y el chico real 50-62 (orillas424-428)
+SURPRISE_APPROACH_MM = 0.0   # mm que debe acercarse la racha de votos antes de declarar 50/150 (orillas429/430: normal a 590 mm mide ~55)
+SURPRISE_START_MAX_MM = 400.0   # tope de pie mientras el arranque no está fijado (RouteMode.fixed False): los falsos de orillas429/430 (verde normal a 540-590 mm) fueron aquí
+SURPRISE_TALL_MAX_MM = 1500.0   # tope de pie del 150: la altura lejana solo sale BAJA (nunca alta), así que un 150 no es falso positivo; el gemelo lo mide bien a 1300 mm
+SURPRISE_START_APPROACH_MM = 0.0   # acercamiento exigido en el arranque
+SURPRISE_SMALL_HW_MAX = 1.3   # alto/ancho del bbox: el chico (50) ~0.8-1.1 en la orilla y de frente; el normal (100) >=1.4
 SURPRISE_MIN_CONTOUR_AREA = 200.0  # la señal de 50 mm debe verse antes que el corte normal de 1000 px
 
 # Opcional: altura esperada de un bloque NORMAL de 100 mm según su pie en BEV.
@@ -1919,9 +1934,14 @@ ROUTE_L23_ENTRY_PWM = None        # tope del perfil mientras tc==4 (primer tramo
 ROUTE_L23_ENTRY_REPLAN_FRAMES = None  # si se indica, aplica el tope solo al llegar a tc=4 con un plan reciente
 
 # Final sin U: la ruta pega el carro a la pared del cajon (route_mode: hug). Defaults = los getattr de route_mode.
-ROUTE_FINAL_D_MM = 700.0       # distancia objetivo a la isla (mm); mas = mas pegado a la pared (640 -> 700: h de llegada al escaneo ~310, el ToF ve mejor las maderas)
+ROUTE_BARRIER_EXTRA_MM = 30.0  # margen extra (mm) de la ruta a las maderas del cajón en las vueltas (orillas364/367: al salir de la esquina rozaba la punta)
+ROUTE_FINAL_BARRIER_EXTRA_MM = 0.0  # margen a las maderas en el plan final (hug); 0 = el de las vueltas (orillas404/406: rozaba la 1a madera al salir de la esquina)
+ROUTE_FINAL_D_MM = 640.0       # distancia objetivo a la isla (mm); mas = mas pegado a la pared (640 -> 700: h de llegada al escaneo ~310, el ToF ve mejor las maderas)
 ROUTE_FINAL_LEAD_MM = 1300.0
 ROUTE_FINAL_PWM = None   # tope de rv desde tc >= ROUTE_FINAL_TC (recta del cajón al final); None = sin tope
+ROUTE_PARK_NEAR_PWM = 140       # tope rv cerca del cajon a la salida de la esquina (orillas402/403: rozaba la 1a madera al llegar)
+ROUTE_PARK_NEAR_MM = 900.0
+ROUTE_PARK_NEAR_PKA_MAX = 100.0
 ROUTE_LAP2_PROFILE_TC_MAX = 8   # perfil de pursuit (curvatura vista desde el lookahead) para 4 <= tc < esto; 8 = solo la vuelta 2
 ROUTE_FINAL_W = 20.0
 ROUTE_FINAL_DROP_FAR = 0   # mm: en el final (hug) las señales de la recta del cajón entre pk y pk+esto se planean por el lado de la pared; 0 = apagado

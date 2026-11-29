@@ -356,6 +356,7 @@ class RouteMode:
         self.fix = None              # StartFix mientras no se sabe el avance
         self.orange = None           # estado de la línea naranja (OrangeLineTracker) del frame
         self._pend_n = 0             # cuadros esperando evidencia del cajón con la media plana
+        self._fix_n_votes = 99
         self._line_d: list = []      # δ por lectura de la línea naranja (ROUTE_FIX_LINE)
         self._line_vote_src: list[str] = []  # fuente de cada voto en _line_d (recta, pix, linea, azul)
         self._post_blue_d: list[float] = []  # votos de la cinta azul tras fijar el arranque (_post_blue)
@@ -747,7 +748,7 @@ class RouteMode:
                 if None not in odom:
                     self._observe_park_prior(dm, tc, ack, self.loc.pose(ack), odom)
                 if self._park_observed is not None:
-                    return None, f",pka={self.pka:.0f},pko={self._park_observed.far_along:.0f}", None
+                    return None, f",pka={self.pka:.0f},pko={self._park_observed.far_along:.0f},pktof=1", None
             return None, "", None
         if dm.direction is None or dm.in_stall or dm._odom0 is None:
             return None, "", None
@@ -818,6 +819,13 @@ class RouteMode:
                          or (PARK_W_MAX - self.fix.w0_guess) - delta < float(edge))):
                 # Pico pegado al extremo del rango y sin la línea: una señal en la pared supuesta (s894: -691, verdad -299).
                 delta = None
+            # orillas/gemelo con odometría de salida pasada: el arranque llegaba al chocar con la 1a señal. N votos azules
+            # seguidos y apretados (cinta = punto fijo; la pose aún casi sin pasarse) fijan el arranque ya; _post_blue absorbe el resto.
+            en = int(getattr(C, "ROUTE_FIX_BLUE_EARLY_N", 0) or 0)
+            if delta is None and en > 0 and len(self._line_d) >= en and all(s == "azul" for s in self._line_vote_src[-en:]):
+                last = self._line_d[-en:]
+                if max(last) - min(last) <= float(getattr(C, "ROUTE_FIX_BLUE_EARLY_SPAN_MM", 30.0)) and self._line_ok(float(np.median(last))):
+                    delta = float(np.median(last))
             n_dec = getattr(C, "ROUTE_FIX_LINE_DECIDE_N", None)
             if (delta is None and n_dec is not None and getattr(C, "ROUTE_FIX_LINE", None)
                     and len(self._line_d) >= int(n_dec)):
@@ -882,6 +890,7 @@ class RouteMode:
                 # El pie proyectado del pilar adelanta ligeramente el avance
                 # estimado en CCW. Compensa el sesgo de la madera por separado.
                 park_bias = 15.0 if seat_delta is not None else 0.0
+                self._fix_n_votes = len(self._line_d) if forced else 99
                 pose = self._apply_fix(dm, ack, delta, forced, park_bias=park_bias)
                 conf, empty = self._resolved(dm)
         elif (getattr(C, "ROUTE_FIX_BLUE", False) and not self._post_blue_done
@@ -1274,6 +1283,16 @@ class RouteMode:
         fpw = getattr(C, "ROUTE_FINAL_PWM", None)
         if fpw is not None and tc is not None and tc >= int(getattr(C, "ROUTE_FINAL_TC", 11)) and self.fixed:
             self.rv = int(fpw) if self.rv is None else min(self.rv, int(fpw))   # última recta hacia el cajón: tope propio (con el perfil pursuit hasta tc 12 llegaba rápido y chocaba el cajón)
+        npw = getattr(C, "ROUTE_PARK_NEAR_PWM", None)
+        pka = getattr(self, "pka", None)
+        if (npw is not None and tc is not None and tc >= 11 and self.fixed and pka is not None
+                and pka < float(getattr(C, "ROUTE_PARK_NEAR_PKA_MAX", 100.0)) and self.park_w is not None):
+            # Cajón a la salida de la última esquina (orillas384-390): salía a pw ~190 chueco y el escaneo no se armaba.
+            from .wro_field import _barrier_corners
+            pw_ = self.park_w if self._park_refined_w is None else self._park_refined_w
+            d = min(math.hypot(px - x, py - y) for b in _barrier_corners(dm.parking, pw_) for px, py in b)
+            if d < float(getattr(C, "ROUTE_PARK_NEAR_MM", 900.0)):
+                self.rv = int(npw) if self.rv is None else min(self.rv, int(npw))
         if self._prueba_cajon and self.fixed:
             # Prueba de salida (archivo ROUTE_PRUEBA_CAJON_FILE en la Pi): ubicado el
             # cajón se para y reporta la pose cada ~1 s, para medirla con cinta.
@@ -1767,7 +1786,16 @@ class RouteMode:
         # con S/T3). Con ROUTE_FIX_BLUE_WAIT espera igual que con la naranja a la vista.
         azul = (getattr(C, "ROUTE_FIX_BLUE_WAIT", False) and getattr(C, "ROUTE_FIX_BLUE", False)
                 and dm is not None and dm.direction == "CCW")
-        if wmm <= 0.0 or self._line_d or not (azul or (o and o.get("seen") and not o.get("dead_reckoned"))):
+        # orillas357/430: UN voto lejano/oblicuo forzaba el arranque. Con ROUTE_FIX_FORCE_WAIT_LINE_N=N sigue esperando
+        # (mismos topes de abajo) hasta N votos consistentes (span <= DECIDE_SPAN) o un voto azul.
+        nl = int(getattr(C, "ROUTE_FIX_FORCE_WAIT_LINE_N", 0) or 0)
+        if self._line_d and nl > 0 and "azul" not in self._line_vote_src:
+            sp = getattr(C, "ROUTE_FIX_LINE_DECIDE_SPAN_MM", None)
+            last = self._line_d[-nl:]
+            ok = len(last) >= nl and (sp is None or max(last) - min(last) <= float(sp))
+        else:
+            ok = bool(self._line_d)
+        if wmm <= 0.0 or ok or not (self._line_d or azul or (o and o.get("seen") and not o.get("dead_reckoned"))):
             return False
         w0 = self.__dict__.setdefault("_wait0", (pose[0], pose[1]))
         self._wait_n = getattr(self, "_wait_n", 0) + 1
@@ -1892,6 +1920,8 @@ class RouteMode:
                             and self.fix is not None and self.fix.n_inform > 0)
                     if not weak:
                         return
+        if getattr(C, "ROUTE_FIX_LINE_FRESH", None) and not o.get("_fresh", True):
+            return   # recta sostenida de frames anteriores (orillas416: votó δ=-923 con la cinta congelada)
         vx, vy, x0, y0 = o["line"]
         if abs(vx) < 1e-6:
             return
@@ -1912,10 +1942,11 @@ class RouteMode:
         mg = float(getattr(C, "ROUTE_FIX_LINE_RANGE_MARGIN_MM", 150.0))
         lo, hi = (-mg, span + mg) if dm.direction == "CW" else (-span - mg, mg)
         best = None
+        # 2026-11-27 (orillas357, arranque desde atrás): en CCW la naranja va a ~30° y se ve en la orilla; tomada de frente votó -552 (la azul +230).
         for (sx, sy), (ex, ey) in orange_segments():
             u = np.array([ex - sx, ey - sy], dtype=float); u /= np.linalg.norm(u)
             n = np.array([-u[1], u[0]])
-            if abs(n @ a) < 0.3:
+            if abs(n @ a) < float(getattr(C, "ROUTE_FIX_LINE_MIN_NA", 0.3)):
                 continue
             d = (n @ np.array([sx, sy]) - n @ p) / (n @ a)
             dist = math.hypot(sx - p[0], sy - p[1])
@@ -1950,7 +1981,10 @@ class RouteMode:
         n_min = int(getattr(C, "ROUTE_FIX_POST_BLUE_N", 0) or 0)
         if n_min <= 0 or self._post_blue_done:
             return
-        res = self._blue_delta(dm, pose, rng=float(getattr(C, "ROUTE_FIX_POST_BLUE_MAX_MM", 250.0)) + 100.0)
+        rng = float(getattr(C, "ROUTE_FIX_POST_BLUE_MAX_MM", 250.0)) + 100.0
+        if self._fix_n_votes <= 2:   # arranque forzado con 1-2 votos: la pose puede venir más corrida
+            rng = max(rng, float(getattr(C, "ROUTE_FIX_POST_BLUE_FEWVOTE_RNG_MM", 0.0)))
+        res = self._blue_delta(dm, pose, rng=rng)
         if res is None:
             return
         self._post_blue_d.append(res[0])
@@ -1961,6 +1995,8 @@ class RouteMode:
             return
         r = float(np.median(last))
         cap = float(getattr(C, "ROUTE_FIX_POST_BLUE_MAX_MM", 250.0))
+        if self._fix_n_votes <= 2:
+            cap = max(cap, float(getattr(C, "ROUTE_FIX_POST_BLUE_FEWVOTE_RNG_MM", 0.0)) - 100.0)
         self._post_blue_done = True
         if abs(r) > cap or abs(r) < float(getattr(C, "ROUTE_FIX_POST_BLUE_MIN_MM", 15.0)):
             print(f"[ROUTE] cinta azul tras el arranque: resto {r:+.0f} mm, no se aplica "
@@ -2004,6 +2040,9 @@ class RouteMode:
         a = np.array(self.axis)
         span = PARK_W_MAX - PARK_W_MIN
         mg = float(getattr(C, "ROUTE_FIX_LINE_RANGE_MARGIN_MM", 150.0))
+        # La azul es inconfundible: su voto vale aunque la odometría de la salida se haya pasado más que el margen de la naranja
+        # (orillas360/363: ~+355/+430 con margen 300 -> sin voto, arranque forzado al revés, rojo W/T2 fuera del mapa).
+        mg = float(getattr(C, "ROUTE_FIX_BLUE_RANGE_MARGIN_MM", None) or mg)
         lo, hi = (-mg, span + mg) if dm.direction == "CW" else (-span - mg, mg)
         if rng is not None:
             lo, hi = -float(rng), float(rng)   # tras el arranque: el resto es chico, alrededor de 0
@@ -2168,15 +2207,18 @@ class RouteMode:
         # distinguirlas. Una diferencia de asiento desplaza el mapa 500 mm.
         lo = PARK_W_MIN - self.fix.w0_guess
         hi = PARK_W_MAX - self.fix.w0_guess
-        shifts = [seat_w - w for seat_w in row if lo - SIGN_MM <= seat_w - w <= hi + SIGN_MM]
-        if len(shifts) != 1 or not lo <= shifts[0] <= hi:
+        # La odometría de la salida solo se PASA (patina a tope de volante): la lata puede caer detrás
+        # del cajón más lejano legal (orillas360: W/T2 a +355 mm del rango, mapa vacío y choque).
+        over = float(getattr(C, "ROUTE_FIX_SEAT_ODO_OVER_MM", 0.0) or 0.0)
+        shifts = [seat_w - w for seat_w in row if lo - SIGN_MM <= seat_w - w <= hi + SIGN_MM + over]
+        if len(shifts) != 1 or not lo <= shifts[0] <= hi + over:
             return None
         delta = shifts[0]
         if self._line_d and abs(delta - self._line_median()) > SIGN_MM:
             return None
         if self.fix.n_inform >= 3:
             near = np.abs(self.fix.deltas - delta) <= SIGN_MM
-            if np.max(self.fix.logp[near]) < self.fix.logp.max() - 3.0:
+            if near.any() and np.max(self.fix.logp[near]) < self.fix.logp.max() - 3.0:
                 return None
         print(f"[ROUTE] avance por asiento único: {delta:+.0f} mm", flush=True)
         return delta
@@ -2522,7 +2564,7 @@ class RouteMode:
         if self.fixed and getattr(self, "pka", None) is not None:
             s += f",pka={self.pka:.0f}"
             if C.ROUTE_PARK_OBS_PRIOR and self._park_observed is not None:
-                s += f",pko={self._park_observed.far_along:.0f}"
+                s += f",pko={self._park_observed.far_along:.0f},pktof=1"
             if (C.ROUTE_PARK_OBS_PRIOR and self._park_observed is None
                     and getattr(self, "_tc_max", 0) >= 11
                     and self._park_vision.estimate is not None):
@@ -2554,4 +2596,4 @@ class RouteMode:
             lines.append(f"RTP,{i},{pts}")
         lines.append(f"RTE,{n}")
         return lines
-
+

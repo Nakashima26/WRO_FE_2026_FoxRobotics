@@ -103,6 +103,7 @@ class _Track:
     height: int | None = None
     last: int = 0
     seat: tuple | None = None
+    foot0: float | None = None   # distancia de pie al primer voto de la racha actual
 
 
 class SurpriseInterpreter:
@@ -118,15 +119,19 @@ class SurpriseInterpreter:
         self.tracks = []
         self.frame = 0
         self.seats = {}
+        self.special_columns = {}
         self.observations = []
 
     def reset(self):
         self.__init__()
 
-    def interpret(self, positions, bev, shape, digital=None, image=None):
-        from .digital_map import feet_world, _seat_world
+    def interpret(self, positions, bev, shape, digital=None, image=None, startup=False):
+        from .digital_map import _COL, feet_world, _seat_world
         self.frame += 1
         self.observations = []
+        # Arranque (RouteMode.fixed False): los volteos falsos de orillas429/430 fueron aquí y cada uno dispara un replan con alto.
+        max_mm = float(C.SURPRISE_START_MAX_MM if startup else C.SURPRISE_SPECIAL_MAX_MM)
+        approach_mm = float(C.SURPRISE_START_APPROACH_MM if startup else C.SURPRISE_APPROACH_MM)
         out = {c: [] for c in positions}
         used = set()
         for color in ("Red", "Green"):
@@ -148,6 +153,15 @@ class SurpriseInterpreter:
                                             for sec in ("N", "E", "S", "W") for sid, sx, sy in _seat_world(sec))
                             if ranked[0][0] < 160 and ranked[1][0]-ranked[0][0] > 40:
                                 seat = ranked[0][1]
+                            else:
+                                # orillas399-401: el cubo chico en la orilla de E caía a >160 mm de su asiento en todas
+                                # las vueltas (seat=None): nunca se volteaba y la ruta lo pasaba como rojo. Si un solo
+                                # asiento ya confirmado con este color visible queda cerca, es esa lata.
+                                near = [k for d, k in ranked if d <= 350
+                                        and getattr(digital, "confirmed", {}).get(k) == color]
+                                if len(near) == 1:
+                                    seat = near[0]
+                column = (seat[0], _COL[seat[1]], color) if seat is not None else None
                 height = estimate_height(bev, box, shape)
                 if height is None and (x <= 1 or x+w >= shape[1]-1):
                     partial = estimate_height(bev, box, shape, allow_side_clipped=True)
@@ -162,6 +176,18 @@ class SurpriseInterpreter:
                     candidate = None
                 supported = image is None or ground_visible(image, box)
                 if candidate in (50, 150) and not supported:
+                    candidate = None
+                # orillas413: el rojo normal en la orilla izquierda, girando, midió 61 mm y se manejó como verde.
+                edge = x < C.SURPRISE_EDGE_PX or x+w > shape[1]-C.SURPRISE_EDGE_PX
+                # orillas427: el verde chico salió de la esquina pegado a la orilla (x<48) y no se confirmó hasta tenerlo encima:
+                # lo golpeó. La forma no depende de la distorsión: el chico se ve ~cuadrado (alto/ancho 0.8-1.1), el normal alto (>=1.4).
+                squat = h <= C.SURPRISE_SMALL_HW_MAX*w
+                if candidate == 50 and not squat:
+                    candidate = None
+                if candidate in (50, 150) and edge and not (candidate == 50 and squat):
+                    candidate = None
+                # orillas425: a 1.3-1.4 m tres normales (S/T2, N/T1, W/T1) midieron 40-58 mm y se manejaron volteados; de cerca la altura sí sirve.
+                if candidate in (50, 150) and (foot is None or (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX > (C.SURPRISE_TALL_MAX_MM if candidate == 150 else max_mm)):
                     candidate = None
                 track = None
                 if point is not None:
@@ -182,21 +208,49 @@ class SurpriseInterpreter:
                         saved_color, saved_height = self.seats[seat]
                         if saved_color == color:
                             track.height = saved_height
+                    if candidate == 50 and seat is not None and self.seats.get(seat) == (color, 100):
+                        # La altura no cambia en la carrera y la cima solo se puede perder (sombra/viñeta arriba del
+                        # cuadro): orillas397 midió 51 mm al rojo normal N/T1 en la vuelta 2 y volteó N/T1-T3 a verde.
+                        candidate = None
+                    special = self.special_columns.get(column)
+                    if special is not None:
+                        track.height = special
+                        # Un 100 limpio y centrado, confirmado en varios cuadros, deshace un especial mal leído.
+                        if candidate == 100 and (edge or abs(height-100) > 8):
+                            candidate = None
                     if candidate is not None and (supported or track.height in (None, candidate)):
                         track.votes = track.votes+1 if candidate == track.candidate else 1
+                        if track.votes == 1:
+                            track.foot0 = (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX if foot is not None else None
                         track.candidate = candidate
                         required = 1 if candidate == 100 and track.height in (None, 100) and abs(height-100) <= 8 else int(C.SURPRISE_CONFIRM_FRAMES)
-                        if track.votes >= required:
+                        # orillas429/430: a 540-600 mm el verde normal mide 48-57 igual que el chico real, así que no se
+                        # declara 50/150 con una sola mirada de lejos: la racha de votos debe acercarse SURPRISE_APPROACH_MM
+                        # (el normal sube de 48 a 80 al acercarse; el chico se queda en 50-62).
+                        approached = (candidate == 100 or track.foot0 is None or foot is None
+                                      or track.foot0-(C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX >= approach_mm)
+                        if track.votes >= required and approached:
                             if candidate in (50, 150) and track.height != candidate:
                                 measured = round(height, 1) if height is not None else ">=125"
                                 print(f"[SURPRISE] visible={color} driving={opposite(color)} "
                                       f"height={candidate} estimate={measured} seat={seat}", flush=True)
                             track.height = candidate
+                            if candidate == 100:
+                                self.special_columns.pop(column, None)
                             if seat is not None:
                                 self.seats[seat] = (color, candidate)
+                                if candidate in (50, 150) and x > 1 and x+w < shape[1]-1:
+                                    self.special_columns[column] = candidate
                     else:
                         track.votes = 0
                         track.candidate = None
+                        # Un especial sin asiento no es permanente: orillas429 declaró 50 al verde normal a 540 mm (estimó 48)
+                        # y lo siguió tratando como 50 hasta 200 mm aunque de cerca midió 62-82. Si ya en la zona fiable
+                        # (pie <= SPECIAL_MAX) y sin recorte la altura contradice la declarada, se retira.
+                        if (track.height in (50, 150) and special is None and height is not None and not edge
+                                and foot is not None and (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX <= (C.SURPRISE_TALL_MAX_MM if track.height == 150 else max_mm)
+                                and abs(height-track.height) > float(C.SURPRISE_HEIGHT_TOL_MM)):
+                            track.height = None
                 confirmed = track.height if track is not None else None
                 logical = opposite(color) if confirmed in (50, 150) else color if confirmed == 100 else None
                 self.observations.append(dict(box=tuple(box), visible=color, driving=logical,
