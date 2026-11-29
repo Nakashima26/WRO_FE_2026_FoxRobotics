@@ -55,6 +55,18 @@ def _red_foreground_box(image, box):
     return (x+int(cols[0]), y+int(rows[0]), int(cols[-1]-cols[0]+1), int(rows[-1]-rows[0]+1))
 
 
+def _magenta_share(image, box):
+    """(brillante, magenta oscuro) como fracción de la máscara roja del Pi 5 dentro del recuadro."""
+    x, y, w, h = box
+    hsv = cv2.cvtColor(image[y:y+h, x:x+w], cv2.COLOR_BGR2HSV).astype(np.int32)
+    hue, sat, val = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    red = ((hue <= 5) | (hue >= 168)) & (sat >= 110) & (val >= 40) & (val <= 235)
+    total = max(1, np.count_nonzero(red))
+    bright = np.count_nonzero(red & (hue <= 5) & (val >= 100))/total
+    magenta = np.count_nonzero(red & (hue >= 168) & (hue <= 179) & (val < 100))/total
+    return bright, magenta
+
+
 def validate_reference(samples):
     table = np.asarray(samples, dtype=float)
     if table.size == 0:
@@ -164,6 +176,14 @@ class SurpriseInterpreter:
             for box in positions.get(color, ()):
                 x, y, w, h = box
                 refined = False
+                if (C.SURPRISE_RED_NOT_MAGENTA and color == "Red" and image is not None
+                        and x > 1 and y > 1 and x+w < shape[1]-1 and y+h < shape[0]-1):
+                    # Pared magenta oscura de la orilla (orillas441/442): mide 50-63 mm y se declaraba como chico.
+                    # Solo se descarta lo que mediría chico; un normal oscuro sigue contando.
+                    bright, magenta = _magenta_share(image, box)
+                    z = estimate_height(bev, box, shape) if magenta >= .6 and bright < .2 else None
+                    if z is not None and abs(z-50) <= C.SURPRISE_HEIGHT_TOL_MM:
+                        continue
                 if (C.SURPRISE_RED_FOREGROUND and color == "Red" and image is not None
                         and x > 1 and y > 1 and x+w < shape[1]-1 and y+h < shape[0]-1):
                     foreground = _red_foreground_box(image, box)

@@ -1880,6 +1880,7 @@ MAP_LOG_COST_EVERY_N = 60
 # Regla sorpresa WRO, 9 noviembre 2026. Activar solo en el intento declarado.
 SURPRISE_RULE = False
 SURPRISE_RED_FOREGROUND = False  # separa el rojo de primer plano dentro de un contorno mixto
+SURPRISE_RED_NOT_MAGENTA = False  # descarta rojos que son magenta oscuro (pared del cajón) antes de medir la sorpresa
 SURPRISE_HEIGHT_TOL_MM = 18.0
 SURPRISE_CONFIRM_FRAMES = 3
 SURPRISE_EDGE_PX = 48   # px: sin señal especial (50/150) tan cerca de la orilla del cuadro (orillas413: rojo a x=8 midió 61 mm)

@@ -315,3 +315,33 @@ def test_orillas440_red_face_with_background(monkeypatch, tmp_path, refinement, 
     if expected == 50:
         assert interpreter.seats[("W", "T1")] == ("Red", 50)
         assert not interpreter.special_columns
+
+
+@pytest.mark.parametrize("flag", [False, True])
+def test_magenta_wall_is_not_a_small_red(monkeypatch, tmp_path, flag):
+    # orillas441 frames 203-205 y orillas442: pared magenta oscura de 50-63 mm
+    # medida como chico. Con la bandera apagada se observa como antes.
+    from types import SimpleNamespace
+
+    from pure_pursuit.bev import BEVTransformer
+    from pure_pursuit.surprise import _magenta_share
+    monkeypatch.setattr(C, "SURPRISE_RED_NOT_MAGENTA", flag)
+    image = np.full((60, 60, 3), 185, dtype=np.uint8)
+    image[:, :] = (48, 43, 79)  # magenta oscuro: H 176, S 116, V 79
+    assert _magenta_share(image, (5, 5, 30, 30))[1] > .9
+    image[:, :] = (33, 44, 142)  # rojo brillante de la señal: H 3, S 196, V 142
+    assert _magenta_share(image, (5, 5, 30, 30))[0] > .9
+    bev = BEVTransformer(tmp_path / "bev_calib.npz")
+    bev.H = np.array([
+        [-0.658880375, -2.980203296, 449.006203811],
+        [0.150740676, -5.822478452, 682.653619562],
+        [0.000408156, -0.015106762, 1.0],
+    ])
+    bev.H_inv = np.linalg.inv(bev.H)
+    image = np.full((480, 640, 3), 185, dtype=np.uint8)
+    image[90:118, 200:246] = (48, 43, 79)  # mide ~48 mm: entra en la banda de 50
+    digital = SimpleNamespace(direction="CCW", pose_xy=(-310, 718), _view_heading=241.92, confirmed={})
+    interpreter = SurpriseInterpreter()
+    interpreter.interpret({"Red": [(200, 90, 46, 28)]}, bev, image.shape, digital, image=image)
+    assert len(interpreter.observations) == (0 if flag else 1)
+
