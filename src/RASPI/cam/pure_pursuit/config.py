@@ -1596,6 +1596,10 @@ ROUTE_FIX_PILLAR_PAIR = False
 # 3-4 votos: +170 y estacionó), y el ESP tomó el estacionamiento ya al lado de la madera. Gemelo (8 semillas,
 # [PRUEBA]): los votos de la línea quedan a ~+40 de la verdad y entre sí a ±15; la media del sonar a 100-300.
 ROUTE_FIX_LINE_MIN = 1
+ROUTE_FIX_FORCE_WAIT_LINE_N = 0   # >0: un arranque forzado espera N votos de línea consistentes (o azul) hasta los topes de _force_wait
+ROUTE_FIX_BLUE_EARLY_N = 0   # >0: N votos azules consecutivos (span <= EARLY_SPAN_MM) fijan el arranque sin esperar DECIDE_N
+ROUTE_FIX_BLUE_EARLY_SPAN_MM = 30.0
+ROUTE_FIX_POST_BLUE_FEWVOTE_RNG_MM = 0.0   # >0: _post_blue con este alcance si el arranque se fijó con <=2 votos
 # Fijado por masa (no forzado) solo si cuadra con la mediana de la línea naranja (si hay ≥ ROUTE_FIX_LINE_MIN lecturas): |δ − mediana| ≤ esto; None = sin chequeo
 ROUTE_FIX_LINE_TOL_MM = None
 # La cinta solo decide si los ToF no la contradicen: con >= ROUTE_FIX_LINE_TOF_MIN_INFORM lecturas informativas,
@@ -1878,7 +1882,11 @@ SURPRISE_RULE = False
 SURPRISE_HEIGHT_TOL_MM = 18.0
 SURPRISE_CONFIRM_FRAMES = 3
 SURPRISE_EDGE_PX = 48   # px: sin señal especial (50/150) tan cerca de la orilla del cuadro (orillas413: rojo a x=8 midió 61 mm)
-SURPRISE_SPECIAL_MAX_MM = 1000.0   # mm del pie: más lejos la altura sale baja (orillas425: normales a 1.3 m = 40-58 mm) y no se declara especial
+SURPRISE_SPECIAL_MAX_MM = 1000.0   # mm del pie: más lejos la altura sale baja (orillas425: normales a 1.3 m = 40-58 mm; orillas429/430: verde normal a 540-590 mm midió 48-57 y se declaró 50). A <=300 mm el normal mide >=68 y el chico real 50-62 (orillas424-428)
+SURPRISE_APPROACH_MM = 0.0   # mm que debe acercarse la racha de votos antes de declarar 50/150 (orillas429/430: normal a 590 mm mide ~55)
+SURPRISE_START_MAX_MM = 400.0   # tope de pie mientras el arranque no está fijado (RouteMode.fixed False): los falsos de orillas429/430 (verde normal a 540-590 mm) fueron aquí
+SURPRISE_TALL_MAX_MM = 1500.0   # tope de pie del 150: la altura lejana solo sale BAJA (nunca alta), así que un 150 no es falso positivo; el gemelo lo mide bien a 1300 mm
+SURPRISE_START_APPROACH_MM = 0.0   # acercamiento exigido en el arranque
 SURPRISE_SMALL_HW_MAX = 1.3   # alto/ancho del bbox: el chico (50) ~0.8-1.1 en la orilla y de frente; el normal (100) >=1.4
 SURPRISE_MIN_CONTOUR_AREA = 200.0  # la señal de 50 mm debe verse antes que el corte normal de 1000 px
 

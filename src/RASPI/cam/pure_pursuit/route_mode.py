@@ -356,6 +356,7 @@ class RouteMode:
         self.fix = None              # StartFix mientras no se sabe el avance
         self.orange = None           # estado de la línea naranja (OrangeLineTracker) del frame
         self._pend_n = 0             # cuadros esperando evidencia del cajón con la media plana
+        self._fix_n_votes = 99
         self._line_d: list = []      # δ por lectura de la línea naranja (ROUTE_FIX_LINE)
         self._line_vote_src: list[str] = []  # fuente de cada voto en _line_d (recta, pix, linea, azul)
         self._post_blue_d: list[float] = []  # votos de la cinta azul tras fijar el arranque (_post_blue)
@@ -818,6 +819,13 @@ class RouteMode:
                          or (PARK_W_MAX - self.fix.w0_guess) - delta < float(edge))):
                 # Pico pegado al extremo del rango y sin la línea: una señal en la pared supuesta (s894: -691, verdad -299).
                 delta = None
+            # orillas/gemelo con odometría de salida pasada: el arranque llegaba al chocar con la 1a señal. N votos azules
+            # seguidos y apretados (cinta = punto fijo; la pose aún casi sin pasarse) fijan el arranque ya; _post_blue absorbe el resto.
+            en = int(getattr(C, "ROUTE_FIX_BLUE_EARLY_N", 0) or 0)
+            if delta is None and en > 0 and len(self._line_d) >= en and all(s == "azul" for s in self._line_vote_src[-en:]):
+                last = self._line_d[-en:]
+                if max(last) - min(last) <= float(getattr(C, "ROUTE_FIX_BLUE_EARLY_SPAN_MM", 30.0)) and self._line_ok(float(np.median(last))):
+                    delta = float(np.median(last))
             n_dec = getattr(C, "ROUTE_FIX_LINE_DECIDE_N", None)
             if (delta is None and n_dec is not None and getattr(C, "ROUTE_FIX_LINE", None)
                     and len(self._line_d) >= int(n_dec)):
@@ -882,6 +890,7 @@ class RouteMode:
                 # El pie proyectado del pilar adelanta ligeramente el avance
                 # estimado en CCW. Compensa el sesgo de la madera por separado.
                 park_bias = 15.0 if seat_delta is not None else 0.0
+                self._fix_n_votes = len(self._line_d) if forced else 99
                 pose = self._apply_fix(dm, ack, delta, forced, park_bias=park_bias)
                 conf, empty = self._resolved(dm)
         elif (getattr(C, "ROUTE_FIX_BLUE", False) and not self._post_blue_done
@@ -1777,7 +1786,16 @@ class RouteMode:
         # con S/T3). Con ROUTE_FIX_BLUE_WAIT espera igual que con la naranja a la vista.
         azul = (getattr(C, "ROUTE_FIX_BLUE_WAIT", False) and getattr(C, "ROUTE_FIX_BLUE", False)
                 and dm is not None and dm.direction == "CCW")
-        if wmm <= 0.0 or self._line_d or not (azul or (o and o.get("seen") and not o.get("dead_reckoned"))):
+        # orillas357/430: UN voto lejano/oblicuo forzaba el arranque. Con ROUTE_FIX_FORCE_WAIT_LINE_N=N sigue esperando
+        # (mismos topes de abajo) hasta N votos consistentes (span <= DECIDE_SPAN) o un voto azul.
+        nl = int(getattr(C, "ROUTE_FIX_FORCE_WAIT_LINE_N", 0) or 0)
+        if self._line_d and nl > 0 and "azul" not in self._line_vote_src:
+            sp = getattr(C, "ROUTE_FIX_LINE_DECIDE_SPAN_MM", None)
+            last = self._line_d[-nl:]
+            ok = len(last) >= nl and (sp is None or max(last) - min(last) <= float(sp))
+        else:
+            ok = bool(self._line_d)
+        if wmm <= 0.0 or ok or not (self._line_d or azul or (o and o.get("seen") and not o.get("dead_reckoned"))):
             return False
         w0 = self.__dict__.setdefault("_wait0", (pose[0], pose[1]))
         self._wait_n = getattr(self, "_wait_n", 0) + 1
@@ -1963,7 +1981,10 @@ class RouteMode:
         n_min = int(getattr(C, "ROUTE_FIX_POST_BLUE_N", 0) or 0)
         if n_min <= 0 or self._post_blue_done:
             return
-        res = self._blue_delta(dm, pose, rng=float(getattr(C, "ROUTE_FIX_POST_BLUE_MAX_MM", 250.0)) + 100.0)
+        rng = float(getattr(C, "ROUTE_FIX_POST_BLUE_MAX_MM", 250.0)) + 100.0
+        if self._fix_n_votes <= 2:   # arranque forzado con 1-2 votos: la pose puede venir más corrida
+            rng = max(rng, float(getattr(C, "ROUTE_FIX_POST_BLUE_FEWVOTE_RNG_MM", 0.0)))
+        res = self._blue_delta(dm, pose, rng=rng)
         if res is None:
             return
         self._post_blue_d.append(res[0])
@@ -1974,6 +1995,8 @@ class RouteMode:
             return
         r = float(np.median(last))
         cap = float(getattr(C, "ROUTE_FIX_POST_BLUE_MAX_MM", 250.0))
+        if self._fix_n_votes <= 2:
+            cap = max(cap, float(getattr(C, "ROUTE_FIX_POST_BLUE_FEWVOTE_RNG_MM", 0.0)) - 100.0)
         self._post_blue_done = True
         if abs(r) > cap or abs(r) < float(getattr(C, "ROUTE_FIX_POST_BLUE_MIN_MM", 15.0)):
             print(f"[ROUTE] cinta azul tras el arranque: resto {r:+.0f} mm, no se aplica "

@@ -103,6 +103,7 @@ class _Track:
     height: int | None = None
     last: int = 0
     seat: tuple | None = None
+    foot0: float | None = None   # distancia de pie al primer voto de la racha actual
 
 
 class SurpriseInterpreter:
@@ -124,10 +125,13 @@ class SurpriseInterpreter:
     def reset(self):
         self.__init__()
 
-    def interpret(self, positions, bev, shape, digital=None, image=None):
+    def interpret(self, positions, bev, shape, digital=None, image=None, startup=False):
         from .digital_map import _COL, feet_world, _seat_world
         self.frame += 1
         self.observations = []
+        # Arranque (RouteMode.fixed False): los volteos falsos de orillas429/430 fueron aquí y cada uno dispara un replan con alto.
+        max_mm = float(C.SURPRISE_START_MAX_MM if startup else C.SURPRISE_SPECIAL_MAX_MM)
+        approach_mm = float(C.SURPRISE_START_APPROACH_MM if startup else C.SURPRISE_APPROACH_MM)
         out = {c: [] for c in positions}
         used = set()
         for color in ("Red", "Green"):
@@ -183,7 +187,7 @@ class SurpriseInterpreter:
                 if candidate in (50, 150) and edge and not (candidate == 50 and squat):
                     candidate = None
                 # orillas425: a 1.3-1.4 m tres normales (S/T2, N/T1, W/T1) midieron 40-58 mm y se manejaron volteados; de cerca la altura sí sirve.
-                if candidate in (50, 150) and (foot is None or (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX > C.SURPRISE_SPECIAL_MAX_MM):
+                if candidate in (50, 150) and (foot is None or (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX > (C.SURPRISE_TALL_MAX_MM if candidate == 150 else max_mm)):
                     candidate = None
                 track = None
                 if point is not None:
@@ -216,9 +220,16 @@ class SurpriseInterpreter:
                             candidate = None
                     if candidate is not None and (supported or track.height in (None, candidate)):
                         track.votes = track.votes+1 if candidate == track.candidate else 1
+                        if track.votes == 1:
+                            track.foot0 = (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX if foot is not None else None
                         track.candidate = candidate
                         required = 1 if candidate == 100 and track.height in (None, 100) and abs(height-100) <= 8 else int(C.SURPRISE_CONFIRM_FRAMES)
-                        if track.votes >= required:
+                        # orillas429/430: a 540-600 mm el verde normal mide 48-57 igual que el chico real, así que no se
+                        # declara 50/150 con una sola mirada de lejos: la racha de votos debe acercarse SURPRISE_APPROACH_MM
+                        # (el normal sube de 48 a 80 al acercarse; el chico se queda en 50-62).
+                        approached = (candidate == 100 or track.foot0 is None or foot is None
+                                      or track.foot0-(C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX >= approach_mm)
+                        if track.votes >= required and approached:
                             if candidate in (50, 150) and track.height != candidate:
                                 measured = round(height, 1) if height is not None else ">=125"
                                 print(f"[SURPRISE] visible={color} driving={opposite(color)} "
@@ -233,6 +244,13 @@ class SurpriseInterpreter:
                     else:
                         track.votes = 0
                         track.candidate = None
+                        # Un especial sin asiento no es permanente: orillas429 declaró 50 al verde normal a 540 mm (estimó 48)
+                        # y lo siguió tratando como 50 hasta 200 mm aunque de cerca midió 62-82. Si ya en la zona fiable
+                        # (pie <= SPECIAL_MAX) y sin recorte la altura contradice la declarada, se retira.
+                        if (track.height in (50, 150) and special is None and height is not None and not edge
+                                and foot is not None and (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX <= (C.SURPRISE_TALL_MAX_MM if track.height == 150 else max_mm)
+                                and abs(height-track.height) > float(C.SURPRISE_HEIGHT_TOL_MM)):
+                            track.height = None
                 confirmed = track.height if track is not None else None
                 logical = opposite(color) if confirmed in (50, 150) else color if confirmed == 100 else None
                 self.observations.append(dict(box=tuple(box), visible=color, driving=logical,
