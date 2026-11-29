@@ -133,7 +133,7 @@ def tune_pose(caps, K, rv0, tv0, square_mm, sig_px=0.7, sig_d_mm=8.0, sig_lat_mm
     n = len(caps)
 
     def floor_pts(p):
-        s = square_mm * (1.0 + p[6])
+        s = square_mm * (1.0 + (p[6] if fit_square else 0.0))
         out = []
         for k, c in enumerate(caps):
             dx, dy, th = p[7 + 3 * k: 10 + 3 * k]
@@ -151,7 +151,7 @@ def tune_pose(caps, K, rv0, tv0, square_mm, sig_px=0.7, sig_d_mm=8.0, sig_lat_mm
             res.append(((pr.reshape(-1, 2) - im) / sig_px).ravel())
         pri = p[7:].reshape(n, 3) / np.array([sig_lat_mm, sig_d_mm, math.radians(sig_ang_deg)])
         res.append(pri.ravel())
-        res.append([p[6] / (0.05 if fit_square else 1e-6)])
+        res.append([p[6] / (0.05 if fit_square else 1.0)])
         return np.concatenate(res)
 
     p0 = np.concatenate([np.ravel(rv0), np.ravel(tv0), [0.0], np.zeros(3 * n)])
@@ -165,7 +165,7 @@ def tune_pose(caps, K, rv0, tv0, square_mm, sig_px=0.7, sig_d_mm=8.0, sig_lat_mm
     per = [{"d": c["d"], "d_fit": round(c["d"] + float(p[8 + 3 * k]), 1), "dd": round(float(p[8 + 3 * k]), 1),
             "dlat": round(float(p[7 + 3 * k]), 1), "dang_deg": round(math.degrees(float(p[9 + 3 * k])), 2),
             "err_px": round(float(err[k].mean()), 2)} for k, c in enumerate(caps)]
-    return {"rv": p[0:3].reshape(3, 1), "tv": p[3:6].reshape(3, 1), "square_mm": square_mm * (1.0 + p[6]),
+    return {"rv": p[0:3].reshape(3, 1), "tv": p[3:6].reshape(3, 1), "square_mm": square_mm * (1.0 + (p[6] if fit_square else 0.0)),
             "err_px": np.concatenate(err), "floor": np.vstack(fps), "per": per}
 
 
