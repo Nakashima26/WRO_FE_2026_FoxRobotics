@@ -471,6 +471,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._stream()
             if p == "/api/hud.mjpg":
                 return self._mjpeg(CAM_FRAME, float(q.get("fps", 8)))
+            if p == "/api/cam/live.mjpg":
+                return self._cam_live(int(q.get("cols", 9)), int(q.get("rows", 6)), float(q.get("fps", 4)))
             if p == "/api/raw.jpg":
                 return self._file(RAW_SNAP_PATH, "image/jpeg")
             if p == "/api/field":
@@ -630,6 +632,33 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(f"data: {msg}\n\n".encode())
                 self.wfile.flush()
             time.sleep(0.1)
+
+    def _cam_live(self, cols: int, rows: int, fps: float):
+        """MJPEG para acomodar el tablero: pide un cuadro crudo al runtime, detecta rápido y lo manda."""
+        import cv2
+        from . import cam_calib as CC
+        bnd = "frame"
+        self.send_response(200)
+        self.send_header("Content-Type", f"multipart/x-mixed-replace; boundary={bnd}")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        period = 1.0 / max(0.5, min(fps, 10.0))
+        while True:
+            t_start = time.time()
+            t0 = os.path.getmtime(RAW_SNAP_PATH) if os.path.exists(RAW_SNAP_PATH) else 0
+            TELE.send({"snap": 1})
+            for _ in range(20):
+                time.sleep(0.05)
+                if os.path.exists(RAW_SNAP_PATH) and os.path.getmtime(RAW_SNAP_PATH) > t0:
+                    break
+            img = cv2.imread(RAW_SNAP_PATH)
+            data = CC.live_frame(img, cols, rows) if img is not None else b""
+            if data:
+                self.wfile.write(f"--{bnd}\r\nContent-Type: image/jpeg\r\nContent-Length: {len(data)}\r\n\r\n".encode())
+                self.wfile.write(data)
+                self.wfile.write(b"\r\n")
+                self.wfile.flush()
+            time.sleep(max(0.0, period - (time.time() - t_start)))
 
     def _mjpeg(self, path: str, fps: float):
         bnd = "frame"

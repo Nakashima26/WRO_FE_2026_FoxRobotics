@@ -73,6 +73,43 @@ def detect(img: np.ndarray, cols: int, rows: int, square_mm: float, d_mm: float,
     return {"ok": True, "n": len(floor), "captures": summary(), "img": _jpg(vis)}
 
 
+def live_frame(img: np.ndarray, cols: int, rows: int) -> bytes:
+    """Cuadro en vivo con la detección RÁPIDA del tablero dibujada (verde = lo ve, rojo = no).
+
+    Rápida = findChessboardCornersSB sin EXHAUSTIVE ni los reintentos escalados de corners_grid: si
+    aquí sale verde, "Foto + detectar" lo encuentra seguro; si sale rojo, aún podría encontrarlo
+    (más lento), pero conviene acomodar el tablero hasta que salga verde.
+    """
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    sc = 1.0
+    if gray.shape[1] > 800:
+        sc = 800.0 / gray.shape[1]
+        gray = cv2.resize(gray, None, fx=sc, fy=sc, interpolation=cv2.INTER_AREA)
+    ok, c = cv2.findChessboardCornersSB(gray, (cols, rows), 0)
+    vis = img.copy()
+    h, w = vis.shape[:2]
+    if ok:
+        c = (c.reshape(-1, 2) / sc).astype(np.float32)
+        cv2.drawChessboardCorners(vis, (cols, rows), c.reshape(-1, 1, 2), True)
+        g = c.reshape(rows, cols, 2)
+        if abs(g[0, -1, 0] - g[0, 0, 0]) < abs(g[-1, 0, 0] - g[0, 0, 0]):
+            g = g.transpose(1, 0, 2)
+        if g[0, 0, 1] < g[-1, 0, 1]:
+            g = g[::-1]
+        if g[0, 0, 0] > g[0, -1, 0]:
+            g = g[:, ::-1]
+        cv2.polylines(vis, [g[0].astype(np.int32).reshape(-1, 1, 2)], False, (0, 0, 255), 2)   # fila cercana
+        cv2.circle(vis, tuple(int(v) for v in g[0, 0]), 7, (0, 0, 255), 2)
+        txt, col = f"TABLERO OK {cols}x{rows}", (0, 200, 0)
+    else:
+        txt, col = f"NO veo tablero {cols}x{rows}", (0, 0, 255)
+    cv2.rectangle(vis, (0, 0), (w, 28), (0, 0, 0), -1)
+    cv2.putText(vis, txt, (8, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.65, col, 2, cv2.LINE_AA)
+    cv2.rectangle(vis, (0, 0), (w - 1, h - 1), col, 4)
+    okj, buf = cv2.imencode(".jpg", vis, [cv2.IMWRITE_JPEG_QUALITY, 75])
+    return buf.tobytes() if okj else b""
+
+
 def summary() -> list[dict]:
     return [{"d": c["d"], "lat": c["lat"], "n": c["n"],
              "fwd_mm": [round(float(c["floor"][:, 1].min())), round(float(c["floor"][:, 1].max()))]}

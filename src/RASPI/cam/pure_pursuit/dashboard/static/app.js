@@ -1329,7 +1329,19 @@ $("#btn-cam-detect").onclick = async () => {
     toast(`${r.n} esquinas detectadas (captura ${r.captures.length})`);
   } catch (e) { toast(e.message, true); }
 };
-$("#btn-cam-pop").onclick = async () => { try { camCaps((await api("/api/cam/clear", { last: true })).captures); } catch (e) { toast(e.message, true); } };
+function camLive(on) {
+  const img = $("#cam-live");
+  if (on) {
+    img.src = `/api/cam/live.mjpg?cols=${+$("#cam-cols").value}&rows=${+$("#cam-rows").value}&fps=4&t=${Date.now()}`;
+    img.style.display = ""; $("#btn-cam-live").textContent = "parar en vivo";
+  } else {
+    img.removeAttribute("src"); img.style.display = "none"; $("#btn-cam-live").textContent = "ver en vivo";
+  }
+}
+$("#btn-cam-live").onclick = () => camLive(!$("#cam-live").getAttribute("src"));
+["#cam-cols", "#cam-rows"].forEach((s) => $(s).addEventListener("change", () => { if ($("#cam-live").getAttribute("src")) camLive(true); }));
+$$("nav .tab").forEach((b) => b.addEventListener("click", () => { if (b.dataset.tab !== "cam") camLive(false); }));
+$("#btn-cam-pop").onclick =async () => { try { camCaps((await api("/api/cam/clear", { last: true })).captures); } catch (e) { toast(e.message, true); } };
 $("#btn-cam-clear").onclick = async () => { try { camCaps((await api("/api/cam/clear", {})).captures); } catch (e) { toast(e.message, true); } };
 $("#btn-cam-fit").onclick = async () => {
   try {

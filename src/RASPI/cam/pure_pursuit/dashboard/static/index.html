@@ -252,6 +252,11 @@
         <label>centro corrido (mm) <input id="cam-lat" type="number" value="0" step="1" style="width:5em"></label>
         <button id="btn-cam-detect" class="ok">Foto + detectar</button>
       </div>
+      <div class="row">
+        <button id="btn-cam-live">ver en vivo</button>
+        <span class="muted small">verde = lo detecta, ya puedes medir y presionar Foto + detectar</span>
+      </div>
+      <img id="cam-live" style="width:100%;border-radius:6px;background:#000;margin-top:8px;display:none">
       <img id="cam-detect-img" style="width:100%;border-radius:6px;background:#000;min-height:80px;margin-top:8px">
       <table class="tbl" id="cam-caps"></table>
       <div class="row">
