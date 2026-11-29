@@ -6235,6 +6235,26 @@ void loop() {
   lpsMarca(1, lpsT);
   readPiSerial();
   lpsMarca(2, lpsT);
+#if FOX_TOF && FOX_ENCODER
+  // PARK_TEST_GUIADO a mano (fase 61): el volante se atiende aqui, antes de cualquier return del loop que centre el servo.
+  if (PARK_TEST_GUIADO && estado == ESTACIONANDO && parkFase == 61) {
+    motorCoast();
+    while (Serial.available() > 0 || parkGPiCmd > 0) {
+      const char c = parkGPiCmd > 0 ? "idcmz"[constrain(parkGPiCmd, 1, 5) - 1] : (char)Serial.read();
+      if (parkGPiCmd > 0) { parkGPiCmd = 0; Serial.print("G (wifi) "); }
+      if (c == 'i' || c == 'I')      { parkGSrv = SERVO_MAX_DEG; Serial.println("G VOLANTE izquierda"); }
+      else if (c == 'd' || c == 'D') { parkGSrv = SERVO_MIN_DEG; Serial.println("G VOLANTE derecha"); }
+      else if (c == 'c' || c == 'C') { parkGSrv = centroServo;   Serial.println("G VOLANTE centro"); }
+      else if (c == 'm' || c == 'M') { Serial.print("G MARCA "); Serial.println(++parkGMarca); }
+      else if (c == 'z' || c == 'Z') { parkGOd0 = odomMmF; parkGRef = anguloGyro; Serial.println("G CERO"); }
+    }
+    escribirServo(parkGSrv);
+    actualizarOdometria();
+    parkGLog();
+    delay(5);
+    return;
+  }
+#endif
   *lpsFinSerial = lpsT;
 
   // READY llegó PERO todavía no el primer V2 -> NO rodar. Si no, controlPID()
