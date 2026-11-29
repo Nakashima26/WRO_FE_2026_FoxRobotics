@@ -2096,14 +2096,26 @@ PARK_AJ float PARK_R_RECTA_TB_MM = 170.0f;  // reversa recta hasta ToF trasero (
 PARK_AJ float PARK_R_SEP_LEJOS_MM = 310.0f;  // arriba de esto: avanzar mas antes de reversear
 PARK_AJ float PARK_R_K_LEJOS      = 0.5f;    // mm de avance extra por mm de separacion de mas (~1/tan 61)
 PARK_AJ float PARK_R_EXTRA_MAX_MM = 80.0f;
-PARK_AJ float PARK_R_SEP_CERCA_MM = 290.0f;  // abajo de esto: girar menos en el tramo 1
+PARK_AJ float PARK_R_SEP_CERCA_MM = 250.0f;  // (con la recta por profundidad, solo para muy pegado)  // abajo de esto: girar menos en el tramo 1
 PARK_AJ float PARK_R_T1_POR_CM    = 2.0f;    // grados menos por cm de separacion de menos
 PARK_AJ float PARK_R_T1_MIN_DEG   = 40.0f;
 float parkRSep = -1.0f, parkRT1 = 61.0f, parkRExtra0 = 0.0f;
 // Pose por encoder + BNO desde la bajada de la madera 2: x a lo largo (+ adelante), y hacia la isla (+).
 // La reversa recta corta en x <= PARK_R_X0_MM: el corte por ToF trasero (170) dejaba siempre x0 ~ -35..-47 (473-498)
 // y la reversa contraria se quedaba a 20-30 grados; las buenas arrancaron en x0 -10..-26 (476/486).
-PARK_AJ float PARK_R_X0_MM       = -15.0f;
+PARK_AJ float PARK_R_X0_MM       = -18.0f;   // x donde debe empezar la reversa contraria (499-502 en -18: termino a 9-17 grados)
+// Profundidad: la recta corta en y <= -(sep - PARK_R_D_MM). 499-502 con x0 fijo quedaban siempre en y0 ~ -140 y el hueco final
+// a la pared seguia a la separacion (sep 290 -> tR final 51 y rozo afuera; 329 -> 121, quedo afuera). tR_final ~ sep - |y0| - 80.
+PARK_AJ float PARK_R_D_MM        = 150.0f;   // -> tR final ~70
+PARK_AJ float PARK_R_Y0_MIN_MM   = 110.0f;   // |y0| minimo y maximo
+PARK_AJ float PARK_R_Y0_MAX_MM   = 260.0f;
+// Para que x0 caiga en PARK_R_X0_MM con esa profundidad, el tramo 0 termina en x_s = X0 + DX_EXT + K_RECTA*(|y0| - DY_EXT):
+PARK_AJ float PARK_R_DX_EXT_MM   = 140.0f;   // 499-502: el tramo 1 (rev a tope a 61) mueve x -138..-143, y -73..-91
+PARK_AJ float PARK_R_DY_EXT_MM   = 84.0f;
+PARK_AJ float PARK_R_K_RECTA     = 0.45f;    // recta a ~67 grados: dx/dy medido 0.44-0.45
+PARK_AJ float PARK_R_XS_DEF_MM   = 150.0f;   // si no midio la separacion
+PARK_AJ float PARK_R_X_MIN_MM    = -45.0f;   // seguro: la recta nunca deja x mas atras que esto
+float parkRY0 = 140.0f, parkRXs = 150.0f;
 PARK_AJ float PARK_R_RECTA_TB_SEG = 100.0f;   // seguro: la recta corta igual si el ToF trasero baja a esto (472 a 109 pego afuera)
 float parkPX = 0.0f, parkPY = 0.0f, parkPOd = 0.0f;
 int   parkRSepN = 0; unsigned long parkRSepMs = 0;
@@ -7892,7 +7904,9 @@ void loop() {
             parkRSepMs = PARK_S_TOFT(sd);
             parkRSep = (parkRSepN == 0) ? r : 0.6f * parkRSep + 0.4f * r; parkRSepN++;
             if (parkRSepN >= 2) {
-              parkRExtra0 = constrain(PARK_R_K_LEJOS * (parkRSep - PARK_R_SEP_LEJOS_MM), 0.0f, PARK_R_EXTRA_MAX_MM);
+              parkRExtra0 = 0.0f;
+              parkRY0 = constrain(parkRSep - PARK_R_D_MM, PARK_R_Y0_MIN_MM, PARK_R_Y0_MAX_MM);
+              parkRXs = PARK_R_X0_MM + PARK_R_DX_EXT_MM + PARK_R_K_RECTA * max(0.0f, parkRY0 - PARK_R_DY_EXT_MM);
               parkRT1 = PARK_S_T1 - PARK_R_T1_ANT_DEG - max(0.0f, (PARK_R_SEP_CERCA_MM - parkRSep) * 0.1f * PARK_R_T1_POR_CM);
               parkRT1 = max(parkRT1, PARK_R_T1_MIN_DEG);
             }
@@ -7903,10 +7917,13 @@ void loop() {
         const bool tbOk = tofMm[2] > 0 && millis() - PARK_S_TOFT(2) <= 80UL;
         const bool tfOk = tofMm[3] > 0 && millis() - PARK_S_TOFT(3) <= 80UL;
         const char *why = nullptr;
-        if (parkRLeg != 1 && hecho + coast + (parkRLeg == 0 ? PARK_R_T0_RODADA_MM - parkRExtra0 : 0.0f) >= (parkRLeg == 2 ? PARK_R_RECTA_MAX_MM : RMM[parkRLeg] * PARK_R_ESCALA)) why = "MM";
+        if (parkRLeg == 0 && parkPX + coast >= parkRXs) why = "XS";
+        else if (parkRLeg == 0 && hecho >= 260.0f) why = "MM tope";
+        else if (parkRLeg == 2 && hecho >= PARK_R_RECTA_MAX_MM) why = "MM";
         else if (parkRLeg == 1 && fabsf(anguloGyro - parkRumboRef) >= parkRT1) why = "T1 BNO";   // 455: por encoder llego solo a 52
         else if (parkRLeg == 1 && hecho >= PARK_R_T1_MAX_MM) why = "T1 tope mm";
-        else if (parkRLeg == 2 && parkPX <= PARK_R_X0_MM) why = "X0";
+        else if (parkRLeg == 2 && parkPY <= -parkRY0) why = "Y0";
+        else if (parkRLeg == 2 && parkPX <= PARK_R_X_MIN_MM) why = "X MIN";
         else if (parkRLeg == 2 && tbOk && tofMm[2] <= PARK_R_RECTA_TB_SEG) why = "ToF ATRAS recta";   // 445: recta hasta ToF trasero ~110
         else if (dir < 0 && tbOk && tofMm[2] <= PARK_R_SEGURO_MM) why = "ToF ATRAS";
         else if (dir > 0 && parkRLeg > 0 && tfOk && tofMm[3] <= PARK_R_SEGURO_MM) why = "ToF FRENTE";
@@ -7916,7 +7933,7 @@ void loop() {
           parkPEv(why);
           { char mp[40]; snprintf(mp, sizeof(mp), "POSE x %d y %d", (int)lroundf(parkPX), (int)lroundf(parkPY)); parkPEv(mp); }
           if (parkRLeg == 0) {
-            char m[48]; snprintf(m, sizeof(m), "SEP %d n%d extra %d T1 %.1f", (int)lroundf(parkRSep), parkRSepN, (int)lroundf(parkRExtra0), parkRT1);
+            char m[56]; snprintf(m, sizeof(m), "SEP %d n%d xs %d y0 %d T1 %.1f", (int)lroundf(parkRSep), parkRSepN, (int)lroundf(parkRXs), (int)lroundf(-parkRY0), parkRT1);
             parkPEv(m); Serial.println(m);
           }
           Serial.print("R tramo "); Serial.print(parkRLeg); Serial.print(" fin ("); Serial.print(why); Serial.print(") mm=");
@@ -7948,7 +7965,7 @@ void loop() {
             if (PARK_G_AUTO == 2) {   // REPLAY: el tramo 0 (adelante 139 mm) cuenta desde esta bajada, sin parar
               parkFase = 70; parkRLeg = 0; parkRMov = true; parkROd0 = odomMmF; parkFaseMs = millis(); parkRumboRef = parkGRef;
               parkRSep = -1.0f; parkRSepN = 0; parkRExtra0 = 0.0f; parkRT1 = PARK_S_T1 - PARK_R_T1_ANT_DEG;
-              parkPX = 0.0f; parkPY = 0.0f; parkPOd = odomMmF;   // paralelo = rumbo del arranque
+              parkPX = 0.0f; parkPY = 0.0f; parkPOd = odomMmF; parkRXs = PARK_R_XS_DEF_MM; parkRY0 = PARK_R_XS_DEF_MM;   // paralelo = rumbo del arranque
               parkPEv("MADERA2");
               Serial.print("G MADERA 2 od="); Serial.print(od, 0); Serial.print(" r="); Serial.println(r, 0);
               Serial.println("R REPLAY 445: tramo 0 ADELANTE centro mm=139");
