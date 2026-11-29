@@ -31,6 +31,7 @@
   <button class="tab on" data-tab="live">En vivo</button>
   <button class="tab" data-tab="tof">Calibrar ToF</button>
   <button class="tab" data-tab="color">Calibrar color</button>
+  <button class="tab" data-tab="cam">Calibrar cámara</button>
   <button class="tab" data-tab="runs">Corridas</button>
   <button class="tab" data-tab="sys">Sistema</button>
   <button class="tab" data-tab="esp">ESP</button>
@@ -193,6 +194,51 @@
         <button data-svc="restart">Reiniciar servicio para aplicar</button>
       </div>
       <p class="muted small">Se guarda en <code id="calib-path">~/wro_calib.json</code> con historial. El runtime la lee al arrancar.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────── CÁMARA ───────────── -->
+<section id="tab-cam" class="tab-page">
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-h">Tablero en el piso <span class="muted">(esquinas automáticas, sin clics)</span></div>
+      <p class="muted small">Pon el tablero <b>plano</b> en el piso delante del carro, con sus lados paralelos al carro.
+        Mide de la <b>defensa delantera</b> a la <b>primera fila de esquinas internas</b> (donde se tocan los cuadros), y
+        cuánto está corrido el centro del tablero a la derecha (+) o izquierda (−). Captura <b>3 distancias o más</b>
+        (p. ej. 5, 30 y 60 cm): lo lejano es donde se ven las latas. Para lejos usa un tablero con cuadros grandes (≥ 40 mm).</p>
+      <div class="row">
+        <label>esquinas internas <input id="cam-cols" type="number" value="9" min="3" style="width:4em"> ×
+          <input id="cam-rows" type="number" value="6" min="3" style="width:4em"></label>
+        <label>cuadro (mm) <input id="cam-sq" type="number" value="25" step="0.1" style="width:5em"></label>
+      </div>
+      <div class="row">
+        <label>defensa → 1a fila (mm) <input id="cam-d" type="number" step="1" style="width:6em"></label>
+        <label>centro corrido (mm) <input id="cam-lat" type="number" value="0" step="1" style="width:5em"></label>
+        <button id="btn-cam-detect" class="ok">Foto + detectar</button>
+      </div>
+      <img id="cam-detect-img" style="width:100%;border-radius:6px;background:#000;min-height:80px;margin-top:8px">
+      <table class="tbl" id="cam-caps"></table>
+      <div class="row">
+        <button id="btn-cam-pop" class="small">quitar la última</button>
+        <button id="btn-cam-clear" class="small">borrar todas</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h">Resultado <span class="muted">(pose física de la cámara)</span></div>
+      <div class="row"><button id="btn-cam-fit">Calcular</button></div>
+      <div id="cam-warn"></div>
+      <table class="kv" id="cam-res"></table>
+      <table class="tbl" id="cam-far"></table>
+      <figure style="margin:8px 0 0"><img id="cam-bev" style="width:100%;max-width:400px;border-radius:6px;background:#000;min-height:80px">
+        <figcaption class="muted small">BEV con la calibración nueva: rejilla cada 10 cm (amarillo cada 50), puntos rojos = esquinas medidas. Las líneas del tablero deben verse rectas y cuadradas.</figcaption></figure>
+      <div class="row">
+        <button id="btn-cam-save" class="ok">Guardar calibración</button>
+        <button id="btn-cam-undo" class="warn">Deshacer (respaldo anterior)</button>
+        <button data-svc="restart">Reiniciar servicio para aplicar</button>
+      </div>
+      <p class="muted small">Se guarda en <code>pure_pursuit/bev_calib.npz</code> (el anterior queda como <code>.bak_fecha</code>).</p>
     </div>
   </div>
 </section>

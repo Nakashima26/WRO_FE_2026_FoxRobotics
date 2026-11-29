@@ -267,6 +267,30 @@ def car_top() -> list:
     return _CAR_TOP
 
 
+# ── Calibración de cámara (tablero en el piso) ───────────────────────────────
+def cam_api(op: str, b: dict) -> dict:
+    import cv2
+    from . import cam_calib as CC
+    from .. import config as C
+    if op == "detect":
+        img = cv2.imread(RAW_SNAP_PATH)
+        if img is None:
+            return {"ok": False, "error": "sin foto: toma una primero"}
+        return CC.detect(img, int(b.get("cols", 9)), int(b.get("rows", 6)), float(b.get("square_mm", 25.0)),
+                         float(b["d_mm"]), float(b.get("lat_mm", 0.0)))
+    if op == "clear":
+        return {"ok": True, "captures": CC.clear(bool(b.get("last")))}
+    if op == "fit":
+        return CC.fit(cv2.imread(RAW_SNAP_PATH), CC.current_H(C.CALIB_FILE))
+    if op == "save":
+        return {"msg": CC.save(C.CALIB_FILE)}
+    if op == "undo":
+        return {"msg": CC.undo(C.CALIB_FILE)}
+    if op == "list":
+        return {"ok": True, "captures": CC.summary()}
+    return {"ok": False, "error": "operación desconocida"}
+
+
 # ── Calibración de color ─────────────────────────────────────────────────────
 def _hsv_img():
     import cv2
@@ -470,6 +494,8 @@ class Handler(BaseHTTPRequestHandler):
                     if os.path.exists(RAW_SNAP_PATH) and os.path.getmtime(RAW_SNAP_PATH) > t0:
                         return self._json({"ok": True})
                 return self._json({"error": "el runtime no respondió (¿está corriendo?)"}, 504)
+            if p.startswith("/api/cam/"):
+                return self._json(cam_api(p[len("/api/cam/"):], b))
             if p == "/api/color/analyze":
                 return self._json(color_analyze(b.get("rects") or []))
             if p == "/api/color/preview":

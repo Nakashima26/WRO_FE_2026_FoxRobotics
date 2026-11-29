@@ -36,6 +36,7 @@ $$("nav .tab").forEach((b) => b.onclick = () => {
   $$(".tab-page").forEach((p) => p.classList.toggle("on", p.id === "tab-" + b.dataset.tab));
   if (b.dataset.tab === "sys") { loadLogs(); loadRuns(); loadCalib(); }
   if (b.dataset.tab === "color") loadCalib();
+  if (b.dataset.tab === "cam") api("/api/cam/list", {}).then((r) => camCaps(r.captures)).catch(() => {});
   if (b.dataset.tab === "runs") { loadRepList(); drawState(); if (REP.on) { REP.evShown = -2; repEvents(false); } }
 });
 
@@ -1303,3 +1304,58 @@ function ghostUI() {
   if (tab) { const b = document.querySelector(`nav .tab[data-tab="${tab}"]`); if (b) b.click(); }
   if (run) setTimeout(() => REP.on && repGo(REP.i), 1500);   // otra vez, ya con la geometría de la pista
 })();
+
+
+// ── Calibrar cámara (tablero en el piso) ────────────────────────────────────
+function camCaps(caps) {
+  $("#cam-caps").innerHTML = (caps || []).length
+    ? "<tr><th>#</th><th>defensa→1a fila</th><th>corrido</th><th>esquinas</th><th>adelante (mm, origen BEV)</th></tr>" +
+      caps.map((c, i) => `<tr><td>${i + 1}</td><td>${c.d}</td><td>${c.lat}</td><td>${c.n}</td><td>${c.fwd_mm[0]}–${c.fwd_mm[1]}</td></tr>`).join("")
+    : "<tr><td class='muted'>sin capturas</td></tr>";
+}
+$("#btn-cam-detect").onclick = async () => {
+  const d = parseFloat($("#cam-d").value);
+  if (!(d >= 0)) return toast("Escribe la distancia de la defensa a la primera fila de esquinas", true);
+  try {
+    await api("/api/snap", {});
+    const r = await api("/api/cam/detect", { cols: +$("#cam-cols").value, rows: +$("#cam-rows").value,
+      square_mm: +$("#cam-sq").value, d_mm: d, lat_mm: +$("#cam-lat").value || 0 });
+    if (!r.ok) return toast(r.error, true);
+    $("#cam-detect-img").src = r.img; camCaps(r.captures);
+    toast(`${r.n} esquinas detectadas (captura ${r.captures.length})`);
+  } catch (e) { toast(e.message, true); }
+};
+$("#btn-cam-pop").onclick = async () => { try { camCaps((await api("/api/cam/clear", { last: true })).captures); } catch (e) { toast(e.message, true); } };
+$("#btn-cam-clear").onclick = async () => { try { camCaps((await api("/api/cam/clear", {})).captures); } catch (e) { toast(e.message, true); } };
+$("#btn-cam-fit").onclick = async () => {
+  try {
+    const r = await api("/api/cam/fit", {});
+    if (!r.ok) return toast(r.error, true);
+    const p = r.pose;
+    $("#cam-warn").innerHTML = (r.warnings || []).map((w) => `<p class="bad small">⚠ ${w}</p>`).join("");
+    $("#cam-res").innerHTML = [
+      ["Esquinas / capturas", `${r.n} / ${r.captures}`],
+      ["Tramo cubierto (adelante)", `${r.fwd_span_mm[0]}–${r.fwd_span_mm[1]} mm`],
+      ["Error nuevo en el tablero", `${r.err_mm[0]} mm medio · ${r.err_mm[1]} máx (${r.err_px[0]} px)`],
+      ["Error de la calibración ACTUAL", r.current_err_mm ? `${r.current_err_mm[0]} mm medio · ${r.current_err_mm[1]} máx` : "—"],
+      ["Altura de la cámara", `${fmt(p.height_mm, 1)} mm`],
+      ["Inclinación (hacia abajo)", `${fmt(p.tilt_deg, 2)}°`],
+      ["Giro (yaw, + derecha)", `${fmt(p.yaw_deg, 2)}°`],
+      ["Alabeo (roll)", `${fmt(p.roll_deg, 2)}°`],
+      ["Adelante del eje trasero", `${fmt(p.fwd_from_rear_axle_mm, 0)} mm`],
+      ["A la derecha del centro", `${fmt(p.right_mm, 0)} mm`],
+    ].map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("");
+    $("#cam-far").innerHTML = (r.far_vs_current || []).length
+      ? "<tr><th>punto (adelante, lado)</th><th>actual vs nueva</th></tr>" +
+        r.far_vs_current.map((f) => `<tr><td>${f.fwd} mm, ${f.lat}</td><td>${f.d_mm} mm</td></tr>`).join("") : "";
+    if (r.preview) $("#cam-bev").src = r.preview;
+  } catch (e) { toast(e.message, true); }
+};
+$("#btn-cam-save").onclick = async () => {
+  if (!confirm("¿Guardar la calibración nueva de la cámara? (el anterior queda respaldado)")) return;
+  try { toast((await api("/api/cam/save", {})).msg); } catch (e) { toast(e.message, true); }
+};
+$("#btn-cam-undo").onclick = async () => {
+  if (!confirm("¿Restaurar el respaldo anterior de bev_calib.npz?")) return;
+  try { toast((await api("/api/cam/undo", {})).msg); } catch (e) { toast(e.message, true); }
+};
