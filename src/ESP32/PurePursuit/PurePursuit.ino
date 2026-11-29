@@ -2060,6 +2060,7 @@ PARK_AJ int   PARK_G_LOG_MS    = 40;
 int   parkGSub = 0, parkGSrv = 0, parkGMarca = 0;
 float parkGOd0 = 0, parkGOdB1 = 0, parkGRef = 0, parkGErr = 0, parkGRumbo = 0;
 unsigned long parkGTofMs = 0, parkGLogMs = 0;
+int   parkGPiSeq = -1, parkGPiCmd = 0;   // mando de la Pi (gsq/gsv): 1 i, 2 d, 3 c, 4 m, 5 z; 0 = ya aplicado
 bool                 parkSinULinea               = false;
 float                parkPlanClrPrev             = 1e9f;
 float                parkPlanT1                  = 80.0f;
@@ -5350,6 +5351,7 @@ void parsePiMessage(String &line) {   // por referencia: el único llamador (rea
       if (campoPi(line, ",pge=", v)) rutaPge = campoInt(v) != 0;
     }
     if (campoPi(line, ",pgf=", v)) rutaPgf = campoFloat(v);
+    if (campoPi(line, ",gsq=", v)) { const int q = campoInt(v); if (campoPi(line, ",gsv=", v) && q != parkGPiSeq) { parkGPiSeq = q; parkGPiCmd = campoInt(v); } }   // PARK_TEST_GUIADO por WiFi
 
     piFirstV2Received  = true;   // desde aquí el carro ya puede rodar
     lastPiMsgMs = millis();
@@ -7640,8 +7642,9 @@ void loop() {
       }
       if (parkFase == 61) {
         motorCoast();
-        while (Serial.available() > 0) {
-          const char c = (char)Serial.read();
+        while (Serial.available() > 0 || parkGPiCmd > 0) {
+          const char c = parkGPiCmd > 0 ? "idcmz"[constrain(parkGPiCmd, 1, 5) - 1] : (char)Serial.read();
+          if (parkGPiCmd > 0) { parkGPiCmd = 0; Serial.print("G (wifi) "); }
           if (c == 'i' || c == 'I')      { parkGSrv = SERVO_MAX_DEG; Serial.println("G VOLANTE izquierda"); }
           else if (c == 'd' || c == 'D') { parkGSrv = SERVO_MIN_DEG; Serial.println("G VOLANTE derecha"); }
           else if (c == 'c' || c == 'C') { parkGSrv = centroServo;   Serial.println("G VOLANTE centro"); }

@@ -17,14 +17,28 @@ AQUI = os.path.dirname(os.path.abspath(__file__))
 
 def log(port="COM9"):
     import serial
-    ser = serial.Serial()
-    ser.port, ser.baudrate, ser.timeout = port, BAUD, 0.1
-    ser.dtr = False; ser.rts = False
-    ser.open()
+    ser = [None]
+
+    def abrir():
+        while True:
+            try:
+                s = serial.Serial()
+                s.port, s.baudrate, s.timeout = port, BAUD, 0.1
+                s.dtr = False; s.rts = False
+                s.open(); return s
+            except Exception:
+                time.sleep(0.5)
+    ser[0] = abrir()
     fn = os.path.join(AQUI, "guiado_" + datetime.datetime.now().strftime("%Y%m%d_%H%M%S") + ".log")
     out = open(fn, "a", encoding="utf-8", buffering=1)
     print("log ->", fn, flush=True)
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); sock.bind(UDP); sock.settimeout(0.05)
+
+    def _w(ch):
+        try:
+            ser[0].write(ch.encode())
+        except Exception:
+            print("(sin USB: mando perdido)", flush=True)
 
     def mandos():
         try:
@@ -35,16 +49,23 @@ def log(port="COM9"):
             try:
                 data, _ = sock.recvfrom(16)
                 for ch in data.decode(errors="ignore"):
-                    if ch in "idcmzIDCMZ": ser.write(ch.encode()); out.write(f"# {time.time():.3f} MANDO {ch}\n")
+                    if ch in "idcmzIDCMZ": _w(ch); out.write(f"# {time.time():.3f} MANDO {ch}\n")
             except socket.timeout:
                 pass
             if msvcrt and msvcrt.kbhit():
                 ch = msvcrt.getwch()
-                if ch in "idcmzIDCMZ": ser.write(ch.encode()); out.write(f"# {time.time():.3f} MANDO {ch}\n")
+                if ch in "idcmzIDCMZ": _w(ch); out.write(f"# {time.time():.3f} MANDO {ch}\n")
     threading.Thread(target=mandos, daemon=True).start()
     ultimo = 0.0
     while True:
-        line = ser.readline().decode(errors="ignore").rstrip()
+        try:
+            line = ser[0].readline().decode(errors="ignore").rstrip()
+        except Exception:
+            print("USB desconectado, esperando...", flush=True); out.write(f"# {time.time():.3f} USB DESCONECTADO\n")
+            try: ser[0].close()
+            except Exception: pass
+            ser[0] = abrir(); print("USB reconectado", flush=True); out.write(f"# {time.time():.3f} USB RECONECTADO\n")
+            continue
         if not line:
             continue
         out.write(f"{time.time():.3f} {line}\n")
