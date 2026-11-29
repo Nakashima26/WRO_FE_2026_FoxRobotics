@@ -579,7 +579,7 @@ $("#btn-calt-fw").onclick = async () => {
 };
 
 // ── Calibración de color ────────────────────────────────────────────────────
-const LABELS = [["Piso", "#d9d4c7"], ["Rojo", "#ff4d4f"], ["Verde", "#2ecc71"], ["Rosa", "#ff5fd2"], ["Naranja", "#ff9f1a"], ["Azul", "#3d7bff"]];
+const LABELS = [["Rojo", "#ff4d4f"], ["Verde", "#2ecc71"], ["Naranja", "#ff9f1a"], ["Azul", "#3d7bff"], ["Rosa", "#ff5fd2"], ["Piso", "#d9d4c7"], ["Negro", "#555"]];
 let curLabel = "Rojo", rects = [], snapImg = null, drag = null;
 $("#labels").innerHTML = LABELS.map(([l, c]) => `<button class="small${l === curLabel ? " on" : ""}" data-lab="${l}"><i style="background:${c}"></i>${l}</button>`).join("");
 $$("[data-lab]").forEach((b) => b.onclick = () => { curLabel = b.dataset.lab; $$("[data-lab]").forEach((x) => x.classList.toggle("on", x === b)); });
@@ -671,11 +671,15 @@ $("#btn-preview").onclick = async () => {
   if (!snapImg) return toast("Toma una foto primero", true);
   try {
     const cur = CALIB.colors || {};
-    const [a, b] = await Promise.all([api("/api/color/preview", { colors: cur, rects }), api("/api/color/preview", { colors: { Red: BANDS.Red, Green: BANDS.Green }, rects })]);
+    const auto = cfBands();
+    const curAll = CF_RES ? Object.fromEntries(Object.entries(CF_RES).filter(([, v]) => v.cur).map(([k, v]) => [k, v.cur])) : cur;
+    const [a, b] = await Promise.all([api("/api/color/preview", { colors: curAll, rects }),
+      api("/api/color/preview", { colors: Object.keys(auto).length ? auto : { Red: BANDS.Red, Green: BANDS.Green }, rects })]);
     $("#prev-cur").src = a.img; $("#prev-new").src = b.img;
     const labs = Object.keys(b.stats);
-    $("#prev-stats").innerHTML = "<tr><th>región</th><th>rojo actual</th><th>rojo nuevo</th><th>verde actual</th><th>verde nuevo</th></tr>" +
-      labs.map((l) => `<tr><td>${l}</td><td>${a.stats[l]?.Red ?? "—"} %</td><td>${b.stats[l]?.Red ?? "—"} %</td><td>${a.stats[l]?.Green ?? "—"} %</td><td>${b.stats[l]?.Green ?? "—"} %</td></tr>`).join("");
+    const bn = Object.keys(Object.values(b.stats)[0] || {});
+    $("#prev-stats").innerHTML = "<tr><th>recuadro (esta foto)</th>" + bn.map((n) => `<th>${CF_ES[n] || n} act → nuevo</th>`).join("") + "</tr>" +
+      labs.map((l) => `<tr><td>${l}</td>${bn.map((n) => `<td>${a.stats[l]?.[n] ?? "—"} → ${b.stats[l]?.[n] ?? "—"} %</td>`).join("")}</tr>`).join("");
   } catch (e) { toast(e.message, true); }
 };
 $("#btn-color-save").onclick = async () => {
@@ -1352,10 +1356,72 @@ $("#btn-cam-fit").onclick = async () => {
   } catch (e) { toast(e.message, true); }
 };
 $("#btn-cam-save").onclick = async () => {
-  if (!confirm("¿Guardar la calibración nueva de la cámara? (el anterior queda respaldado)")) return;
-  try { toast((await api("/api/cam/save", {})).msg); } catch (e) { toast(e.message, true); }
+  if (!confirm("¿Guardar la calibración nueva de la cámara y reiniciar el runtime? (la anterior queda respaldada)")) return;
+  if (S.tele.armed) return toast("El carro está corriendo: espera a que termine", true);
+  try { toast((await api("/api/cam/save", { restart: true })).msg); } catch (e) { toast(e.message, true); }
 };
 $("#btn-cam-undo").onclick = async () => {
   if (!confirm("¿Restaurar el respaldo anterior de bev_calib.npz?")) return;
-  try { toast((await api("/api/cam/undo", {})).msg); } catch (e) { toast(e.message, true); }
+  try { toast((await api("/api/cam/undo", { restart: true })).msg); } catch (e) { toast(e.message, true); }
+};
+
+
+// ── Colores automáticos (muestras de varias fotos + negativos) ──────────────
+const CF_ES = { Red: "Rojo", Green: "Verde", Orange: "Naranja", Blue: "Azul", Pink: "Rosa" };
+let CF_RES = null;
+function cfCounts(c) {
+  const labs = LABELS.map((l) => l[0]);
+  $("#cf-counts").innerHTML = "<tr><th>muestras</th>" + labs.map((l) => `<th>${l}</th>`).join("") + "</tr>" +
+    "<tr><td>fotos</td>" + labs.map((l) => `<td>${c[l]?.fotos ?? 0}</td>`).join("") + "</tr>" +
+    "<tr><td>px</td>" + labs.map((l) => `<td>${c[l]?.px ?? 0}</td>`).join("") + "</tr>";
+}
+function cfBands() {
+  const out = {};
+  if (!CF_RES) return out;
+  for (const [k, v] of Object.entries(CF_RES)) if (v.ok && $("#cf-use-" + k)?.checked) out[k] = v.ranges;
+  return out;
+}
+api("/api/colorfit/counts", {}).then((r) => cfCounts(r.counts)).catch(() => {});
+$("#btn-cf-add").onclick = async () => {
+  if (!snapImg) return toast("Toma una foto primero", true);
+  if (!rects.length) return toast("Marca recuadros (con su etiqueta) antes de agregar", true);
+  try {
+    const r = await api("/api/colorfit/add", { rects });
+    cfCounts(r.counts); toast(`${rects.length} recuadros agregados`);
+    rects = []; drawSnap();
+  } catch (e) { toast(e.message, true); }
+};
+$("#btn-cf-reset").onclick = async () => {
+  if (!confirm("¿Borrar todas las muestras juntadas?")) return;
+  try { cfCounts((await api("/api/colorfit/reset", {})).counts); CF_RES = null; $("#cf-res").innerHTML = ""; } catch (e) { toast(e.message, true); }
+};
+$("#btn-cf-fit").onclick = async () => {
+  try {
+    CF_RES = (await api("/api/colorfit/fit", {})).bands;
+    const labs = LABELS.map((l) => l[0]), warn = [];
+    const fmtR = (rs) => rs.map(([lo, hi]) => `H ${lo[0]}–${hi[0]} S≥${lo[1]} V≥${lo[2]}`).join(" + ");
+    const rows = [];
+    for (const [k, v] of Object.entries(CF_RES)) {
+      if (!v.ok) { warn.push(`${CF_ES[k]}: ${v.why}`); $("#cf-use-" + k).checked = false; continue; }
+      if (!v.cumple) warn.push(`${CF_ES[k]}: no se pudo separar del todo (agarra ${v.neg_max} % de otro color). Agrega más fotos de ese color y de lo que confunde.`);
+      const cell = (cov, l) => {
+        if (!cov || cov[l] === undefined) return "—";
+        const own = CF_ES[k] === l, x = cov[l];
+        const cls = own ? (x < 85 ? "bad" : "") : (x > 2 ? "bad" : x > 0.5 ? "warnc" : "");
+        return `<span class="${cls}">${x}</span>`;
+      };
+      rows.push(`<tr><td><b>${CF_ES[k]}</b> nuevo<br><span class="muted small">${fmtR(v.ranges)}</span></td>${labs.map((l) => `<td>${cell(v.cov_new, l)}</td>`).join("")}</tr>`);
+      if (v.cov_cur) rows.push(`<tr class="muted"><td>${CF_ES[k]} actual</td>${labs.map((l) => `<td>${cell(v.cov_cur, l)}</td>`).join("")}</tr>`);
+    }
+    $("#cf-res").innerHTML = "<tr><th>banda (% de cada muestra que agarra)</th>" + labs.map((l) => `<th>${l}</th>`).join("") + "</tr>" + rows.join("");
+    $("#cf-warn").innerHTML = warn.map((w) => `<p class="bad small">⚠ ${w}</p>`).join("");
+    if (snapImg) $("#btn-preview").onclick();
+  } catch (e) { toast(e.message, true); }
+};
+$("#btn-cf-apply").onclick = async () => {
+  const bands = cfBands();
+  if (!Object.keys(bands).length) return toast("Calcula las bandas primero (y deja marcada al menos una)", true);
+  if (S.tele.armed) return toast("El carro está corriendo: espera a que termine", true);
+  if (!confirm(`¿Guardar ${Object.keys(bands).map((k) => CF_ES[k]).join(", ")} y reiniciar el runtime?`)) return;
+  try { toast((await api("/api/colorfit/apply", { bands, restart: true })).msg); loadCalib(); } catch (e) { toast(e.message, true); }
 };

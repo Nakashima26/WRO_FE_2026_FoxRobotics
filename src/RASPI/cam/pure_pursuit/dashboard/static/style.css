@@ -118,3 +118,8 @@ table.splits td:first-child, table.splits th:first-child { text-align: left; }
 table.splits tr.cur td { background: #4c9aff22; }
 table.splits .ahead { color: var(--ok); } table.splits .behind { color: var(--bad); }
 #rep-ghost { max-width: 220px; }
+.card.guide { margin-bottom: 12px; }
+.card.guide ol { margin: 6px 0 0 18px; padding: 0; line-height: 1.5; }
+p.bad, span.bad { color: var(--bad); }
+span.warnc { color: var(--warn); }
+details summary { cursor: pointer; margin-top: 10px; color: var(--muted); }

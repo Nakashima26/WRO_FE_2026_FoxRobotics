@@ -12,8 +12,9 @@ Antes: calibrate.py en la Pi con ventana de OpenCV y 9 clics a mano sobre cruces
   5. Se compara con la calibración actual sobre las mismas esquinas: si erra > ~15 mm la cámara se movió.
   6. Guardar = bev_calib.npz nuevo (respaldo con fecha del anterior); el runtime lo lee al reiniciar.
 
-Ejes del piso: X = derecha del carro, Y = adelante desde el origen del BEV (eje delantero,
-BEV_ORIGIN_AHEAD_OF_REAR_AXLE_MM delante del trasero), Z = arriba. Igual que CALIB_REAL_MM.
+Detección, pose y homografía: las de calib_bev_tablero.py (la versión por terminal), así las dos
+dan lo mismo. Ejes del piso: X = derecha, Y = adelante del EJE DELANTERO (FRONT_OVERHANG_MM detrás de
+la defensa), como CALIB_REAL_MM.
 """
 from __future__ import annotations
 
@@ -31,12 +32,6 @@ from .. import config as C
 
 CAPTURES: list[dict] = []     # {floor: (N,2) mm, img: (N,2) px, d: mm, lat: mm, n}
 _LAST: dict = {}              # último ajuste (para guardar)
-
-
-def _bumper_ahead_of_bev_mm() -> float:
-    """Defensa delantera medida desde el origen del BEV (eje delantero)."""
-    front = float(getattr(C, "ROBOT_LENGTH_MM", 176.0)) - float(getattr(C, "REAR_OVERHANG_MM", 21.8))
-    return front - float(getattr(C, "BEV_ORIGIN_AHEAD_OF_REAR_AXLE_MM", 100.0))
 
 
 def _lens():
@@ -59,41 +54,18 @@ def _img_to_floor(H_img2bev: np.ndarray, pts: np.ndarray) -> np.ndarray:
     return np.stack([(bev[:, 0] - C.ROBOT_BEV_X) * m, (C.ROBOT_BEV_Y - bev[:, 1]) * m], axis=1)
 
 
-def _order_grid(corners: np.ndarray, cols: int, rows: int) -> np.ndarray:
-    """Esquinas (rows*cols) -> rejilla (adelante i, lateral j) con i=0 la fila más cercana (abajo en la
-    imagen) y j=0 la de la izquierda, sin importar cómo quedó girado el tablero."""
-    g = corners.reshape(rows, cols, 2)
-    a0, a1 = g[1, 0] - g[0, 0], g[0, 1] - g[0, 0]
-    if abs(a1[1]) / (np.linalg.norm(a1) + 1e-9) > abs(a0[1]) / (np.linalg.norm(a0) + 1e-9):
-        g = g.transpose(1, 0, 2)     # el eje 1 es el que va hacia adelante (vertical en la imagen)
-    if g[-1, 0, 1] > g[0, 0, 1]:
-        g = g[::-1]                  # i=0 abajo = cerca
-    if g[0, -1, 0] < g[0, 0, 0]:
-        g = g[:, ::-1]               # j=0 a la izquierda
-    return np.ascontiguousarray(g)
-
-
 def detect(img: np.ndarray, cols: int, rows: int, square_mm: float, d_mm: float, lat_mm: float) -> dict:
     """Busca el tablero en la foto y agrega la captura. d_mm: defensa -> fila de esquinas más cercana."""
-    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    ok, corners = cv2.findChessboardCornersSB(gray, (cols, rows), cv2.CALIB_CB_NORMALIZE_IMAGE | cv2.CALIB_CB_EXHAUSTIVE)
-    if not ok:
-        ok, corners = cv2.findChessboardCorners(gray, (cols, rows), cv2.CALIB_CB_ADAPTIVE_THRESH | cv2.CALIB_CB_NORMALIZE_IMAGE)
-        if ok:
-            corners = cv2.cornerSubPix(gray, corners, (5, 5), (-1, -1),
-                                       (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.01))
-    if not ok:
+    from .. import calib_bev_tablero as TB
+    g = TB.corners_grid(img, cols, rows)
+    if g is None:
         return {"ok": False, "error": f"no encontré un tablero de {cols}x{rows} esquinas internas. "
                                       "Revisa que se vea completo, plano y sin reflejos."}
-    g = _order_grid(corners.reshape(-1, 2).astype(np.float64), cols, rows)
-    ni, nj = g.shape[:2]
-    y0 = float(d_mm) + _bumper_ahead_of_bev_mm()
-    floor = np.array([[float(lat_mm) + (j - (nj - 1) / 2.0) * square_mm, y0 + i * square_mm]
-                      for i in range(ni) for j in range(nj)])
-    cap = {"floor": floor, "img": g.reshape(-1, 2), "d": float(d_mm), "lat": float(lat_mm), "n": len(floor)}
+    floor = TB.floor_grid(g.shape, square_mm, d_mm).reshape(-1, 2) + np.array([float(lat_mm), 0.0])
+    cap = {"floor": floor, "img": g.reshape(-1, 2).astype(np.float64), "d": float(d_mm), "lat": float(lat_mm), "n": len(floor)}
     CAPTURES.append(cap)
     vis = img.copy()
-    cv2.drawChessboardCorners(vis, (nj, ni), g.reshape(-1, 1, 2).astype(np.float32), True)
+    cv2.drawChessboardCorners(vis, (g.shape[1], g.shape[0]), g.reshape(-1, 1, 2).astype(np.float32), True)
     p0 = tuple(int(v) for v in g[0, 0])
     cv2.circle(vis, p0, 7, (0, 0, 255), 2)
     cv2.putText(vis, f"cerca-izq: ({floor[0, 0]:.0f}, {floor[0, 1]:.0f}) mm", (p0[0] + 8, p0[1] - 8),
@@ -116,42 +88,25 @@ def clear(last_only: bool = False) -> list[dict]:
     return summary()
 
 
-def _pose(R: np.ndarray, t: np.ndarray) -> dict:
-    cw = (-R.T @ t).ravel()
-    zc = R.T @ np.array([0.0, 0.0, 1.0])
-    xc = R.T @ np.array([1.0, 0.0, 0.0])
-    return {
-        "height_mm": float(cw[2]),
-        "fwd_from_rear_axle_mm": float(cw[1] + float(getattr(C, "BEV_ORIGIN_AHEAD_OF_REAR_AXLE_MM", 100.0))),
-        "right_mm": float(cw[0]),
-        "tilt_deg": float(math.degrees(math.asin(max(-1.0, min(1.0, -zc[2]))))),
-        "yaw_deg": float(math.degrees(math.atan2(zc[0], zc[1]))),
-        "roll_deg": float(math.degrees(math.asin(max(-1.0, min(1.0, xc[2]))))),
-    }
-
-
 def fit(snap: np.ndarray | None, current_H: np.ndarray | None) -> dict:
     if not CAPTURES:
         return {"ok": False, "error": "sin capturas: pon el tablero y presiona Detectar"}
     K, sig = _lens()
     if K is None:
         return {"ok": False, "error": "sin lens_calib.npz: la pose necesita la K del lente"}
+    from .. import calib_bev_tablero as TB
     floor = np.concatenate([c["floor"] for c in CAPTURES])
     img = np.concatenate([c["img"] for c in CAPTURES])
-    obj = np.hstack([floor, np.zeros((len(floor), 1))]).astype(np.float64)
-    ok, rv, tv = cv2.solvePnP(obj, img, K, None, flags=cv2.SOLVEPNP_IPPE)
-    if not ok:
-        return {"ok": False, "error": "solvePnP no convergió"}
-    rv, tv = cv2.solvePnPRefineLM(obj, img, K, None, rv, tv)
+    try:
+        err_px, rv, tv = TB.solve_pose(floor, img, K)
+    except RuntimeError as e:
+        return {"ok": False, "error": str(e)}
+    pose = TB.pose_report(rv, tv)
     R, _ = cv2.Rodrigues(rv)
-    proj, _ = cv2.projectPoints(obj, rv, tv, K, None)
-    err_px = np.linalg.norm(proj.reshape(-1, 2) - img, axis=1)
     Hf = K @ np.column_stack([R[:, 0], R[:, 1], tv.ravel()])      # piso (mm) -> imagen
-    H = _A() @ np.linalg.inv(Hf)
-    H /= H[2, 2]
+    H, _ = TB.h_from_pose(rv, tv, K)
     H_inv = np.linalg.inv(H)
-    err_mm = np.linalg.norm(_img_to_floor(H, img) - floor, axis=1)
-    pose = _pose(R, tv)
+    err_mm = TB.bev_err_mm(H, img, floor)
     out = {"ok": True, "n": int(len(floor)), "captures": len(CAPTURES), "pose": pose,
            "err_px": [round(float(err_px.mean()), 2), round(float(err_px.max()), 2)],
            "err_mm": [round(float(err_mm.mean()), 1), round(float(err_mm.max()), 1)],
@@ -216,8 +171,18 @@ def save(calib_path: Path) -> str:
              lens_sig=_LAST["sig"], method="tablero_dashboard",
              **{k: np.float64(v) for k, v in p.items()})
     os.replace(tmp, calib_path)
-    return (f"guardado {calib_path.name} (altura {p['height_mm']:.1f} mm, inclinación {p['tilt_deg']:.1f}°). "
-            "Reinicia el servicio para aplicarlo.")
+    # La altura e inclinación también las usa la regla sorpresa (alto de la lata) y la posición de la
+    # cámara el mapa: van a ~/wro_calib.json, que el runtime aplica encima de config/carrera.json.
+    from .. import calib_file
+    d = calib_file.load()
+    cfg = dict(d.get("config") or {})
+    cfg.update(CAMERA_HEIGHT_MM=round(p["height_mm"], 1), CAMERA_TILT_DEG=round(p["tilt_deg"], 2),
+               CAMERA_FWD_MM=round(p["fwd_from_rear_axle_mm"], 1))
+    d["config"] = cfg
+    d["camera_t"] = dt.datetime.now().isoformat(timespec="seconds")
+    calib_file.save(d)
+    return (f"guardado {calib_path.name} + cámara en {calib_file.path().name} (altura {p['height_mm']:.1f} mm, "
+            f"inclinación {p['tilt_deg']:.1f}°)")
 
 
 def undo(calib_path: Path) -> str:

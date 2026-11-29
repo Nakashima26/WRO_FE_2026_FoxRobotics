@@ -267,6 +267,69 @@ def car_top() -> list:
     return _CAR_TOP
 
 
+# ── Colores automáticos (muestras de varias fotos + negativos) ───────────────
+def _carrera_val(name: str):
+    try:
+        return json.loads(CARRERA_JSON.read_text(encoding="utf-8")).get(name)
+    except Exception:
+        return None
+
+
+def current_bands() -> dict:
+    """Bandas vigentes como las verá el runtime: ~/wro_calib.json > carrera.json > config/vision."""
+    from .. import config as C
+    d = calib_file.load()
+    cols, cfg = d.get("colors") or {}, d.get("config") or {}
+    lst = lambda rs: [[[int(x) for x in lo], [int(x) for x in hi]] for lo, hi in rs]
+    out = {}
+    for name in ("Red", "Green"):
+        out[name] = cols.get(name) or lst(_ranges_from({}, name))
+    for name, key in (("Pink", "PARK_PINK_HSV"), ("Orange", "LINE_ORANGE_HSV")):
+        out[name] = cfg.get(key) or _carrera_val(key) or lst(getattr(C, key))
+    blue = cfg.get("ROUTE_FIX_BLUE_HSV") or _carrera_val("ROUTE_FIX_BLUE_HSV") or C.ROUTE_FIX_BLUE_HSV
+    out["Blue"] = [[list(map(int, blue[0])), list(map(int, blue[1]))]]
+    return out
+
+
+def colorfit_api(op: str, b: dict) -> dict:
+    from . import color_fit as CF
+    if op == "add":
+        _img, hsv = _hsv_img()
+        return {"ok": True, "counts": CF.add(hsv, b.get("rects") or [])}
+    if op == "counts":
+        return {"ok": True, "counts": CF.counts()}
+    if op == "reset":
+        return {"ok": True, "counts": CF.reset()}
+    if op == "fit":
+        return {"ok": True, "bands": CF.fit_all(current_bands())}
+    if op == "apply":
+        bands = b.get("bands") or {}
+        d = calib_file.load()
+        cols = dict(d.get("colors") or {})
+        cfg = dict(d.get("config") or {})
+        for name in ("Red", "Green"):
+            if bands.get(name):
+                cols[name] = bands[name]
+        if bands.get("Pink"):
+            cfg["PARK_PINK_HSV"] = bands["Pink"]
+        if bands.get("Orange"):
+            (lo, hi) = bands["Orange"][0]
+            cfg["LINE_ORANGE_HSV"] = [[lo, hi]]
+            # núcleo saturado de la cinta: mismo tono, S 30 más arriba (como 85 -> 115 de config.py)
+            cfg["LINE_CORE_HSV"] = [[[lo[0], min(255, lo[1] + 30), lo[2]], [hi[0], 255, 255]]]
+        if bands.get("Blue"):
+            cfg["ROUTE_FIX_BLUE_HSV"] = bands["Blue"][0]
+        d["colors"], d["config"] = cols, cfg
+        d["colors_t"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+        path = calib_file.save(d)
+        _SYS["t"] = 0.0
+        msg = f"guardado en {path}"
+        if b.get("restart"):
+            msg += "; " + service_action("restart")
+        return {"ok": True, "msg": msg}
+    return {"ok": False, "error": "operación desconocida"}
+
+
 # ── Calibración de cámara (tablero en el piso) ───────────────────────────────
 def cam_api(op: str, b: dict) -> dict:
     import cv2
@@ -282,10 +345,11 @@ def cam_api(op: str, b: dict) -> dict:
         return {"ok": True, "captures": CC.clear(bool(b.get("last")))}
     if op == "fit":
         return CC.fit(cv2.imread(RAW_SNAP_PATH), CC.current_H(C.CALIB_FILE))
-    if op == "save":
-        return {"msg": CC.save(C.CALIB_FILE)}
-    if op == "undo":
-        return {"msg": CC.undo(C.CALIB_FILE)}
+    if op in ("save", "undo"):
+        msg = CC.save(C.CALIB_FILE) if op == "save" else CC.undo(C.CALIB_FILE)
+        if b.get("restart") and not msg.startswith(("primero", "no hay")):
+            msg += "; " + service_action("restart")
+        return {"msg": msg}
     if op == "list":
         return {"ok": True, "captures": CC.summary()}
     return {"ok": False, "error": "operación desconocida"}
@@ -345,7 +409,9 @@ def color_masks(colors: dict, rects: list[dict]) -> tuple[bytes, dict]:
     """Imagen con las máscaras pintadas + % detectado de cada color en cada región."""
     import cv2
     img, hsv = _hsv_img()
-    paint = {"Red": (0, 0, 255), "Green": (0, 200, 0)}
+    paint = {"Red": (0, 0, 255), "Green": (0, 200, 0), "Pink": (255, 0, 255), "Orange": (0, 140, 255), "Blue": (255, 80, 0)}
+    colors = {k: v for k, v in (colors or {}).items() if v}
+    paint = {k: v for k, v in paint.items() if k in colors or k in ("Red", "Green")}
     over = img.copy()
     stats = {}
     for name, col in paint.items():
@@ -496,6 +562,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": "el runtime no respondió (¿está corriendo?)"}, 504)
             if p.startswith("/api/cam/"):
                 return self._json(cam_api(p[len("/api/cam/"):], b))
+            if p.startswith("/api/colorfit/"):
+                return self._json(colorfit_api(p[len("/api/colorfit/"):], b))
             if p == "/api/color/analyze":
                 return self._json(color_analyze(b.get("rects") or []))
             if p == "/api/color/preview":

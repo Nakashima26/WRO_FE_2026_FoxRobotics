@@ -23,6 +23,7 @@ import numpy as np
 CONFIG_KEYS = {
     "COLOR_CORR_FLOOR_REF_BGR", "ROUTE_FIX_BLUE_HSV", "LINE_ORANGE_HSV", "LINE_CORE_HSV",
     "PARK_PINK_HSV",
+    "CAMERA_HEIGHT_MM", "CAMERA_TILT_DEG", "CAMERA_FWD_MM",   # pestaña Calibrar cámara (pose del tablero)
 }
 
 

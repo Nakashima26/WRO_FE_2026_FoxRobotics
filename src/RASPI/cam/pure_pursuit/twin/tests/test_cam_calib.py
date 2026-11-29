@@ -31,7 +31,7 @@ def _board(Hf, d, lat, cols=9, rows=6, sq=25.0, s=0.5, rot180=False):
                 can[y0:y0 + int(sq / s), x0:x0 + int(sq / s)] = 0
     if rot180:
         can = can[::-1, ::-1].copy()
-    y0 = d + CC._bumper_ahead_of_bev_mm()
+    y0 = d + C.FRONT_OVERHANG_MM
     lat0 = lat - (cols - 1) / 2 * sq
     M = np.array([[s, 0, lat0 - (20 + sq / s) * s], [0, s, y0 - (20 + sq / s) * s], [0, 0, 1]])
     return cv2.warpPerspective(cv2.cvtColor(can, cv2.COLOR_GRAY2BGR), Hf @ M, (640, 480), borderValue=(160, 185, 190))
@@ -48,7 +48,7 @@ def test_pose_recuperada(rot180):
     p = r["pose"]
     assert abs(p["height_mm"] - 81.0) < 1.5
     assert abs(p["tilt_deg"] - 26.6) < 0.3
-    assert abs(p["yaw_deg"] - 2.0) < 0.3
+    assert abs(p["yaw_deg"] - 2.0) < 0.5   # detector de calib_bev_tablero: ~0.3° con un solo tablero de 13 cm
     assert abs(p["right_mm"] + 9.0) < 1.5
     assert r["err_mm"][0] < 2.0
     # lejos (1.5 m) con UN tablero de 13 cm de cerca: extrapola ~27 mm (1.8 %); con más capturas baja

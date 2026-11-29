@@ -162,9 +162,20 @@
 
 <!-- ───────────── COLOR ───────────── -->
 <section id="tab-color" class="tab-page">
+  <div class="card guide">
+    <div class="card-h">Calibrar colores en la sede <span class="muted">(~5 min)</span></div>
+    <ol class="small">
+      <li><b>Antes:</b> cámara fija (si se movió, primero la pestaña <i>Calibrar cámara</i>) y el runtime corriendo.</li>
+      <li>Pon latas <b>rojas y verdes</b> a 3 distancias (~20 cm, ~60 cm, 1.2–1.5 m), que se vean la cinta <b>naranja</b> y la <b>azul</b>, y si se puede la pared <b>rosa</b> del cajón.</li>
+      <li><b>Tomar foto</b> → elige la etiqueta y arrastra recuadros <b>dentro</b> de cada cosa (sin orillas): latas cerca y lejos, cinta, piso, pared negra, sombras. → <b>Agregar a muestras</b>.</li>
+      <li>Mueve el carro a otro lugar de la pista (otra luz: bajo la lámpara, sombra de la pared) y repite. <b>4–6 fotos</b> bastan.</li>
+      <li><b>Calcular bandas</b>: cada color agarra lo suyo y casi nada (≤ 0.5 %) de lo demás. Revisa la tabla y la vista previa.</li>
+      <li><b>Guardar y aplicar</b>: se escribe en <code>~/wro_calib.json</code> y se reinicia el runtime. Ya puedes correr.</li>
+    </ol>
+  </div>
   <div class="grid-2">
     <div class="card">
-      <div class="card-h">Foto de la cámara <span class="muted">(con la corrección de piso aplicada: lo que ve la visión)</span></div>
+      <div class="card-h">Foto de la cámara <span class="muted">(lo que ve la visión)</span></div>
       <div class="row">
         <button id="btn-snap" class="ok">Tomar foto</button>
         <span class="muted">Etiqueta:</span>
@@ -172,34 +183,58 @@
         <button id="btn-clear-rects" class="small">borrar recuadros</button>
       </div>
       <canvas id="snap" width="640" height="480"></canvas>
-      <p class="muted small">Arrastra recuadros sobre: el <b>piso</b>, un poste <b>rojo</b> y uno <b>verde</b> (de cerca y de lejos si se puede). Opcional: pared <b>rosa</b> del cajón y cinta <b>azul</b>/<b>naranja</b>.</p>
-      <div class="row"><button id="btn-analyze">Analizar</button><button id="btn-preview">Vista previa</button></div>
-      <table class="tbl" id="color-stats"></table>
+      <div class="row">
+        <button id="btn-cf-add" class="ok">Agregar a muestras</button>
+        <button id="btn-cf-reset" class="small warn">borrar todas las muestras</button>
+      </div>
+      <table class="tbl" id="cf-counts"></table>
     </div>
 
     <div class="card">
-      <div class="card-h">Bandas HSV <span class="muted">(propuesta editable)</span></div>
-      <div id="bands"></div>
-      <div class="row">
-        <label class="chk"><input type="checkbox" id="opt-save-blue"> guardar también la cinta azul (arranque)</label>
-      </div>
+      <div class="card-h">Bandas automáticas</div>
+      <div class="row"><button id="btn-cf-fit" class="ok">Calcular bandas</button><button id="btn-preview">Vista previa en la foto</button></div>
+      <div id="cf-warn"></div>
+      <table class="tbl" id="cf-res"></table>
       <div class="previews">
         <figure><img id="prev-cur"><figcaption>actual</figcaption></figure>
         <figure><img id="prev-new"><figcaption>propuesta</figcaption></figure>
       </div>
       <table class="tbl" id="prev-stats"></table>
       <div class="row">
-        <button id="btn-color-save" class="ok">Guardar calibración</button>
-        <button id="btn-calib-undo" class="warn">Deshacer (versión anterior)</button>
-        <button data-svc="restart">Reiniciar servicio para aplicar</button>
+        <label class="chk"><input type="checkbox" id="cf-use-Red" checked> rojo</label>
+        <label class="chk"><input type="checkbox" id="cf-use-Green" checked> verde</label>
+        <label class="chk"><input type="checkbox" id="cf-use-Orange" checked> naranja</label>
+        <label class="chk"><input type="checkbox" id="cf-use-Blue" checked> azul</label>
+        <label class="chk"><input type="checkbox" id="cf-use-Pink" checked> rosa</label>
       </div>
-      <p class="muted small">Se guarda en <code id="calib-path">~/wro_calib.json</code> con historial. El runtime la lee al arrancar.</p>
+      <div class="row">
+        <button id="btn-cf-apply" class="ok">Guardar y aplicar (reinicia el runtime)</button>
+        <button id="btn-calib-undo" class="warn">Deshacer (versión anterior)</button>
+      </div>
+      <p class="muted small">Solo se guardan las bandas marcadas y que salieron bien. Se guarda en <code id="calib-path">~/wro_calib.json</code> con historial; el runtime la aplica encima de carrera.json al arrancar.</p>
+      <details class="small"><summary>Ajuste manual (avanzado)</summary>
+        <div class="row"><button id="btn-analyze">Analizar recuadros</button>
+          <label class="chk"><input type="checkbox" id="opt-save-blue"> guardar también la cinta azul</label>
+          <button id="btn-color-save">Guardar bandas manuales</button></div>
+        <table class="tbl" id="color-stats"></table>
+        <div id="bands"></div>
+      </details>
     </div>
   </div>
 </section>
 
 <!-- ───────────── CÁMARA ───────────── -->
 <section id="tab-cam" class="tab-page">
+  <div class="card guide">
+    <div class="card-h">Calibrar la cámara <span class="muted">(~3 min; hazlo si el soporte se movió o al llegar a la sede)</span></div>
+    <ol class="small">
+      <li><b>Revisa primero:</b> pon el tablero a 1 distancia y presiona <b>Calcular</b>. Si dice que la actual erra &lt; 15 mm, no hace falta calibrar.</li>
+      <li>Tablero <b>plano</b> en el piso, derecho y centrado frente al carro. Escribe la distancia de la <b>defensa</b> a la <b>primera fila de esquinas internas</b> → <b>Foto + detectar</b>.</li>
+      <li>Repite a <b>3 distancias</b> (p. ej. 5, 30 y 60 cm). Revisa en cada foto que el círculo rojo quede en la esquina cerca-izquierda.</li>
+      <li><b>Calcular</b>: error nuevo &lt; 5 mm y la rejilla de la vista de arriba recta.</li>
+      <li><b>Guardar y aplicar</b>: escribe <code>bev_calib.npz</code> (con respaldo) y la altura/inclinación en <code>~/wro_calib.json</code>, y reinicia el runtime. Después calibra los colores.</li>
+    </ol>
+  </div>
   <div class="grid-2">
     <div class="card">
       <div class="card-h">Tablero en el piso <span class="muted">(esquinas automáticas, sin clics)</span></div>
@@ -234,9 +269,8 @@
       <figure style="margin:8px 0 0"><img id="cam-bev" style="width:100%;max-width:400px;border-radius:6px;background:#000;min-height:80px">
         <figcaption class="muted small">BEV con la calibración nueva: rejilla cada 10 cm (amarillo cada 50), puntos rojos = esquinas medidas. Las líneas del tablero deben verse rectas y cuadradas.</figcaption></figure>
       <div class="row">
-        <button id="btn-cam-save" class="ok">Guardar calibración</button>
+        <button id="btn-cam-save" class="ok">Guardar y aplicar (reinicia el runtime)</button>
         <button id="btn-cam-undo" class="warn">Deshacer (respaldo anterior)</button>
-        <button data-svc="restart">Reiniciar servicio para aplicar</button>
       </div>
       <p class="muted small">Se guarda en <code>pure_pursuit/bev_calib.npz</code> (el anterior queda como <code>.bak_fecha</code>).</p>
     </div>
