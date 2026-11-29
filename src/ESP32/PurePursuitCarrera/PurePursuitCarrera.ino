@@ -8434,8 +8434,12 @@ void loop() {
         // p1Reciente también tras la U (run 181: el poste 2 cayó 108 mm después de pka y abortó 2 mm antes de verlo).
         bool enVentanaPoste2 = !validaPoste2 || p1Reciente || fabsf(errorPoste2) <= ventanaPoste2;
           // DIRECTO chueco: abortar a U antes de gastar la ventana del poste (s20: ang−18@+0.15s, ventana@+1.7s).
+          // Hacia la pared tolera ademas el angulo que el seguidor pide por ir lejos (orillas515: dR 31 -> -15.5 y abortaba en linea).
+          const float lejosChuecoCm = (extRaw > 2 && extRaw <= (long)PARK_PARED_MAX_CM) ? max(0.0f, (float)extRaw - PARK_PARED_CM) : 0.0f;
+          const float tolChueco = PARK_SINU_ABORT_ANG + (anguloGyro * haciaPared > 0.0f
+              ? min(PARK_ANG_MAX_LEJOS_DEG, atan2f(lejosChuecoCm * 10.0f, PARK_PARED_LOOK_MM) * 57.2958f) : 0.0f);
           if (PARK_SINU_FORZAR_U && parkDirecto && parkScanSubFase == 0
-              && PARK_SINU_ABORT_ANG > 0.0f && parkSinULinea && fabsf(anguloGyro) > PARK_SINU_ABORT_ANG
+              && PARK_SINU_ABORT_ANG > 0.0f && parkSinULinea && fabsf(anguloGyro) > tolChueco
               && millis() - parkEntryMs > 150UL) {
             parkSinUDec = 2;
             parkDirecto = false;

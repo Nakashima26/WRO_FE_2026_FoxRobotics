@@ -115,6 +115,10 @@ class SteeringParams:
         if tau:
             self.lag_tau_s = float(tau)
             _prov("steering.lag_tau_s", "supuesto", f"TWIN_SERVO_TAU={tau} (barrido de respuesta del servo)")
+        slew = os.environ.get("TWIN_SERVO_SLEW")
+        if slew:
+            self.slew_deg_per_s = float(slew)
+            _prov("steering.slew_deg_per_s", "medido", f"TWIN_SERVO_SLEW={slew} (arranque real del cajón, servo parado sobre el tapete)")
         tope = os.environ.get("TWIN_GIRO_TOPE")
         if tope:
             # Tope experimental "der,izq" en grados de bicicleta.
