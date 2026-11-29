@@ -2063,7 +2063,7 @@ unsigned long parkSTofMs = 0, parkSPausa = 0, parkSThMs = 0;
 // Cada PARK_G_LOG_MS imprime "G,ms,fase,sub,od_mm,yaw_deg,servo,tL,tR,tB,tF,v" (yaw + = izquierda,
 // relativo al rumbo de la recta). Logger/mando en la PC: scripts/parking_geo/guiado.py. false = carrera normal.
 const bool    PARK_TEST_GUIADO = true;
-PARK_AJ float PARK_G_PARED_MM  = 287.0f;  // ToF antes de la madera 1 (445: ~291). Los 327 eran DESPUES de la madera 2 con el rumbo abierto
+PARK_AJ float PARK_G_PARED_MM  = 330.0f;  // usuario 11-28: primero una distancia fija que siempre alcance (462 a 280 llego pegadisimo; 445 reverseo a 332)
 //  // lectura del ToF lateral a seguir (hueco 26 cm + 27.3 del montaje)
 PARK_AJ int   PARK_G_PWM       = 95;
 PARK_AJ float PARK_G_KP        = 0.05f;   // grados de rumbo por mm de error a la pared
