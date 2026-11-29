@@ -289,6 +289,7 @@ bool rutaPfr = false;
 float rutaPkr = NAN;  // BEV: cara exterior de la madera lejana en el marco de pka
 float rutaPka       = NAN;   // pka= : along (alongSalidaMm) de la madera del cajón más adelante en la carrera; NAN = sin dato
 bool  rutaPge       = false; // pge=1 : la Pi permite cambiar la U por la pared exterior + busqueda del cajon en reversa (PARK_GEOM_EXT)
+float rutaPgn       = NAN;   // pgn= : along (mm) de la senal de la salida lejana del cajon que TAPA el lado de la pared (la ruta pasa por adentro de ella)
 float rutaPgf       = NAN;   // pgf= : along (mm) de senal ocupada en la salida lejana del cajon (recta interior)
 const bool RUTA_SALIDA_ANCLA_PARED = true;  // ToF lateral corrige el seguimiento hacia la primera pared
 const float RUTA_LOOKAHEAD_MM   = 200.0f;
@@ -1880,6 +1881,7 @@ PARK_AJ int          PARK_REV_AVANCE_PWM         = 110;
 // buscando la madera de adelante con el sonar (fase 42, w=284), avanza al w de parada (fase 41) y hace el plan normal.
 const bool PARK_SCAN_ARRIVAL_COMP = true;
 PARK_AJ int          PARK_GEOM_EXT               = 1;       // 1 = solo con pge=1 de la Pi (default on; 0 apaga)
+PARK_AJ float        PARK_GEOM_ACERCA_MM         = 450.0f;  // el acercamiento a la pared (f45) avanza ~esto en along; si la senal pgn queda antes, no acercar: seguir la ruta/U
 PARK_AJ float        PARK_GEOM_PASA_MM           = 150.0f;  // along >= pka + esto para tomar el mando (el sonar ya paso la madera)
 PARK_AJ float        PARK_GEOM_MAX_MM            = 550.0f;  // mas alla de pka + esto ya no (sigue la U): la reversa larga sale mas lenta que la U (6/6 en el gemelo con 600-640)
 PARK_AJ float        PARK_GEOM_TOL_CM            = 12.0f;   // |ext - PARK_PARED_CM| maximo para tomar el mando
@@ -4021,6 +4023,8 @@ bool vigilarGeomExt(float along, long distF) {
   // Verde/pge: a ext > PARED+5 (real: DIRECTO a 29-31 cm) acerca a la pared con f45 antes de la reversa; con 33-35 cm la reversa llegaba con h>350 y chocaba.
   const bool acercar = (rojoFar && lejos && along < 420.0f)
                     || (pgeEff && ext > PARK_PARED_CM + PARK_LEJOS_CM && along < 420.0f);  // s26@501+f45 pegaba al fondo
+  // La senal de la salida lejana (roja en CW) tapa el lado de la pared: acercar con la nariz a la pared choca con ella.
+  if (acercar && isfinite(rutaPgn) && along + PARK_GEOM_ACERCA_MM > rutaPgn) return false;
   parkIniciarGeom(err, acercar);
   Serial.print(rojo ? "PARK GEOM ROJO: toma el mando, along=" : "PARK GEOM: pared exterior sin U, along="); Serial.print(along, 0); Serial.print(" pka="); Serial.print(rutaPka, 0);
   Serial.print(" ext="); Serial.print(ext, 1); Serial.print(" err="); Serial.print(err, 1); Serial.print(" v="); Serial.println(encVelMmS, 0);
@@ -5502,6 +5506,7 @@ void parsePiMessage(String &line) {   // por referencia: el único llamador (rea
       }
       if (campoPi(line, ",pge=", v)) rutaPge = campoInt(v) != 0;
     }
+    if (campoPi(line, ",pgn=", v)) rutaPgn = campoFloat(v);
     if (campoPi(line, ",pgf=", v)) rutaPgf = campoFloat(v);
     if (campoPi(line, ",gsq=", v)) { const int q = campoInt(v); if (campoPi(line, ",gsv=", v) && q != parkGPiSeq) { parkGPiSeq = q; parkGPiCmd = campoInt(v); } }   // PARK_TEST_GUIADO por WiFi
 

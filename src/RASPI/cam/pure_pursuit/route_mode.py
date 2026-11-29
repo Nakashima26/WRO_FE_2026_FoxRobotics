@@ -210,6 +210,19 @@ def _park_far_signal_along(dm) -> float | None:
     return x * math.sin(hd) + y * math.cos(hd)
 
 
+def _park_far_blocking_along(dm) -> float | None:
+    """Along de la señal de la salida lejana del cajón si la ruta pasa por adentro de ella (roja en CW, verde en CCW):
+    tapa el lado de la pared, y el ESP no debe acercarse a la pared con la nariz hacia ella (pk_CW_1200_RR)."""
+    from .wro_field import SEATS, _heading, section_to_world
+    far = "T1" if dm.direction == "CW" else "T2"
+    col = (getattr(dm, "confirmed", {}) or {}).get((dm.parking, far))
+    if col != ("Red" if dm.direction == "CW" else "Green"):
+        return None
+    x, y = section_to_world(dm.parking, *SEATS[far])
+    hd = math.radians(_heading(dm.parking, dm.direction))
+    return x * math.sin(hd) + y * math.cos(hd)
+
+
 def _park_geom_flag(dm, tc, pose=None, pka=None) -> int:
     """pge (ROUTE_PARK_GEOM_EXT): 1 si la senal de ENTRADA del cajon (T2 en CW, T1 en CCW) es verde."""
     mode = int(getattr(C, "ROUTE_PARK_GEOM_EXT", 0) or 0)
@@ -1391,6 +1404,7 @@ class RouteMode:
                     getattr(self, "park_feet", ()), conf, dm.parking, dm.direction, pose)
             self.pge = _park_geom_flag(dm, getattr(self, "_tc_max", 0), pose, self.pka)
             self.pgf = _park_far_signal_along(dm)
+            self.pgn = _park_far_blocking_along(dm)
         suffix = self._suffix() if getattr(C, "ROUTE_ON_ESP", False) else ""
         return obs, suffix, line
 
@@ -2658,6 +2672,9 @@ class RouteMode:
                 s += f",pkl={self._park_landmark_delta:.0f}"
             if getattr(self, "pge", 0):
                 s += ",pge=1"
+            pgn = getattr(self, "pgn", None)
+            if pgn is not None:
+                s += f",pgn={pgn:.0f}"
             pgf = getattr(self, "pgf", None)
             if pgf is not None:
                 s += f",pgf={pgf:.0f}"
