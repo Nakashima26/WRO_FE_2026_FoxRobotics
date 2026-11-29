@@ -61,6 +61,7 @@ from .obstacle_memory import ObstacleMemory
 from .far_hint import FarHintManager
 from .mid_turn import MidTurnObstacleDetector
 from .bev_recorder import BevRecorder
+from .cam_recorder import CamRecorder
 from .live_jpeg import LiveJpegWriter
 from .color_corr import FloorColorCorrector
 from . import config as C
@@ -421,6 +422,8 @@ class PPRuntime:
         self.frame_grabber = None
         self.video_writer  = None
         self.bev_recorder  = None   # BEV limpio cada frame (REC_BEV_CLEAN), ver bev_recorder.py
+        self.cam_recorder  = None   # cuadro de cámara limpio (REC_CAM_CLEAN), ver cam_recorder.py
+        self._proc_idx     = 0
         self.record_count  = 0
         self.cam_frame_count = 0
         self._cam_writer = None
@@ -1479,6 +1482,9 @@ class PPRuntime:
         if self.bev_recorder is not None:
             self.bev_recorder.stop()
             self.bev_recorder = None
+        if self.cam_recorder is not None:
+            self.cam_recorder.stop()
+            self.cam_recorder = None
         print(f"[REC] Grabación cortada: {float(quieto_s):.0f} s sin moverse "
               f"({self.record_count} frames).", flush=True)
         self._run_log_close()
@@ -1505,6 +1511,22 @@ class PPRuntime:
             rl.close()
             self._run_log = False
             print(f"[REC] Telemetría de la corrida cerrada ({rl._n} estados)", flush=True)
+
+    def _cam_rec_step(self, frame, positions) -> None:
+        """Cuadro de cámara limpio (corregido de color, sin HUD) con margen de ±REC_CAM_MARGIN.
+        Opt-in REC_CAM_CLEAN; solo mientras el .avi se graba."""
+        if (not getattr(C, "REC_CAM_CLEAN", False) or not self.cfg.record_orillas
+                or getattr(self, "video_writer", None) is None or getattr(self, "_rec_fin", False)):
+            return
+        if self.cam_recorder is None:
+            _cp = self.output_file.with_name(self.output_file.stem + "_cam.bin")
+            self.cam_recorder = CamRecorder(
+                str(_cp), quality=int(getattr(C, "REC_CAM_JPEG_QUALITY", 85)),
+                margin=int(getattr(C, "REC_CAM_MARGIN", 3)))
+            print(f"[REC] cámara limpia en {_cp}", flush=True)
+        self._proc_idx += 1
+        has_color = bool(positions.get("Red") or positions.get("Green"))
+        self.cam_recorder.step(self._proc_idx, frame, has_color)
 
     def _maybe_record(self, frame: np.ndarray, fps: float,
                       bev: np.ndarray | None = None):
@@ -1730,6 +1752,7 @@ class PPRuntime:
                 (z := estimate_height(self.bev, box, frame.shape)) is not None
                 and abs(z-50) <= C.SURPRISE_HEIGHT_TOL_MM)
         processed_frame, positions = self.vision.detect_on(frame)
+        self._cam_rec_step(frame, positions)   # cuadro limpio antes del HUD (REC_CAM_CLEAN)
         visible_positions = positions
         surprise_height_scale = {}
         if self.surprise is not None:
@@ -2838,6 +2861,8 @@ class PPRuntime:
                 self.video_writer.stop()
             if self.bev_recorder is not None:
                 self.bev_recorder.stop()
+            if self.cam_recorder is not None:
+                self.cam_recorder.stop()
             self._run_log_close()
             cv2.destroyAllWindows()
             self.serial_link.close()

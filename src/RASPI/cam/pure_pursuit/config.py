@@ -1108,6 +1108,11 @@ LINE_HORIZ_FALLBACK_MIN_Y = 285.0  # sin curva ni recta: horizontal solo en la b
 # apagarlo cuando ya no haga falta.
 REC_BEV_CLEAN        = True
 REC_BEV_JPEG_QUALITY = 95
+# Cuadro de cámara LIMPIO (corregido de color, sin HUD) -> orillasNNN_cam.bin, ver cam_recorder.py.
+# Opt-in: apagado por defecto. Solo graba cuadros con rojo o verde en vista y ±REC_CAM_MARGIN cuadros.
+REC_CAM_CLEAN        = False
+REC_CAM_JPEG_QUALITY = 85
+REC_CAM_MARGIN       = 3
 # Cortar el .avi y el _bev.bin cuando el carro ya se movió y luego lleva esto sin moverse
 # (pose px/py del ACK, umbral REC_STOP_MOV_MM). Antes grababa hasta parar el servicio
 # (orillas62: 209 MB). Quieto máximo dentro de una corrida: 2.0 s (62, maniobra del park). None = nunca.
