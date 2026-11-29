@@ -85,3 +85,18 @@ def test_line_vote_ignores_unseen_or_dead_reckoned():
         rm = _rm(o)
         rm._line_vote(_Dm(), pose)
         assert rm._line_d == []
+
+
+def test_fitted_line_vote_checks_parking_range(monkeypatch):
+    from pure_pursuit.start_fix import StartFix
+
+    rm = _rm(None)
+    rm.fix = StartFix("W", "CCW", W.PARK_W_MAX)
+    lower = W.PARK_W_MIN - W.PARK_W_MAX
+    assert rm._line_vote_append(lower - 35, "linea")  # bandera apagada
+    monkeypatch.setattr(C, "ROUTE_FIX_FIT_MARGIN_MM", 25)
+    assert not rm._line_vote_append(lower - 35, "linea")
+    assert not rm._line_vote_append(26, "linea")
+    assert rm._line_vote_append(lower - 25, "linea")
+    assert rm._line_vote_append(lower - 35, "azul")
+    assert rm._line_d == [lower - 35, lower - 25, lower - 35]

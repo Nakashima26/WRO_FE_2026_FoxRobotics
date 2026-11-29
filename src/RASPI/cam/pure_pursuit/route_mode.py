@@ -1867,6 +1867,10 @@ class RouteMode:
 
     def _line_vote_append(self, d: float, src: str) -> bool:
         d = float(d)
+        margin = C.ROUTE_FIX_FIT_MARGIN_MM
+        if (margin is not None and src == "linea" and self.fix is not None
+                and not PARK_W_MIN - margin <= self.fix.w0_guess + d <= PARK_W_MAX + margin):
+            return False
         if getattr(C, "ROUTE_FIX_LINE_VOTE_REJECT", False):
             pix = [self._line_d[i] for i, s in enumerate(self._line_vote_src) if s == "pix"]
             if src == "recta" and pix:
@@ -2104,8 +2108,9 @@ class RouteMode:
         d, info = res
         if getattr(C, "ROUTE_FIX_PIX_AT_INICIO", False) and not self.fixed and not self._pix_inicio_vote_ok(d):
             return
-        self._line_vote_append(d, "linea")
-        print(f"[FIXVOTE] linea d={d:+.0f} {info} pose=({pose[0]:.0f},{pose[1]:.0f},{pose[2]:.1f})", flush=True)
+        accepted = self._line_vote_append(d, "linea")
+        print(f"[FIXVOTE] linea d={d:+.0f} {info} pose=({pose[0]:.0f},{pose[1]:.0f},{pose[2]:.1f})"
+              f"{'' if accepted else ' rechazada por rango del cajón'}", flush=True)
 
     def _line_ok(self, d: float) -> bool:
         """La cinta no contradice a los ToF: en ±ROUTE_FIX_WIN_MM de su δ el histograma de los

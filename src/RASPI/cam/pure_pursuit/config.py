@@ -1601,6 +1601,7 @@ ROUTE_FIX_PILLAR_PAIR = False
 # 3-4 votos: +170 y estacionó), y el ESP tomó el estacionamiento ya al lado de la madera. Gemelo (8 semillas,
 # [PRUEBA]): los votos de la línea quedan a ~+40 de la verdad y entre sí a ±15; la media del sonar a 100-300.
 ROUTE_FIX_LINE_MIN = 1
+ROUTE_FIX_FIT_MARGIN_MM = None  # margen del voto de recta ajustada fuera del rango físico del cajón
 ROUTE_FIX_FORCE_WAIT_LINE_N = 0   # >0: un arranque forzado espera N votos de línea consistentes (o azul) hasta los topes de _force_wait
 ROUTE_FIX_BLUE_EARLY_N = 0   # >0: N votos azules consecutivos (span <= EARLY_SPAN_MM) fijan el arranque sin esperar DECIDE_N
 ROUTE_FIX_BLUE_EARLY_SPAN_MM = 30.0
