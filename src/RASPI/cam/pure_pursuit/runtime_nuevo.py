@@ -1461,6 +1461,15 @@ class PPRuntime:
             print(f"[CAM-CHECK] FALLA intento {intento}: {why} -> reabro la cámara.", flush=True)
             self._reopen_camera()
 
+    def _ack_reciente(self) -> str | None:
+        """El ultimo ACK:V2 recibido. try_readline da el ultimo renglon, que en el parking suele ser
+        un PL/PEV del log (471: la grabacion se corto en plena maniobra por eso)."""
+        a = getattr(self, "_prev_ack", None)
+        if a and a.startswith("ACK:V2"):
+            return a
+        t = getattr(self, "_tele_ack", None)
+        return t[1] if t else a
+
     def _rec_cortado(self, ack: str | None) -> bool:
         """True cuando ya se cortó la grabación: el carro se movió y luego lleva
         REC_STOP_QUIETO_S sin moverse (o sin ACK). Antes seguía grabando hasta
@@ -1472,7 +1481,7 @@ class PPRuntime:
             return False
         now = time.monotonic()
         # PARK_TEST_GUIADO (pkf 60/61): el carro se mueve a mano y parado; se graba hasta que salga de esas fases.
-        if ack and (",pkf=60" in ack or ",pkf=61" in ack):
+        if ack and re.search(r",pkf=(5\d|6[01]|70)(?:[,.]|$)", ack):   # parking guiado (60/61/70/50-59): grabar toda la maniobra
             self._rec_t_mov = now
             return False
         # Movimiento por la pose del encoder (px/py del ACK; vel= llega siempre en 0).
@@ -2787,7 +2796,7 @@ class PPRuntime:
                 # o ventana. Armarlo en TODOS costaba ~14 ms/frame (~18% del loop a 14 fps). Los
                 # 'want_*' espian los contadores SIN incrementarlos (_maybe_record/_write_cam_frame
                 # los incrementan igual que antes), asi que el frame que se escribe es el mismo.
-                _do_rec = (should_record is None or should_record()) and not self._rec_cortado(getattr(self, "_prev_ack", None))
+                _do_rec = (should_record is None or should_record()) and not self._rec_cortado(self._ack_reciente())
                 _want_cam = ((self.cam_frame_count + 1) % max(1, self.cfg.cam_frame_every_n)) == 0
                 _want_rec = (_do_rec and self.cfg.record_orillas
                              and ((self.record_count + 1) % max(1, self.cfg.record_every_n)) == 0)
