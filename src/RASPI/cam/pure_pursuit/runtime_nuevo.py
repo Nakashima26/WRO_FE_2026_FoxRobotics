@@ -1468,6 +1468,10 @@ class PPRuntime:
         if not quieto_s or not self.cfg.record_orillas:
             return False
         now = time.monotonic()
+        # PARK_TEST_GUIADO (pkf 60/61): el carro se mueve a mano y parado; se graba hasta que salga de esas fases.
+        if ack and (",pkf=60" in ack or ",pkf=61" in ack):
+            self._rec_t_mov = now
+            return False
         # Movimiento por la pose del encoder (px/py del ACK; vel= llega siempre en 0).
         pos = None
         if ack and "px=" in ack and "py=" in ack:
