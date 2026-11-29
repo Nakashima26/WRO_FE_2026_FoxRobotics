@@ -2093,6 +2093,15 @@ PARK_AJ float PARK_R_EXTRA_MAX_MM = 80.0f;
 PARK_AJ float PARK_R_SEP_CERCA_MM = 250.0f;  // (con la recta por profundidad, solo para muy pegado)  // abajo de esto: girar menos en el tramo 1
 PARK_AJ float PARK_R_T1_POR_CM    = 2.0f;    // grados menos por cm de separacion de menos
 PARK_AJ float PARK_R_T1_MIN_DEG   = 40.0f;
+// La reversa contraria endereza 0.34 grados/mm (499-505) y corta por ToF trasero a ~150-160 mm: termina en
+// (angulo al iniciarla) - 0.34*mm. La recta se tuerce mas entre mas larga (55 mm -> +4.6..6.3, 90-138 -> +7.3..7.9):
+// 503-505 (recta 90-138) llegaban a 68 grados y quedaban a 14-18 (acomodo termina pegado enfrente); 501/502 a 66 -> 9-12.
+// El tramo 1 corta en TH0_OBJ - deriva esperada de la recta (deriva = A + K*mm, tope MAX).
+PARK_AJ float PARK_R_TH0_OBJ_DEG  = 66.0f;
+PARK_AJ float PARK_R_DERIVA_A     = 3.0f;
+PARK_AJ float PARK_R_DERIVA_K     = 0.05f;   // grados por mm de recta
+PARK_AJ float PARK_R_DERIVA_MAX   = 8.0f;
+PARK_AJ float PARK_R_RECTA_DY_MM  = 0.91f;   // dy por mm de la recta (~66 grados)
 float parkRSep = -1.0f, parkRT1 = 61.0f, parkRExtra0 = 0.0f;
 // Pose por encoder + BNO desde la bajada de la madera 2: x a lo largo (+ adelante), y hacia la isla (+).
 // La reversa recta corta en x <= PARK_R_X0_MM: el corte por ToF trasero (170) dejaba siempre x0 ~ -35..-47 (473-498)
@@ -3420,7 +3429,7 @@ int parkPLogEdad(int i) {
 }
 void parkPLog() {
   if (!PARK_PLOG) return;
-  if (!(parkFase == 60 || parkFase == 61 || parkFase == 70 || (parkFase >= 50 && parkFase <= 59))) return;
+  if (!(parkFase == 60 || parkFase == 61 || parkFase == 62 || parkFase == 70 || (parkFase >= 50 && parkFase <= 59))) return;
   if (millis() - parkPLogMs < PARK_PLOG_MS) return;
   parkPLogMs = millis();
   char b[160];
@@ -3476,6 +3485,20 @@ void parkCerrarCentrando(const char *motivo, float th) {
   parkCentrarMotivo = motivo; parkCentrarDir = 0;
   motorCoast(); escribirServo(centroServo);
   parkFase = 43; parkFaseMs = millis(); parkOdom0 = odomMm;
+}
+
+// Centrado del modo guiado (503-505 terminaban alineados pero cargados enfrente: tF 2-46 / tB 55-79):
+// volante al centro y mover la mitad de (tF - tB) con los ToF directos.
+PARK_AJ bool  PARK_G_CENTRAR        = true;
+PARK_AJ float PARK_G_CENTRAR_TOL_MM = 8.0f;    // |tF - tB - OFF| que ya cuenta como centrado
+PARK_AJ float PARK_G_CENTRAR_OFF_MM = 0.0f;    // tF - tB objetivo
+PARK_AJ int   PARK_G_CENTRAR_MIN_MM = 25;      // corta si el ToF del lado al que va baja a esto
+PARK_AJ float PARK_G_CENTRAR_TH_MAX = 5.0f;    // mas chueco no centra (el tramo recto se mete de lado)
+void parkCentrarGuiado(const char *motivo, float th) {
+  if (!PARK_G_CENTRAR || fabsf(th) > PARK_G_CENTRAR_TH_MAX) { finalizarPark(motivo); return; }
+  parkCentrarMotivo = motivo; parkCentrarDir = 0;
+  motorCoast(); escribirServo(centroServo);
+  parkFase = 62; parkFaseMs = millis(); parkOdom0 = odomMm;
 }
 
 // Lado de la pared del lote (true = izquierda). El lote SIEMPRE está en la pared
@@ -7895,9 +7918,20 @@ void loop() {
             if (parkRSepN >= 2) {
               parkRExtra0 = 0.0f;
               parkRY0 = constrain(parkRSep - PARK_R_D_MM, PARK_R_Y0_MIN_MM, PARK_R_Y0_MAX_MM);
-              parkRXs = PARK_R_X0_MM + PARK_R_DX_EXT_MM + PARK_R_K_RECTA * max(0.0f, parkRY0 - PARK_R_DY_EXT_MM);
-              parkRT1 = PARK_S_T1 - PARK_R_T1_ANT_DEG - max(0.0f, (PARK_R_SEP_CERCA_MM - parkRSep) * 0.1f * PARK_R_T1_POR_CM);
-              parkRT1 = max(parkRT1, PARK_R_T1_MIN_DEG);
+              // T1 segun la deriva esperada de la recta; el arco del tramo 1 (radio fijo) escala dx/dy con T1.
+              const float t1Base = PARK_S_T1 - PARK_R_T1_ANT_DEG;
+              const float sB = sinf(t1Base * DEG_TO_RAD), cB = 1.0f - cosf(t1Base * DEG_TO_RAD);
+              float dy1 = PARK_R_DY_EXT_MM, dx1 = PARK_R_DX_EXT_MM;
+              for (int it = 0; it < 2; it++) {
+                const float lRecta = max(0.0f, parkRY0 - dy1) / PARK_R_RECTA_DY_MM;
+                const float deriva = min(PARK_R_DERIVA_A + PARK_R_DERIVA_K * lRecta, PARK_R_DERIVA_MAX);
+                parkRT1 = min(t1Base, PARK_R_TH0_OBJ_DEG - deriva)
+                          - max(0.0f, (PARK_R_SEP_CERCA_MM - parkRSep) * 0.1f * PARK_R_T1_POR_CM);
+                parkRT1 = max(parkRT1, PARK_R_T1_MIN_DEG);
+                dx1 = PARK_R_DX_EXT_MM * sinf(parkRT1 * DEG_TO_RAD) / sB;
+                dy1 = PARK_R_DY_EXT_MM * (1.0f - cosf(parkRT1 * DEG_TO_RAD)) / cB;
+              }
+              parkRXs = PARK_R_X0_MM + dx1 + PARK_R_K_RECTA * max(0.0f, parkRY0 - dy1);
             }
           }
         }
@@ -9380,6 +9414,36 @@ void loop() {
       }
 
       // ── Fase 43: centrado final recto entre las maderas (ver PARK_PL_CENTRAR) ──
+      if (parkFase == 62) {
+        escribirServo(centroServo);
+        if (parkCentrarDir == 0) {
+          motorCoast();
+          if (millis() - parkFaseMs < (unsigned long)PARK_PL_PAUSA_MS) break;   // que pare y el volante llegue al centro
+          const int tf = tofMm[3], tb = tofMm[2];
+          const float err = (float)(tf - tb) - PARK_G_CENTRAR_OFF_MM;   // >0: sobra adelante
+          if (tf <= 0 || tb <= 0 || tf > 250 || tb > 250 || fabsf(err) <= PARK_G_CENTRAR_TOL_MM) {
+            parkPEv("CENTRAR ya"); finalizarPark(parkCentrarMotivo); break;
+          }
+          parkCentrarDir = err > 0.0f ? 1 : -1; parkCentrarMm = fabsf(err) * 0.5f;
+          char m[40]; snprintf(m, sizeof(m), "CENTRAR %s %d", parkCentrarDir > 0 ? "ADE" : "REV", (int)lroundf(parkCentrarMm));
+          parkPEv(m);
+          parkFaseMs = millis(); parkOdom0 = odomMm;
+          break;
+        }
+        if (parkCentrarDir > 0) motorAdelante(); else motorReversa();
+        parkArranquePwm = PARK_PL_ARRANQUE_PWM; parkPisoMov = PARK_PL_PISO_RECTO;
+        setMotor(parkCentrarDir > 0 ? PARK_PL_PWM_FWD : PARK_PL_PWM_REV);
+        parkArranquePwm = 0; parkPisoMov = 0;
+        const float v = fabsf(encVelMmS);
+        const char *why = nullptr;
+        if (parkRecorridoMm() >= parkCentrarMm - v * 0.10f) why = "CENTRAR mm";
+        else if (parkCentrarDir > 0 && tofMm[3] > 0 && tofMm[3] <= PARK_G_CENTRAR_MIN_MM) why = "CENTRAR tF";
+        else if (parkCentrarDir < 0 && tofMm[2] > 0 && tofMm[2] <= PARK_G_CENTRAR_MIN_MM) why = "CENTRAR tB";
+        else if (millis() - parkFaseMs >= (unsigned long)PARK_PL_CENTRAR_MS) why = "CENTRAR tiempo";
+        if (why) { motorCoast(); parkPEv(why); finalizarPark(parkCentrarMotivo); }
+        break;
+      }
+
       if (parkFase == 43) {
         escribirServo(centroServo);
         if (parkCentrarDir == 0) {
@@ -9608,8 +9672,8 @@ void loop() {
           parkSLeg++; parkSMov = false; parkSPausa = PARK_PL_PAUSA_MS; parkFaseMs = millis(); parkOdom0 = odomMm;
           if (parkSLeg == 2 && !PARK_S_INT) parkSLeg = 3;
           parkFase = 50 + min(parkSLeg, 9);
-          if (parkSLeg >= 3 && fabsf(th) <= PARK_S_TOK) { if (parkGSesion) finalizarPark("SIMPLE alineado"); else parkCerrarCentrando("SIMPLE alineado", th); break; }
-          if (parkSLeg >= 3 + PARK_S_LEGS) { if (parkGSesion) finalizarPark("SIMPLE tramos agotados"); else parkCerrarCentrando("SIMPLE tramos agotados", th); break; }
+          if (parkSLeg >= 3 && fabsf(th) <= PARK_S_TOK) { if (parkGSesion) parkCentrarGuiado("SIMPLE alineado", th); else parkCerrarCentrando("SIMPLE alineado", th); break; }
+          if (parkSLeg >= 3 + PARK_S_LEGS) { if (parkGSesion) parkCentrarGuiado("SIMPLE tramos agotados", th); else parkCerrarCentrando("SIMPLE tramos agotados", th); break; }
         }
         break;
       }
