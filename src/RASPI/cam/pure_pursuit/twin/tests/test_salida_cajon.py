@@ -42,3 +42,18 @@ def test_lata_lejos_no_decide():
     for _ in range(5):
         s.update(ACK_I, [_foot(800.0, 450.0, "Red")])
     assert s.side == 0
+
+
+def test_un_asiento_junta_votos_partidos(monkeypatch):
+    # orillas513: la T2 verde (~290 mm) caía entre dos bins de 200 y los votos se partían.
+    pies = [_foot(150.0, -450.0, "Green"), _foot(250.0, -450.0, "Green"), _foot(150.0, -450.0, "Green")]
+    monkeypatch.setattr(C, "SALIDA_UN_ASIENTO", False, raising=False)
+    s = SalidaCajon()
+    for p in pies:
+        s.update(ACK_I, [p])
+    assert s.side == 0
+    monkeypatch.setattr(C, "SALIDA_UN_ASIENTO", True, raising=False)
+    s = SalidaCajon()
+    for p in pies:
+        s.update(ACK_I, [p])
+    assert s.side == 2

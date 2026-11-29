@@ -90,7 +90,9 @@ class SalidaCajon:
             if not (SALIDA_ALONG_MIN_MM <= x <= SALIDA_ALONG_MAX_MM
                     and SALIDA_LAT_MIN_MM <= abs(y) <= SALIDA_LAT_MAX_MM):
                 continue
-            key = (int(round(x / SALIDA_BIN_MM)), 1 if y > 0 else -1)
+            # SALIDA_UN_ASIENTO: en la ventana solo cabe un asiento por lado (CCW T2 ~270, CW X1 ~440); con bins de 200 la
+            # T2 en ~300 partía los votos entre dos bins y la decisión llegaba tarde (orillas513: verde W/T2 empujado al salir).
+            key = (0 if getattr(C, "SALIDA_UN_ASIENTO", False) else int(round(x / SALIDA_BIN_MM)), 1 if y > 0 else -1)
             v = self._votes.setdefault(key, {"Red": 0, "Green": 0})
             v[color] += 1
         # La más cercana a lo largo de la recta con mayoría clara decide.
