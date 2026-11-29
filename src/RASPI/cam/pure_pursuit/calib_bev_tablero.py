@@ -112,6 +112,63 @@ def solve_pose(obj, img, K):
     return best
 
 
+def tune_pose(caps, K, rv0, tv0, square_mm, sig_px=0.7, sig_d_mm=8.0, sig_lat_mm=8.0, sig_ang_deg=2.0,
+              fit_square=True):
+    """Ajuste fino (11-29): además de la pose de la cámara deja moverse un poco cada tablero (adelante,
+    lado y giro respecto a lo medido) y el tamaño real del cuadro (impresoras escalan la hoja).
+
+    Mínimos cuadrados con priors: píxeles (sig_px) contra las medidas a mano (sig_*). Así una `d` mal
+    medida por 1-2 cm ya no tuerce la pose: el ajuste la corrige y lo reporta. La posición absoluta del
+    carro queda amarrada por el promedio de las medidas.
+
+    caps: [{"img": (N,2) px, "d": mm, "lat": mm, "shape": (rows, cols)}]
+    """
+    from scipy.optimize import least_squares
+    locs, imgs = [], []
+    for c in caps:
+        r, cc = c["shape"]
+        jj, ii = np.meshgrid(np.arange(cc), np.arange(r))
+        locs.append(np.stack([(jj - (cc - 1) / 2.0).ravel(), ii.ravel()], axis=1).astype(np.float64))
+        imgs.append(np.asarray(c["img"], np.float64))
+    n = len(caps)
+
+    def floor_pts(p):
+        s = square_mm * (1.0 + p[6])
+        out = []
+        for k, c in enumerate(caps):
+            dx, dy, th = p[7 + 3 * k: 10 + 3 * k]
+            u, v = locs[k][:, 0] * s, locs[k][:, 1] * s
+            ct, st = math.cos(th), math.sin(th)
+            out.append(np.stack([c["lat"] + dx + ct * u - st * v,
+                                 C.FRONT_OVERHANG_MM + c["d"] + dy + st * u + ct * v], axis=1))
+        return out
+
+    def resid(p):
+        rv, tv = p[0:3], p[3:6]
+        res = []
+        for fp, im in zip(floor_pts(p), imgs):
+            pr, _ = cv2.projectPoints(np.column_stack([fp, np.zeros(len(fp))]), rv, tv, K, None)
+            res.append(((pr.reshape(-1, 2) - im) / sig_px).ravel())
+        pri = p[7:].reshape(n, 3) / np.array([sig_lat_mm, sig_d_mm, math.radians(sig_ang_deg)])
+        res.append(pri.ravel())
+        res.append([p[6] / (0.05 if fit_square else 1e-6)])
+        return np.concatenate(res)
+
+    p0 = np.concatenate([np.ravel(rv0), np.ravel(tv0), [0.0], np.zeros(3 * n)])
+    sol = least_squares(resid, p0, method="lm" if len(p0) < len(resid(p0)) else "trf", x_scale="jac")
+    p = sol.x
+    fps = floor_pts(p)
+    err = []
+    for fp, im in zip(fps, imgs):
+        pr, _ = cv2.projectPoints(np.column_stack([fp, np.zeros(len(fp))]), p[0:3], p[3:6], K, None)
+        err.append(np.linalg.norm(pr.reshape(-1, 2) - im, axis=1))
+    per = [{"d": c["d"], "d_fit": round(c["d"] + float(p[8 + 3 * k]), 1), "dd": round(float(p[8 + 3 * k]), 1),
+            "dlat": round(float(p[7 + 3 * k]), 1), "dang_deg": round(math.degrees(float(p[9 + 3 * k])), 2),
+            "err_px": round(float(err[k].mean()), 2)} for k, c in enumerate(caps)]
+    return {"rv": p[0:3].reshape(3, 1), "tv": p[3:6].reshape(3, 1), "square_mm": square_mm * (1.0 + p[6]),
+            "err_px": np.concatenate(err), "floor": np.vstack(fps), "per": per}
+
+
 def pose_report(rv, tv):
     R, _ = cv2.Rodrigues(rv)
     center = (-R.T @ tv).reshape(3)

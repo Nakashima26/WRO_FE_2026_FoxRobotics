@@ -344,7 +344,7 @@ def cam_api(op: str, b: dict) -> dict:
     if op == "clear":
         return {"ok": True, "captures": CC.clear(bool(b.get("last")))}
     if op == "fit":
-        return CC.fit(cv2.imread(RAW_SNAP_PATH), CC.current_H(C.CALIB_FILE))
+        return CC.fit(cv2.imread(RAW_SNAP_PATH), CC.current_H(C.CALIB_FILE), bool(b.get("tune", True)))
     if op in ("save", "undo"):
         msg = CC.save(C.CALIB_FILE) if op == "save" else CC.undo(C.CALIB_FILE)
         if b.get("restart") and not msg.startswith(("primero", "no hay")):

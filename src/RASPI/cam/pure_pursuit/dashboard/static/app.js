@@ -1345,15 +1345,17 @@ $("#btn-cam-pop").onclick =async () => { try { camCaps((await api("/api/cam/clea
 $("#btn-cam-clear").onclick = async () => { try { camCaps((await api("/api/cam/clear", {})).captures); } catch (e) { toast(e.message, true); } };
 $("#btn-cam-fit").onclick = async () => {
   try {
-    const r = await api("/api/cam/fit", {});
+    const r = await api("/api/cam/fit", { tune: $("#cam-tune").checked });
     if (!r.ok) return toast(r.error, true);
-    const p = r.pose;
+    const p = r.pose, tu = r.tune;
     $("#cam-warn").innerHTML = (r.warnings || []).map((w) => `<p class="bad small">⚠ ${w}</p>`).join("");
     $("#cam-res").innerHTML = [
       ["Esquinas / capturas", `${r.n} / ${r.captures}`],
       ["Tramo cubierto (adelante)", `${r.fwd_span_mm[0]}–${r.fwd_span_mm[1]} mm`],
       ["Error nuevo en el tablero", `${r.err_mm[0]} mm medio · ${r.err_mm[1]} máx (${r.err_px[0]} px)`],
-      ["Error de la calibración ACTUAL", r.current_err_mm ? `${r.current_err_mm[0]} mm medio · ${r.current_err_mm[1]} máx` : "—"],
+      ...(tu ? [["Sin ajuste fino", `${tu.err_px_sin[0]} px medio · ${tu.err_px_sin[1]} máx`],
+                ["Cuadro según el ajuste", `${tu.square_mm} mm`]] : []),
+      ["Error de la calibración ACTUAL",r.current_err_mm ? `${r.current_err_mm[0]} mm medio · ${r.current_err_mm[1]} máx` : "—"],
       ["Altura de la cámara", `${fmt(p.height_mm, 1)} mm`],
       ["Inclinación (hacia abajo)", `${fmt(p.tilt_deg, 2)}°`],
       ["Giro (yaw, + derecha)", `${fmt(p.yaw_deg, 2)}°`],
@@ -1361,6 +1363,10 @@ $("#btn-cam-fit").onclick = async () => {
       ["Adelante del eje trasero", `${fmt(p.fwd_from_rear_axle_mm, 0)} mm`],
       ["A la derecha del centro", `${fmt(p.right_mm, 0)} mm`],
     ].map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("");
+    $("#cam-tune-tbl").innerHTML = tu
+      ? "<tr><th>captura d</th><th>d según ajuste</th><th>corrido</th><th>giro</th><th>error</th></tr>" +
+        tu.per.map((c) => `<tr><td>${c.d}</td><td>${c.d_fit} (${c.dd >= 0 ? "+" : ""}${c.dd})</td><td>${c.dlat} mm</td><td>${c.dang_deg}°</td><td>${c.err_px} px</td></tr>`).join("")
+      : "";
     $("#cam-far").innerHTML = (r.far_vs_current || []).length
       ? "<tr><th>punto (adelante, lado)</th><th>actual vs nueva</th></tr>" +
         r.far_vs_current.map((f) => `<tr><td>${f.fwd} mm, ${f.lat}</td><td>${f.d_mm} mm</td></tr>`).join("") : "";

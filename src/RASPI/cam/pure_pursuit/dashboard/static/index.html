@@ -267,9 +267,11 @@
 
     <div class="card">
       <div class="card-h">Resultado <span class="muted">(pose física de la cámara)</span></div>
-      <div class="row"><button id="btn-cam-fit">Calcular</button></div>
+      <div class="row"><button id="btn-cam-fit">Calcular</button>
+        <label class="small"><input type="checkbox" id="cam-tune" checked> ajuste fino (corrige un poco cada <i>d</i>, el giro del tablero y el tamaño del cuadro)</label></div>
       <div id="cam-warn"></div>
       <table class="kv" id="cam-res"></table>
+      <table class="tbl" id="cam-tune-tbl"></table>
       <table class="tbl" id="cam-far"></table>
       <figure style="margin:8px 0 0"><img id="cam-bev" style="width:100%;max-width:400px;border-radius:6px;background:#000;min-height:80px">
         <figcaption class="muted small">BEV con la calibración nueva: rejilla cada 10 cm (amarillo cada 50), puntos rojos = esquinas medidas. Las líneas del tablero deben verse rectas y cuadradas.</figcaption></figure>

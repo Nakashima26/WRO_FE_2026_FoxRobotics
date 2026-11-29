@@ -30,8 +30,35 @@ import numpy as np
 
 from .. import config as C
 
-CAPTURES: list[dict] = []     # {floor: (N,2) mm, img: (N,2) px, d: mm, lat: mm, n}
+CAPTURES: list[dict] = []     # {floor: (N,2) mm, img: (N,2) px, d: mm, lat: mm, n, shape, sq}
 _LAST: dict = {}              # último ajuste (para guardar)
+# Las capturas sobreviven a un reinicio del dashboard (se pierden al apagar la Pi: /dev/shm).
+_CAPS_FILE = os.environ.get("FOX_CAM_CAPS", "/dev/shm/wro_cam_caps.json")
+
+
+def _persist() -> None:
+    import json
+    try:
+        with open(_CAPS_FILE + ".tmp", "w") as fh:
+            json.dump([{k: (v.tolist() if isinstance(v, np.ndarray) else v) for k, v in c.items()} for c in CAPTURES], fh)
+        os.replace(_CAPS_FILE + ".tmp", _CAPS_FILE)
+    except OSError:
+        pass
+
+
+def _restore() -> None:
+    import json
+    try:
+        with open(_CAPS_FILE) as fh:
+            for c in json.load(fh):
+                c["floor"], c["img"] = np.asarray(c["floor"], np.float64), np.asarray(c["img"], np.float64)
+                if "shape" in c:
+                    CAPTURES.append(c)
+    except (OSError, ValueError):
+        pass
+
+
+_restore()
 
 
 def _lens():
@@ -62,8 +89,10 @@ def detect(img: np.ndarray, cols: int, rows: int, square_mm: float, d_mm: float,
         return {"ok": False, "error": f"no encontré un tablero de {cols}x{rows} esquinas internas. "
                                       "Revisa que se vea completo, plano y sin reflejos."}
     floor = TB.floor_grid(g.shape, square_mm, d_mm).reshape(-1, 2) + np.array([float(lat_mm), 0.0])
-    cap = {"floor": floor, "img": g.reshape(-1, 2).astype(np.float64), "d": float(d_mm), "lat": float(lat_mm), "n": len(floor)}
+    cap = {"floor": floor, "img": g.reshape(-1, 2).astype(np.float64), "d": float(d_mm), "lat": float(lat_mm), "n": len(floor),
+           "shape": [int(g.shape[0]), int(g.shape[1])], "sq": float(square_mm)}
     CAPTURES.append(cap)
+    _persist()
     vis = img.copy()
     cv2.drawChessboardCorners(vis, (g.shape[1], g.shape[0]), g.reshape(-1, 1, 2).astype(np.float32), True)
     p0 = tuple(int(v) for v in g[0, 0])
@@ -125,11 +154,12 @@ def clear(last_only: bool = False) -> list[dict]:
         CAPTURES.pop()
     elif not last_only:
         CAPTURES.clear()
+    _persist()
     _LAST.clear()
     return summary()
 
 
-def fit(snap: np.ndarray | None, current_H: np.ndarray | None) -> dict:
+def fit(snap: np.ndarray | None, current_H: np.ndarray | None, tune: bool = True) -> dict:
     if not CAPTURES:
         return {"ok": False, "error": "sin capturas: pon el tablero y presiona Detectar"}
     K, sig = _lens()
@@ -142,6 +172,13 @@ def fit(snap: np.ndarray | None, current_H: np.ndarray | None) -> dict:
         err_px, rv, tv = TB.solve_pose(floor, img, K)
     except RuntimeError as e:
         return {"ok": False, "error": str(e)}
+    err_px_raw = err_px
+    tuned = None
+    sqs = {c.get("sq", 25.0) for c in CAPTURES}
+    if tune and len(sqs) == 1:
+        # Ajuste fino: cada tablero se puede mover un poco de lo medido + tamaño real del cuadro.
+        tuned = TB.tune_pose(CAPTURES, K, rv, tv, sqs.pop())
+        rv, tv, err_px, floor = tuned["rv"], tuned["tv"], tuned["err_px"], tuned["floor"]
     pose = TB.pose_report(rv, tv)
     R, _ = cv2.Rodrigues(rv)
     Hf = K @ np.column_stack([R[:, 0], R[:, 1], tv.ravel()])      # piso (mm) -> imagen
@@ -153,6 +190,17 @@ def fit(snap: np.ndarray | None, current_H: np.ndarray | None) -> dict:
            "err_mm": [round(float(err_mm.mean()), 1), round(float(err_mm.max()), 1)],
            "fwd_span_mm": [round(float(floor[:, 1].min())), round(float(floor[:, 1].max()))],
            "warnings": []}
+    if tuned is not None:
+        out["tune"] = {"square_mm": round(float(tuned["square_mm"]), 2), "per": tuned["per"],
+                       "err_px_sin": [round(float(err_px_raw.mean()), 2), round(float(err_px_raw.max()), 2)]}
+        big = [p for p in tuned["per"] if abs(p["dd"]) > 15 or abs(p["dlat"]) > 15 or abs(p["dang_deg"]) > 3]
+        if big:
+            out["warnings"].append("el ajuste movió mucho " + ", ".join(f"la captura d={p['d']:.0f}" for p in big)
+                                   + ": vuelve a medirla o quítala")
+        sqs_val = float(CAPTURES[0].get("sq", 25.0))
+        if abs(tuned["square_mm"] / sqs_val - 1.0) > 0.02:
+            out["warnings"].append(f"el cuadro mide {tuned['square_mm']:.1f} mm según el ajuste, no {sqs_val:.1f}: "
+                                   "mídelo con regla (la impresora pudo escalar la hoja)")
     if current_H is not None:
         cur = np.linalg.norm(_img_to_floor(current_H, img) - floor, axis=1)
         out["current_err_mm"] = [round(float(cur.mean()), 1), round(float(cur.max()), 1)]
