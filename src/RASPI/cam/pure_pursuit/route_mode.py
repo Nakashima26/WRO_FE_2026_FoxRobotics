@@ -226,11 +226,21 @@ def _park_far_blocking_along(dm, free=()) -> float | None:
     return x * math.sin(hd) + y * math.cos(hd)
 
 
-def _final_box(plan_seats, parking, direction) -> list:
-    """[(along, asiento, color)] de las señales de la recta del cajón en sentido de carrera; la primera es la de entrada."""
+def _final_box(plan_seats, parking, direction):
+    """(entrada, libres) de la recta del cajón tras la vuelta 3. entrada = (along, color) del asiento de entrada
+    (T1 en CCW, T2 en CW; el primero que encuentra el carro) o None si está vacío; libres = las demás señales de la
+    recta (X1 y la lejana), que no obligan lado (orillas530: con solo W/X1 verde, X1 no es la entrada)."""
     sign = 1 if direction == "CW" else -1   # en sentido de carrera, T1 y T2 intercambian sus posiciones
-    return sorted((sign * (SEATS[seat][1] - OUTER_HALF_MM), seat, color)
-                  for (section, seat), color in plan_seats.items() if section == parking and seat in SEATS)
+    seat_in = "T2" if direction == "CW" else "T1"
+    entry, free = None, set()
+    for (section, seat), color in plan_seats.items():
+        if section != parking or seat not in SEATS:
+            continue
+        if seat == seat_in:
+            entry = (sign * (SEATS[seat][1] - OUTER_HALF_MM), color)
+        else:
+            free.add((section, seat))
+    return entry, free
 
 
 def _park_geom_flag(dm, tc, pose=None, pka=None) -> int:
@@ -1113,18 +1123,17 @@ class RouteMode:
             pk = _stall_far_along(dm.parking, dm.direction, self.park_w)
             hug = (float(C.ROUTE_FINAL_D_MM), pk - 304.0 - float(C.ROUTE_FINAL_LEAD_MM),
                    pk, float(C.ROUTE_FINAL_W))
-            # Tras la vuelta 3 solo la señal de ENTRADA de la recta del cajón (la primera en sentido de carrera) obliga
+            # Tras la vuelta 3 solo el asiento de ENTRADA de la recta del cajón (T1 en CCW, T2 en CW) obliga
             # su lado; las demás dan igual por qué lado se rebasan y se planean por el de la pared, donde va el hug
             # (orillas527/528: verde W/T2 en CCW obligaba a pasar por dentro, el carro nunca llegaba a la línea de la
             # pared y el ESP hacía la U). Sin lado (solo holgura) la DP las cortaba por dentro y el carro las tocaba
             # al ir a la pared (banco reglasB: 5/48).
-            box = _final_box(plan_seats, dm.parking, dm.direction)
-            if box:
-                free = {(dm.parking, seat) for _, seat, _ in box[1:]}
-                self._final_free = free
-                wall = "Red" if dm.direction == "CCW" else "Green"
-                plan_seats = {k: (wall if k in free else v) for k, v in plan_seats.items()}
-                first, _, color = box[0]
+            entry, free = _final_box(plan_seats, dm.parking, dm.direction)
+            self._final_free = free
+            wall = "Red" if dm.direction == "CCW" else "Green"
+            plan_seats = {k: (wall if k in free else v) for k, v in plan_seats.items()}
+            if entry is not None:
+                first, color = entry
                 inside = "Red" if dm.direction == "CW" else "Green"
                 if C.ROUTE_FINAL_AFTER_INSIDE and color == inside and pk - 280.0 - first >= 400.0:
                     # 280 mm reservados para detectar la madera y armar el escaneo.

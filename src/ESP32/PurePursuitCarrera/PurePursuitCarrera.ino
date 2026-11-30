@@ -2109,13 +2109,11 @@ float parkGOd0 = 0, parkGOdB1 = 0, parkGRef = 0, parkGErr = 0, parkGRumbo = 0;
 float parkGPared = -1.0f;   // lectura de pared reciente (EMA, solo pared limpia): las maderas se detectan RELATIVAS a esto
 float parkGBuf[15]; int parkGBufN = 0, parkGCnt = 0;   // escaneo de carrera: lecturas de pared (la pared = su mediana), lecturas seguidas
 float parkGAncOd = 0.0f, parkGAncAng = 0.0f; bool parkGQuieto = false;
-bool parkGReintento = false; float parkGTopeOd = 0.0f;   // replay fuera del cajon: una vuelta de la fase 60 hasta este tope
 // Carrera: desde la salida de la esquina 12 el ToF lateral busca las maderas con la ruta al volante (la ruta respeta las senales) y en la
 // madera 2 entra el replay de Erick (fase 70), como la prueba suelta. orillas522/524: el GEOM (44 -> reversa 42) tomaba la madera 1 por la 2.
 PARK_AJ int   PARK_CT_ON        = 1;
 PARK_AJ float PARK_CT_ANG_DEG   = 8.0f;     // |rumbo - carril| para contar lecturas antes de la madera 1 (despues el triple: 515/520 iban a 16-18 en el hueco)
 PARK_AJ float PARK_CT_M2_REL    = -120.0f;  // along - pka del eje trasero cuando el ToF ve la madera 2 (orillas515/516/520/524: -105..-128)
-PARK_AJ float PARK_CT_DENTRO_MM = 240.0f;   // fin del replay: ToF a la pared <= esto = dentro (real: 46-224 dentro; 522/524 fuera 251/382)
 // Fase 0 (tras la U o DIRECTO de respaldo): rumbo asentado = <= PARK_GT_ANG_DEG de cambio en cada tramo de PARK_GT_PASO_MM.
 PARK_AJ float PARK_GT_PASO_MM = 50.0f;
 PARK_AJ float PARK_GT_ANG_DEG = 6.0f;
@@ -3690,7 +3688,6 @@ void silRutaSeed() {
 // ── Entrada a ESTACIONANDO ───────────────────────────────────────────────────
 void iniciarEstacionando() {
   parkGHook = PARK_FINAL_GUIADO && FOX_TOF && FOX_ENCODER;   // entrada de frente: el escaneo arma el replay en la 2a madera
-  parkGReintento = false;
 #if defined(FOX_SIL)
   silPreParkSeed();
 #endif
@@ -3753,21 +3750,9 @@ void iniciarParkGuiado() {
   Serial.print(" tL="); Serial.print(l); Serial.print(" tR="); Serial.println(r);
   Serial.println("G cols: ms,fase,sub,od_mm,yaw_deg,servo,tL,tR,tB,tF,v");
 }
-// Carrera: el replay solo cierra dentro del cajon (ToF a la pared corto). Fuera: una vuelta de la prueba suelta (fase 60) desde ahi,
-// con tope antes de rebasar la senal lejana que tapa la pared (pgn).
-float alongSalidaMm();
+// Tras el replay de Erick siempre cierra, como la prueba suelta (el reescaneo fase 60 dejaba fuera entradas buenas: SIN MADERA 2 (tope)).
 void parkGFin(const char *why) {
-  const int r = tofMm[parkParedEsIzquierda ? 0 : 1];
-  if (PARK_CT_ON && !PARK_TEST_GUIADO && !parkGReintento && r > PARK_CT_DENTRO_MM) {
-    parkGReintento = true;
-    const float ref = parkRumboRef, al = alongSalidaMm(); const bool izq = parkParedEsIzquierda;
-    parkGTopeOd = (rutaTfOk && isfinite(rutaPgn) && rutaPgn > al) ? min(800.0f, rutaPgn - al) : 800.0f;
-    parkPEvf("FUERA r%d tope%d", r, (int)parkGTopeOd);
-    Serial.print("G fuera del cajon r="); Serial.print(r); Serial.print(" tope="); Serial.print(parkGTopeOd, 0); Serial.println(" -> escaneo otra vez (fase 60)");
-    iniciarParkGuiado();
-    parkParedEsIzquierda = izq; parkGRef = parkGRumbo = ref;
-    return;
-  }
+  parkPEvf("FIN r%d", tofMm[parkParedEsIzquierda ? 0 : 1]);   // ToF lateral final en los logs reales
   finalizarPark(why);
 }
 // Carrera: el 2o poste del escaneo es la bajada de la madera 2 (mismo punto que la 445). Arranca el replay 70 desde ahi.
@@ -8129,7 +8114,7 @@ void loop() {
             break;
           }
         }
-        if (!parar && od >= (parkGReintento ? parkGTopeOd : PARK_G_MAX_MM)) { parar = true; why = "SIN MADERA 2 (tope)"; }
+        if (!parar && od >= PARK_G_MAX_MM) { parar = true; why = "SIN MADERA 2 (tope)"; }
         if (parar && parkGSesion && !PARK_TEST_GUIADO) { finalizarPark(why); break; }   // carrera: sin volante a mano, cierra
         if (parar) {
           motorCoast(); parkGSrv = centroServo; escribirServo(centroServo);

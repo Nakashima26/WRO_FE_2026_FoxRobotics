@@ -18,9 +18,9 @@ def test_final_527_lejana_por_la_pared_sin_pgn(monkeypatch):
     """orillas527/528: CCW, cajón W@1000; W/T1 verde (entrada) y W/T2 verde a la altura de la madera 2."""
     _carrera(monkeypatch)
     seats = {("W", "T1"): "Green", ("W", "T2"): "Green", ("N", "T1"): "Red", ("E", "T2"): "Green", ("S", "T3"): "Red"}
-    box = RM._final_box(seats, "W", "CCW")
-    assert [s for _, s, _ in box] == ["T1", "T2"]   # T1 entra primero en CCW
-    free = {("W", s) for _, s, _ in box[1:]}
+    entry, free = RM._final_box(seats, "W", "CCW")
+    assert entry is not None and entry[1] == "Green"   # T1 es la entrada en CCW
+    assert free == {("W", "T2")}
     dm = SimpleNamespace(parking="W", direction="CCW", confirmed=seats)
     assert RM._park_far_blocking_along(dm) is not None   # sin la regla del final, verde lejana en CCW manda pgn
     assert RM._park_far_blocking_along(dm, free) is None
@@ -39,6 +39,18 @@ def test_final_527_lejana_por_la_pared_sin_pgn(monkeypatch):
     k1 = RM.RR.station_of(route, *section_to_world("W", *SEATS["T1"]))
     _, d_t1 = RM.RR._sec("W", "CCW").frame(*section_to_world("W", *SEATS["T1"]))
     assert route.d_stations[k1] < d_t1  # la entrada verde se sigue pasando por dentro
+
+
+def test_final_530_solo_x1_sin_lado_sin_pgn(monkeypatch):
+    """orillas530: CCW, cajón W@1000, solo W/X1 verde: la entrada (T1) está vacía, X1 va por la pared y sin pgn."""
+    _carrera(monkeypatch)
+    seats = {("W", "X1"): "Green", ("N", "X1"): "Green", ("E", "X1"): "Green", ("S", "X1"): "Green"}
+    entry, free = RM._final_box(seats, "W", "CCW")
+    assert entry is None and free == {("W", "X1")}
+    dm = SimpleNamespace(parking="W", direction="CCW", confirmed=seats)
+    assert RM._park_far_blocking_along(dm, free) is None
+    entry, free = RM._final_box({("W", "T2"): "Red", ("W", "X1"): "Green"}, "W", "CW")
+    assert entry == (entry[0], "Red") and free == {("W", "X1")}   # T2 es la entrada en CW
 
 
 def test_provisional_mal_leido_no_vacia_t1():
