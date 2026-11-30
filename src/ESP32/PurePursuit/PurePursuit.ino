@@ -8153,7 +8153,7 @@ void loop() {
         else if (parkRLeg == 2 && hecho >= PARK_R_RECTA_MAX_MM) why = "MM";
         else if (parkRLeg == 1 && fabsf(anguloGyro - parkRumboRef) >= parkRT1) why = "T1 BNO";   // 455: por encoder llego solo a 52
         else if (parkRLeg == 1 && hecho >= PARK_R_T1_MAX_MM) why = "T1 tope mm";
-        else if (parkRLeg == 2 && parkPY <= -parkRY0) why = "Y0";
+        else if (parkRLeg == 2 && fabsf(parkPY) >= parkRY0) why = "Y0";   // fabsf: y sale + o - segun el lado de la pared (577-582: y +234..249, el Y0 nunca cortaba y la recta seguia hasta X MIN)
         else if (parkRLeg == 2 && parkPX <= PARK_R_X_MIN_MM) why = "X MIN";
         else if (parkRLeg == 2 && tbOk && tofMm[2] <= PARK_R_RECTA_TB_SEG) why = "ToF ATRAS recta";   // 445: recta hasta ToF trasero ~110
         else if (dir < 0 && tbOk && tofMm[2] <= PARK_R_SEGURO_MM) why = "ToF ATRAS";
