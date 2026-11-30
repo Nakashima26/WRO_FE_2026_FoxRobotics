@@ -2079,6 +2079,7 @@ PARK_AJ float PARK_G_MAX_MM    = 3000.0f; // tope del escaneo sin ver las dos ma
 PARK_AJ int   PARK_G_LOG_MS    = 40;
 PARK_AJ int   PARK_G_AUTO      = 2;       // 2 = REPLAY de orillas445 por encoder (fase 70); 1 = maniobra por sensores (fases 50-59); 0 = se para y espera el volante a mano
 PARK_AJ bool  PARK_G_GEOM_CW_PLAN = false; // CW: usar el ancla geométrica tras detectar la madera en reversa
+PARK_AJ bool  PARK_G_REF_CARRIL = true;   // replay en carrera: rumbo de referencia = carril (0), no el rumbo al ver la madera 2
 PARK_AJ float PARK_G_REV_EDGE_MM = 20.0f;  // GEOM: la madera 2 vista en reversa es su cara de afuera; el borde del replay (cara del cajon) esta ~grosor atras
 PARK_AJ float PARK_G_E_MM      = -10.0f;  // eje trasero respecto a la cara de afuera de la madera 2 al empezar la reversa (orillas445: ~ -1 cm)
 float parkGOdBorde = 0;
@@ -3709,7 +3710,11 @@ void iniciarParkGuiadoEnMadera2() {
   parkRSep = -1.0f; parkRSepN = 0; parkRExtra0 = 0.0f; parkRT1 = PARK_S_T1 - PARK_R_T1_ANT_DEG;   // como la fase 60 de la prueba
   parkGPared = -1.0f;   // SEP del replay con todas las lecturas, como antes (gemelo: la pared del escaneo como filtro dejaba SEP n0 -> T1 61, 8 -> 5 estacionados)
   parkFase = 70; parkRLeg = 0; parkRMov = true; parkROd0 = odomMmF; parkFaseMs = millis();
-  parkRumboRef = anguloGyro; parkGRef = anguloGyro; parkGRumbo = anguloGyro;
+  // Carrera (sin U: directo o GEOM): anguloGyro ya es relativo al carril (0 = paralelo, lo fijan parkIniciarGeom/vigilarSinU).
+  // Antes la ref era el rumbo del momento: la reversa GEOM llega con ~7-10 grados de nariz a la isla y el replay quedaba
+  // alineado a ese eje chueco (orillas529: termino 7 grados chueco con 'SIMPLE alineado').
+  const float ref = (PARK_G_REF_CARRIL && parkDirecto && piRuta && rutaTfOk && rutaSecSalida >= 0) ? 0.0f : anguloGyro;
+  parkRumboRef = ref; parkGRef = ref; parkGRumbo = ref;
   parkPEv("MADERA2 carrera");
   Serial.print("G CARRERA: 2a madera, pared "); Serial.println(parkParedEsIzquierda ? "IZQUIERDA" : "DERECHA");
 }
