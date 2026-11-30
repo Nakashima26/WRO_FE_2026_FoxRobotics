@@ -1475,6 +1475,8 @@ ROUTE_FIX_FWD_ADD_MM = 0.0   # número o {"CW":mm,"CCW":mm}: mm que se suman al 
 ROUTE_LOC_HOLD_AT_START = None   # True: sin corrección del localizador mientras la odometría sigue en 0 (parado en el cajón)
 ROUTE_EXIT_UNSEEN_PWM = None  # recta de salida del cajón (tc=0): tope cerca de asientos sin ver; None = ROUTE_UNSEEN_PWM
 ROUTE_UNSEEN_PWM = None  # tope cerca de un asiento sin ver (None = ROUTE_SLOW_PWM)
+ROUTE_LATE_CONF_MM = None   # vuelta 1: asiento confirmado (o cambiado) a menos de esto de la cámara = tarde (orillas545)
+ROUTE_LATE_CONF_PWM = None  # tope de PWM hasta pasar un asiento confirmado tarde
 # Vuelta 1: tope si la ruta pasa por el lado de la pared de un asiento exterior sin ver
 # (dentro de ROUTE_SLOWDOWN_MM). None = apagado.
 ROUTE_UNSEEN_WALL_PWM = None

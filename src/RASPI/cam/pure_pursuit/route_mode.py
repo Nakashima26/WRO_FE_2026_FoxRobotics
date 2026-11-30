@@ -986,6 +986,7 @@ class RouteMode:
         if lap1 and self._seat_roi(conf, empty, pose):
             conf, empty = self._resolved(dm)
         unknown = [k for k in self._all_seats() if k not in conf and k not in empty]
+        self._track_late_conf(conf, pose, lap1)
         # Color provisional: el mapa confirma ya cerca (la detección tiene que
         # caer a <=160 mm del asiento); los votos de color llegan antes. Con
         # >=2 votos y ventaja, la ruta ya toma el lado de ese color (semilla 87:
@@ -1235,6 +1236,9 @@ class RouteMode:
             _max_tc = getattr(C, "ROUTE_UNSEEN_MAX_TC", None)
             _past = _max_tc is not None and float(getattr(self, "_tc_max", 0) or 0) >= float(_max_tc)
             self.rv = self._speed(speed_unknown, (x - ds * ax, y - ds * ay, hd)) if (lap1 and not _past) else None
+            late_pwm = getattr(C, "ROUTE_LATE_CONF_PWM", None)
+            if late_pwm is not None and getattr(self, "_late", None):
+                self.rv = int(late_pwm) if self.rv is None else min(self.rv, int(late_pwm))
         else:
             # Sin el avance: lento. Con el frontal lejos de la pared del fondo
             # (dF >= 100 cm, sin eco = 200) el perfil manda; al verla, tope ciego.
@@ -2575,6 +2579,37 @@ class RouteMode:
               f"isla={rep.get('island_mm', 0):.0f} Rmin={rep.get('r_min_mm', 0):.0f} "
               f"L={route.length_mm:.0f} {rep.get('solve_ms', 0):.0f}ms "
               f"señales=[{' '.join(f'{sc}/{sd}{str(col)[0]}' for (sc, sd), col in sorted(conf.items()))}]", flush=True)
+
+    def _track_late_conf(self, conf, pose, lap1) -> None:
+        """Asientos confirmados (o cambiados de color) ya cerca adelante: la ruta tiene que cruzar tarde.
+        orillas545: el verde 50 de E/T1 no se ve en la esquina S->E, se declaró a ~600 mm y al quedar conocido el
+        tope de "sin ver" se soltó; cruzó enfrente del cubo a pw 145-158 y pasó rozando. Quedan hasta pasarlos."""
+        late_mm = getattr(C, "ROUTE_LATE_CONF_MM", None)
+        prev = getattr(self, "_conf_prev", None)
+        self._conf_prev = dict(conf)
+        if not hasattr(self, "_late"):
+            self._late = set()
+        if late_mm is None or not lap1 or pose is None:
+            self._late.clear()
+            return
+        x0, y0, h0 = pose
+        hr = math.radians(h0)
+        fx, fy = math.sin(hr), math.cos(hr)
+        cam = float(getattr(C, "CAMERA_FWD_MM", 140.0))
+        cx, cy = x0 + fx * cam, y0 + fy * cam
+        if prev is not None:
+            for k, col in conf.items():
+                if prev.get(k) == col:
+                    continue
+                sx, sy = section_to_world(k[0], *SEATS[k[1]])
+                if (sx - cx) * fx + (sy - cy) * fy > -100.0 and math.hypot(sx - cx, sy - cy) <= float(late_mm):
+                    self._late.add(k)
+                    print(f"[ROUTE] {k[0]}/{k[1]} {col} confirmado tarde ({math.hypot(sx - cx, sy - cy):.0f} mm): "
+                          f"tope {getattr(C, 'ROUTE_LATE_CONF_PWM', None)} hasta pasarlo", flush=True)
+        for k in list(self._late):
+            sx, sy = section_to_world(k[0], *SEATS[k[1]])
+            if k not in conf or (sx - cx) * fx + (sy - cy) * fy < -150.0:
+                self._late.discard(k)
 
     def _speed(self, unknown, pose) -> int | None:
         """PWM máximo según lo que falta por ver.
