@@ -2097,8 +2097,11 @@ class RouteMode:
     def _blue_delta(self, dm, pose, rng=None):
         """(δ, n pixeles, centroide, pose usada) de la cinta azul en este frame, o None."""
         hsv = getattr(self, "bev_hsv", None)
-        if hsv is None:
+        if hsv is None or dm.direction != "CCW":
             return None
+        # CW: la que cruza el final de la recta es la naranja; la única azul con |n·a| >= 0.7 es la de la esquina
+        # de ATRÁS. orillas569/570 (salida adentro, vio la azul de la esquina de adelante): δ -391 en vez de ~+600,
+        # pose 1 m atrás y derecho a la pared del fondo.
         lo_hsv, hi_hsv = getattr(C, "ROUTE_FIX_BLUE_HSV", ((95, 70, 60), (115, 255, 200)))
         mk = cv2.inRange(hsv, np.array(lo_hsv, np.uint8), np.array(hi_hsv, np.uint8))
         mk = cv2.morphologyEx(mk, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
