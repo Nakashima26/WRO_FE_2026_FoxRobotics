@@ -1386,7 +1386,7 @@ ROUTE_LOCALIZER = True
 # (ROUTE_VIEW_*); frena si el próximo sin resolver está cerca sobre la ruta.
 ROUTE_LAP1 = True
 ROUTE_EMPTY_FRAMES = 16
-ROUTE_CARD_X2_DEDUCE = True   # carta única X2: si 3 rectas resueltas sin X2, la 4a solo tiene X2 (resto vacío)
+ROUTE_CARD_X2_DEDUCE = False   # apagado: con carta única X2, un candidato único marcaba vacío el resto; un falso color podía vaciar señales reales
 ROUTE_VIEW_HALF_DEG = 45.0
 ROUTE_VIEW_MAX_MM = 550.0
 # Planificador (ring_route.RouteParams): premio por estación que ve un asiento sin ver y castigo por pasar lejos de él
@@ -1964,7 +1964,6 @@ ROUTE_PARK_NEAR_PKA_MAX = 100.0
 ROUTE_LAP2_PROFILE_TC_MAX = 8   # perfil de pursuit (curvatura vista desde el lookahead) para 4 <= tc < esto; 8 = solo la vuelta 2
 ROUTE_FINAL_AFTER_INSIDE = False  # busca la banda exterior tras la última señal que obliga a pasar por dentro
 ROUTE_FINAL_W = 20.0
-ROUTE_FINAL_DROP_FAR = 0   # mm: en el final (hug) las señales de la recta del cajón entre pk y pk+esto se planean por el lado de la pared; 0 = apagado
 
 LOC_L23_PAIR_TOL_MM = None  # opt-in: descarta lecturas ToF laterales opuestas que no suman el ancho (tc3..11)
 
