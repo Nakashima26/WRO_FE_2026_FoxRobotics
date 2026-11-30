@@ -584,6 +584,11 @@ class DigitalMap:
             if (not weak and nxt is not None and sec != self.section
                     and abs((self._view_heading - _heading(sec, self.direction) + 180.0) % 360.0 - 180.0) > float(nxt)):
                 weak = True
+            # orillas563: E/T4 visto desde N (26-31° de lado, rayo 300-600 mm) caía a 35-100 mm del asiento y
+            # nunca confirmaba en la vuelta 1. Cerca y sin girar, con la calibración de cruces (11-29) sí mide.
+            if (weak and sec != self.section and self._yaw_step <= 3.0
+                    and ray <= float(getattr(C, "DIGITAL_MAP_WEAK_NEAR_MM", 0.0))):
+                weak = False
             # Fila observada (coordenada lateral de la recta) antes de pegarla a un asiento:
             # route_mode la usa para saber qué filas de la columna son posibles (señal medio vista).
             obs = self._row_obs.setdefault((sec, _COL[sid], color), [])

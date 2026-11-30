@@ -1736,6 +1736,7 @@ DIGITAL_MAP_CONFIRM_VOTES = 3
 DIGITAL_MAP_CONFIRM_DIST_MM = 160.0
 DIGITAL_MAP_CONFIRM_LEAD = 2
 DIGITAL_MAP_NEXT_ROW_WEAK_DEG = 60.0  # recta siguiente vista casi de frente: vota sin confirmar fila (orillas399-401)
+DIGITAL_MAP_WEAK_NEAR_MM = 0.0        # voto débil de la recta siguiente con rayo cámara->pie <= esto y sin girar sí confirma (0 = off)
 DIGITAL_MAP_RECHECK_COLOR = False  # exigir evidencia cercana y unívoca para rectificar un asiento
 DIGITAL_MAP_ROW_MOVE_FRAMES = 10  # observaciones cercanas para cambiar de fila un asiento confirmado (0 = inmediato)
 DIGITAL_MAP_X_RESEAT = False   # X soltada por una T de otro color: recolocarla en la columna opuesta (orillas441/537/545)

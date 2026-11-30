@@ -127,3 +127,13 @@ def test_row_promotion_cannot_bypass_repeated_evidence(monkeypatch, track):
     track._vote_frame = 10
     track._keep_closer_row("W", "T4", "Green", 60.0)
     assert track.confirmed == {new: "Green"}
+@pytest.mark.parametrize("weak_mm, confirmed", [(0.0, False), (650.0, True)])
+def test_weak_seat_seen_close_confirms(monkeypatch, track, weak_mm, confirmed):
+    """orillas563: E/T4 visto desde N (rumbo 90°, 300-600 mm) caía a <100 mm del asiento y nunca confirmaba."""
+    monkeypatch.setattr(dm.C, "DIGITAL_MAP_WEAK_NEAR_MM", weak_mm)
+    track.section, track._tc = "N", next(t for t in range(12) if track.section_of(t) == "N" and track.section_of(t + 1) == "E")
+    track.pose_xy, track._view_heading = (700.0, 760.0), 95.0
+    green = _observe(track._seat_xy("E", "T4"), "Green", track.pose_xy, track._view_heading)
+    for _ in range(6):
+        track._vote([green])
+    assert (track.confirmed.get(("E", "T4")) == "Green") is confirmed
