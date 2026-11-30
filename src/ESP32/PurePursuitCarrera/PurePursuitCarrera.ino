@@ -329,6 +329,7 @@ const float RUTA_REFLEJO_MAX_DEG   = 15.0f;
 const int   RUTA_SOLA_PWM          = 120;
 float rutaLookMm = 0.0f;                      // último lookahead usado (diagnóstico)
 const float RUTA_LOOKAHEAD_L23_MM = 340.0f;   // >0: lookahead propio en vueltas 2-3 (tc 4..11); 0 = RUTA_LOOKAHEAD_MM
+const float RUTA_L23_CTE_MAX_MM   = 60.0f;    // fuera de la ruta mas que esto: vuelve al lookahead corto (0 = siempre el L23)
 // Subviraje reactivo (vueltas 1-3): volante casi a tope Y el error de seguimiento propio (pose del ESP a la ruta) pasa de
 // RUTA_SUB_CTE_MM y sigue creciendo -> tope de PWM RUTA_SUB_PWM hasta que deja de crecer. 0 = apagado.
 const float RUTA_SUB_CTE_MM     = 60.0f;
@@ -5531,6 +5532,15 @@ bool rutaSteer(float &ruedaDeg) {
   if (RUTA_SUB_CTE_MM > 0.0f) rutaSubvirajeActualiza(x0, y0);
   float lookMm = (RUTA_LOOKAHEAD_L23_MM > 0.0f && turnsCompleted >= 4 && turnsCompleted < TURNS_PER_RACE) ? RUTA_LOOKAHEAD_L23_MM : RUTA_LOOKAHEAD_MM;
   if (RUTA_LOOKAHEAD_L1_MM > 0.0f && turnsCompleted < 4 && estado != INICIO) lookMm = RUTA_LOOKAHEAD_L1_MM;
+  {   // orillas574: W/T2 rojo confirmado a 500 mm saliendo de S->W; al pasar a tc=4 el L 340 dejo el volante a la mitad
+      // con el carro 150 mm fuera de la ruta y se lo llevo. Lejos de la ruta, el lookahead corto (histeresis 60/30 mm).
+    static bool lejos = false;
+    if (lookMm > RUTA_LOOKAHEAD_MM && RUTA_L23_CTE_MAX_MM > 0.0f) {
+      const float cte = rutaCteMm(x, y);
+      lejos = lejos ? cte > 0.5f * RUTA_L23_CTE_MAX_MM : cte > RUTA_L23_CTE_MAX_MM;
+      if (lejos) lookMm = RUTA_LOOKAHEAD_MM;
+    } else lejos = false;
+  }
   if (RUTA_LOOK_ADAPT && estado != INICIO) lookMm = rutaLookAdapt(lookMm);
   rutaLookMm = lookMm;
   int j = (rutaI + (int)(lookMm / rutaPaso + 0.5f)) % rutaN;
