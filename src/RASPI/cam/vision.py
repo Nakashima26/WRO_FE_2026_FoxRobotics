@@ -244,8 +244,11 @@ def open_camera(cam_index=0, undistort=True):
 # La Pi 4 conserva los suyos.
 PI5_CAMARA = os.path.isdir("/usr/share/libcamera/ipa/rpi/pisp") or os.environ.get("FOX_PI5_CAMARA") == "1"  # gemelo en Mac: umbrales del carro
 _RED_S_MIN = (110, 110) if PI5_CAMARA else (150, 170)
+# orillas583: el rojo de W/T1 contra la pared negra sale H 6 arriba (4-5 contra el piso); con tope 5 la caja era
+# la mitad de abajo, medía ~48 mm y se declaró especial de 50.
+_RED_H_MAX = 7 if PI5_CAMARA else 5
 COLOR_RANGES = {
-    "Red": [(np.array([0, _RED_S_MIN[0], 40]), np.array([5, 255, 200])),
+    "Red": [(np.array([0, _RED_S_MIN[0], 40]), np.array([_RED_H_MAX, 255, 200])),
             (np.array([168, _RED_S_MIN[1], 40]), np.array([179, 255, 235]))],
     "Green": [(np.array([30, 35, 25]), np.array([85, 255, 255]))],
 }
