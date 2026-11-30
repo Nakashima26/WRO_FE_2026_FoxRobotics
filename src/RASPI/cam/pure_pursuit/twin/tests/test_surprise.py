@@ -412,21 +412,3 @@ def test_magenta_top_trim_keeps_only_red_face(monkeypatch):
     # sin magenta arriba (solo rojo) no se recorta
     image[10:30, 20:50] = 185
     assert _magenta_top_trim(image, (20, 10, 30, 40)) is None
-
-
-@pytest.mark.parametrize('height', [100, 150])
-def test_far_normal_window_keeps_tall_undecided(monkeypatch, height):
-    """orillas575: lejos el normal sale alto -> ventana de normal; un 150 de verdad no cae en ella ni se declara."""
-    monkeypatch.setattr(C, 'SURPRISE_TALL_MAX_MM', 1000.0)
-    monkeypatch.setattr(C, 'SURPRISE_FAR_NORMAL_MAX_MM', 140.0)
-    params = TwinParams(); cam = CameraModel(params.camera, params); bev, _ = cam.build_bev()
-    field = randomize(1); sign = Sign(0, 1000, 'Green', 'N', 'X1', height_mm=height)
-    field.signs = [sign]; field.barriers = []
-    vis = Vision(open_cam=False); vis.min_contour_area = C.SURPRISE_MIN_CONTOUR_AREA
-    interpreter = SurpriseInterpreter()
-    heading = _heading('N', 'CW'); a = math.radians(heading)
-    image = cam.render_camera(field, sign.x-1300*math.sin(a), sign.y-1300*math.cos(a), heading)
-    _, positions = vis.detect_on(image)
-    for _ in range(C.SURPRISE_CONFIRM_FRAMES):
-        interpreter.interpret(positions, bev, image.shape)
-    assert interpreter.observations[0]['confirmed_mm'] == (100 if height == 100 else None), interpreter.observations

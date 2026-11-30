@@ -177,14 +177,11 @@ def _far_pass_cx(free_cx: int | None, color: str, w: int) -> int | None:
     return min(w - 1, int(free_cx) + shift)
 
 
-def seen_above_obstacles(bev: BEVTransformer, positions: dict, beside: bool = False) -> list[tuple[float, float, str]]:
+def seen_above_obstacles(bev: BEVTransformer, positions: dict) -> list[tuple[float, float, str]]:
     """Pies que la cámara ve y que caen fuera de la hoja, todavía en el piso.
 
     El warp de 400 px no tiene dónde pintarlos. El horizonte (decenas de
     metros) se descarta. Lo que queda entra a la línea mientras siga el bbox.
-    beside=True da en cambio los de AL LADO de la hoja (|lat| > 400 mm a menos
-    de ~760 mm): solo para el mapa (orillas575: el rojo de la fila de afuera
-    visto desde el carril de adentro nunca votó).
     """
     out: list[tuple[float, float, str]] = []
     if bev is None or not getattr(bev, "is_calibrated", False):
@@ -200,7 +197,7 @@ def seen_above_obstacles(bev: BEVTransformer, positions: dict, beside: bool = Fa
             if result is None:
                 continue
             bx, by = result
-            if bev.bev_in_bounds(bx, by) or (by >= 0.0) != beside or by >= y_max:
+            if bev.bev_in_bounds(bx, by) or by >= 0.0 or by >= y_max:
                 continue
             lat = (bx - C.ROBOT_BEV_X) * C.MM_PER_PX
             fwd = (C.ROBOT_BEV_Y - by) * C.MM_PER_PX

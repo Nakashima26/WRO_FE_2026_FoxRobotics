@@ -363,12 +363,6 @@ class SurpriseInterpreter:
                 candidate = 150 if clipped_tall else None if height is None else min((50, 100, 150), key=lambda z: abs(z-height))
                 if candidate is not None and not clipped_tall and abs(candidate-height) > float(C.SURPRISE_HEIGHT_TOL_MM):
                     candidate = None
-                # orillas575: lejos (pie > SPECIAL_MAX) el normal se lee ALTO en el Pi 5 (mediana 110-126 a 1-2 m, hasta 143):
-                # no cabía en 100±tol, la lata no salía (ni al mapa) y a ratos se declaraba 150 (E/T4 verde manejado rojo 1.8 s).
-                if (C.SURPRISE_FAR_NORMAL_MAX_MM and height is not None and foot is not None
-                        and (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX > max_mm
-                        and 100-float(C.SURPRISE_HEIGHT_TOL_MM) <= height <= C.SURPRISE_FAR_NORMAL_MAX_MM):
-                    candidate = 100
                 supported = image is None or ground_visible(image, box)
                 sin_piso = candidate in (50, 150) and not supported
                 if sin_piso:

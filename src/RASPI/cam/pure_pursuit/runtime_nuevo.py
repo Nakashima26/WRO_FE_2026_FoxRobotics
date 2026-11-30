@@ -2288,10 +2288,7 @@ class PPRuntime:
                     _orng = line_info.get("Orange")
                     if _orng and _orng.get("seen") and not _orng.get("dead_reckoned"):
                         _orng = dict(_orng, _curve=getattr(self.line_tracker, "_curve", None))
-                    map_feet = feet
-                    if self.bev.is_calibrated and not self._is_turning:
-                        map_feet = feet + seen_above_obstacles(self.bev, positions, beside=True)
-                    self._update_digital(serial_ack, [] if getattr(self, "_map_est", None) == "E" else map_feet, _orng)
+                    self._update_digital(serial_ack, [] if getattr(self, "_map_est", None) == "E" else feet, _orng)
                     self.salida.update(serial_ack, feet)
                 if len(path_points) >= C.MIN_PATH_PTS:
                     if getattr(C, "DIGITAL_MAP_STEER", False) and not self._is_turning:
