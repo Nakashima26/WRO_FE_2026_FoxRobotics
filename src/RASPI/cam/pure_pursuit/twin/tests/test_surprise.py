@@ -269,6 +269,21 @@ def test_squat_small_at_frame_edge_is_special(monkeypatch):
     assert out['Green']
 
 
+@pytest.mark.parametrize('flag', [False, True])
+def test_side_clipped_small_counts_with_flag(monkeypatch, flag):
+    """orillas562: el verde 50 de E/T1 salió de la esquina cortado en la orilla derecha (caja alta, 53-58 mm)."""
+    import pure_pursuit.surprise as S
+    bev,image,dm,positions=_scene_n_x1(100)
+    x,y,w,h=positions['Red'][0]
+    monkeypatch.setattr(S,'estimate_height',lambda *a,allow_side_clipped=False,**k:55.0 if allow_side_clipped else None)
+    monkeypatch.setattr(S,'ground_visible',lambda *a,**k:True)
+    monkeypatch.setattr(C,'SURPRISE_SIDE_CLIP_SMALL',flag)
+    interpreter=SurpriseInterpreter()
+    cut={'Red':[(image.shape[1]-w//2,y,w//2,h)],'Green':[]}   # cima y pie enteros, solo el lado cortado
+    for _ in range(C.SURPRISE_CONFIRM_FRAMES):out=interpreter.interpret(cut,bev,image.shape,dm)
+    assert bool(out['Green'])==flag and not out['Red']
+
+
 @pytest.mark.parametrize("refinement,mixed,expected", [
     (False, True, None),
     (True, True, 50),

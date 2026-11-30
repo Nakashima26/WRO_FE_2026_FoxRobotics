@@ -346,10 +346,16 @@ class SurpriseInterpreter:
                                     seat = near[0]
                 column = (seat[0], _COL[seat[1]], color) if seat is not None else None
                 height = estimate_height(bev, box, shape)
+                side_small = False   # chico medido con la caja cortada solo de lado (cima y pie enteros)
                 if height is None and (x <= 1 or x+w >= shape[1]-1):
                     partial = estimate_height(bev, box, shape, allow_side_clipped=True)
                     if partial is not None and abs(partial-100) <= 8:
                         height = partial
+                    elif (partial is not None and C.SURPRISE_SIDE_CLIP_SMALL
+                          and abs(partial-50) <= float(C.SURPRISE_HEIGHT_TOL_MM)):
+                        # orillas558/561/562: el verde 50 de E/T1 salió de la esquina N->E cortado en la orilla derecha
+                        # 20 cuadros (53-58 mm) y nunca se midió; la ruta lo pasó por fuera. El ancho cortado no dice forma.
+                        height, side_small = partial, True
                 clipped_tall = False
                 if height is None and y <= 1 and not C.SURPRISE_NORMAL_HEIGHT_SAMPLES:
                     lower = estimate_height(bev, box, shape, allow_top_clipped=True)
@@ -366,9 +372,9 @@ class SurpriseInterpreter:
                 # orillas427: el verde chico salió de la esquina pegado a la orilla (x<48) y no se confirmó hasta tenerlo encima:
                 # lo golpeó. La forma no depende de la distorsión: el chico se ve ~cuadrado (alto/ancho 0.8-1.1), el normal alto (>=1.4).
                 squat = h <= C.SURPRISE_SMALL_HW_MAX*w
-                if candidate == 50 and not squat:
+                if candidate == 50 and not squat and not side_small:
                     candidate = None
-                if candidate in (50, 150) and edge and not (candidate == 50 and squat):
+                if candidate in (50, 150) and edge and not (candidate == 50 and (squat or side_small)):
                     candidate = None
                 # orillas425: a 1.3-1.4 m tres normales (S/T2, N/T1, W/T1) midieron 40-58 mm y se manejaron volteados; de cerca la altura sí sirve.
                 if candidate in (50, 150) and (foot is None or (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX > (C.SURPRISE_TALL_MAX_MM if candidate == 150 else max_mm)):
@@ -472,7 +478,8 @@ class SurpriseInterpreter:
                 self.observations.append(dict(box=tuple(box), visible=color, driving=logical,
                                               height_mm=height, confirmed_mm=confirmed, seat=seat, ground_support=supported,
                                               foot_distance_mm=((C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX if foot is not None else None)))
-                position_valid = foot is not None and (confirmed == 100 or (x > 1 and x+w < shape[1]-1))
+                position_valid = foot is not None and (confirmed == 100 or (confirmed == 50 and side_small)
+                                                       or (x > 1 and x+w < shape[1]-1))
                 self.observations[-1]["position_valid"] = position_valid
                 if logical is not None and position_valid:
                     out.setdefault(logical, []).append(box)
