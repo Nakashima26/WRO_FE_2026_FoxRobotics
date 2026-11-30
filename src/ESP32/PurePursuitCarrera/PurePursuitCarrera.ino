@@ -2164,7 +2164,9 @@ void parkPEvf(const char *fmt, ...);   // PEV con motivo formateado (definido ju
 // girando no cuenta ni alimenta la pared (orillas521: la madera 1 falsa 414->206 llego girando -11 grados a la salida de la esquina 12).
 // rel = along - pka: una primera bajada cerca de la madera 2 de la Pi ES la madera 2 (ya paralelo dentro del hueco, 524). paredRef = pared
 // por pose para la primera lectura (una madera no se vuelve la pared). NAN = sin pose. err = rumbo vs carril (solo log). true = madera 2.
-bool parkGMaderas(float r, float od, bool paralelo, float rel, float paredRef, float err) {
+// Margen longitudinal del eco respecto a la segunda madera al recuperar sin M1.
+PARK_AJ float PARK_CT_M2_ECO_ANTES_MM = 145.0f;
+bool parkGMaderas(float r, float od, bool paralelo, float rel, float paredRef, float err, bool paredIzquierda) {
   static float odRech = -1e9f;
   if (!paralelo) {
     if (fabsf(od - odRech) >= 100.0f) { odRech = od; parkPEvf("GATE err%.1f r%d sub%d", err, (int)r, parkGSub); }   // 1 por 100 mm
@@ -2174,7 +2176,13 @@ bool parkGMaderas(float r, float od, bool paralelo, float rel, float paredRef, f
   if (parkGSub == 0 && baja && od > 30.0f) {
     if (++parkGCnt < 2) return false;
     parkGCnt = 0;
-    if (rel >= PARK_CT_M2_REL - 145.0f && rel <= PARK_CT_M2_REL + 200.0f) {
+    // Con el coche en diagonal el eje puede estar cerca del cajon y el haz
+    // todavia sobre M1 (orillas558). Proyecta el eco, no solo el eje.
+    const float yaw = err * DEG_TO_RAD;
+    const float ecoRel = rel + PARK_S_TOF_EJE_MM * cosf(yaw)
+                       + (paredIzquierda ? -1.0f : 1.0f) * (r + 35.2f) * sinf(yaw);
+    if (rel >= PARK_CT_M2_REL - 145.0f && rel <= PARK_CT_M2_REL + 200.0f
+        && ecoRel >= -PARK_CT_M2_ECO_ANTES_MM) {
       Serial.print("PARK ToF: madera 2 por pose rel="); Serial.print(rel, 0); Serial.print(" r="); Serial.print(r, 0); Serial.print(" pared="); Serial.println(parkGPared, 0);
       parkPEvf("M2 tof pose rel%d r%d pared%d err%.1f", (int)rel, (int)r, (int)parkGPared, err);
       return true;
@@ -4038,7 +4046,7 @@ static bool parkTofCarrera() {
   if (PARK_S_TOFT(sd) == parkGTofMs || r <= 0.0f) return false;
   parkGTofMs = PARK_S_TOFT(sd);
   if (!parkGMaderas(r, odomMmF - parkGOd0, fabsf(err) <= (parkGSub == 0 ? 1.0f : 3.0f) * PARK_CT_ANG_DEG, rel,
-                    pref, err)) return false;
+                    pref, err, sd == 0)) return false;
   activo = false; parkCtHold = false;
   parkSinUDec = 1; parkRevDir = false; parkUturnPendiente = false; parkUturnDisparoOdom = -1;
   parkDirecto = true; turnsCompleted = TURNS_PER_RACE;
@@ -8704,7 +8712,7 @@ void loop() {
             const bool pose = parkDirecto && piRuta && rutaTfOk && rutaSecSalida >= 0;
             if (parkGMaderas(r, odomMmF - parkGOd0, parkGQuieto || parkGSub >= 1,
                              pose && isfinite(rutaPka) ? alongSalidaMm() - rutaPka : NAN,
-                             pose ? rutaExtTapeteCm() * 10.0f + PARK_S_TOF_LAT_OFS_MM : NAN, pose ? rutaErrCarrilDeg() : NAN)) {
+                             pose ? rutaExtTapeteCm() * 10.0f + PARK_S_TOF_LAT_OFS_MM : NAN, pose ? rutaErrCarrilDeg() : NAN, sd == 0)) {
               iniciarParkGuiadoEnMadera2();
               break;
             }
