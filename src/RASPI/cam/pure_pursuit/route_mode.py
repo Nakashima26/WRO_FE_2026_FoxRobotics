@@ -2097,11 +2097,8 @@ class RouteMode:
     def _blue_delta(self, dm, pose, rng=None):
         """(δ, n pixeles, centroide, pose usada) de la cinta azul en este frame, o None."""
         hsv = getattr(self, "bev_hsv", None)
-        if hsv is None or dm.direction != "CCW":
+        if hsv is None:
             return None
-        # CW: la que cruza el final de la recta es la naranja; la única azul con |n·a| >= 0.7 es la de la esquina
-        # de ATRÁS. orillas569/570 (salida adentro, vio la azul de la esquina de adelante): δ -391 en vez de ~+600,
-        # pose 1 m atrás y derecho a la pared del fondo.
         lo_hsv, hi_hsv = getattr(C, "ROUTE_FIX_BLUE_HSV", ((95, 70, 60), (115, 255, 200)))
         mk = cv2.inRange(hsv, np.array(lo_hsv, np.uint8), np.array(hi_hsv, np.uint8))
         mk = cv2.morphologyEx(mk, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
@@ -2134,11 +2131,20 @@ class RouteMode:
         lo, hi = (-mg, span + mg) if dm.direction == "CW" else (-span - mg, mg)
         if rng is not None:
             lo, hi = -float(rng), float(rng)   # tras el arranque: el resto es chico, alrededor de 0
+        sgn = 1.0 if dm.direction == "CW" else -1.0
+        car = np.array(pose[:2], dtype=float)
+        side = car - float(car @ a) * a   # del centro hacia el carril del cajón
         best = None
         for (sx, sy), (ex, ey) in blue_segments():
+            # Solo la azul de la esquina de ADELANTE de este carril. En CW va oblicua (|n·a| 0.5) y el tope de 0.7
+            # dejaba solo la de atrás: orillas569/570 la casaron con esa (δ -391 en vez de ~+600) y chocaron; sin azul
+            # (571) no hubo voto en la recta y forzó el arranque pasada la esquina.
+            s0 = np.array([sx, sy], dtype=float)
+            if float(s0 @ a) * sgn <= 0.0 or float(s0 @ side) <= 0.0:
+                continue
             u = np.array([ex - sx, ey - sy], dtype=float); u /= np.linalg.norm(u)
             n = np.array([-u[1], u[0]])
-            if abs(float(n @ a)) < float(getattr(C, "ROUTE_FIX_PIX_MIN_NA", 0.7)):
+            if abs(float(n @ a)) < 0.4:
                 continue
             ns = float(n @ np.array([sx, sy]))
             d = float(np.median((ns - P @ n) / (n @ a)))
