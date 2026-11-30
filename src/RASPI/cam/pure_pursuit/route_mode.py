@@ -210,17 +210,27 @@ def _park_far_signal_along(dm) -> float | None:
     return x * math.sin(hd) + y * math.cos(hd)
 
 
-def _park_far_blocking_along(dm) -> float | None:
+def _park_far_blocking_along(dm, free=()) -> float | None:
     """Along de la señal de la salida lejana del cajón si la ruta pasa por adentro de ella (roja en CW, verde en CCW):
-    tapa el lado de la pared, y el ESP no debe acercarse a la pared con la nariz hacia ella (pk_CW_1200_RR)."""
+    tapa el lado de la pared, y el ESP no debe acercarse a la pared con la nariz hacia ella (pk_CW_1200_RR).
+    free: señales del final que no son la entrada de la recta: se planean por el lado de la pared, sin pgn (orillas528)."""
     from .wro_field import SEATS, _heading, section_to_world
     far = "T1" if dm.direction == "CW" else "T2"
+    if (dm.parking, far) in free:
+        return None
     col = (getattr(dm, "confirmed", {}) or {}).get((dm.parking, far))
     if col != ("Red" if dm.direction == "CW" else "Green"):
         return None
     x, y = section_to_world(dm.parking, *SEATS[far])
     hd = math.radians(_heading(dm.parking, dm.direction))
     return x * math.sin(hd) + y * math.cos(hd)
+
+
+def _final_box(plan_seats, parking, direction) -> list:
+    """[(along, asiento, color)] de las señales de la recta del cajón en sentido de carrera; la primera es la de entrada."""
+    sign = 1 if direction == "CW" else -1   # en sentido de carrera, T1 y T2 intercambian sus posiciones
+    return sorted((sign * (SEATS[seat][1] - OUTER_HALF_MM), seat, color)
+                  for (section, seat), color in plan_seats.items() if section == parking and seat in SEATS)
 
 
 def _park_geom_flag(dm, tc, pose=None, pka=None) -> int:
@@ -445,6 +455,26 @@ class RouteMode:
                     self._x2_ded_logged = True
                     print(f"[ROUTE] carta X2: {last} solo X2 (deducido)", flush=True)
         return conf, empty
+
+    def _half_seen(self, dm, conf, empty, prov, roi_seats):
+        """(fantasmas de fila {asiento: color}, asientos medio vistos) de los provisionales (ROUTE_HALF_SEEN).
+        Lo provisional solo AGREGA obstáculos; quitar asientos por las reglas de la recta ("X va sola") queda para lo
+        confirmado (_resolved): dos votos mal leídos de E/T4 en E/X1 vaciaban E/T1 y el carro llegaba tarde a ella."""
+        ghosts, half_seats = {}, set()
+        tol = float(getattr(C, "ROUTE_HALF_ROW_TOL_MM", 150.0))
+        rows = getattr(dm, "row_candidates", None)
+        for (sec, seat), col in prov.items():
+            if (sec, seat) in roi_seats:
+                continue
+            half_seats.add((sec, seat))
+            cands = rows(sec, seat, col, tol) if rows is not None else [seat]
+            for other in cands:
+                twin_ = (sec, other)
+                if other == seat or twin_ in conf or twin_ in empty or prov.get(twin_, col) != col:
+                    continue
+                ghosts[twin_] = col
+                half_seats.add(twin_)
+        return ghosts, half_seats
 
     def _rule_empty(self, seats: dict) -> set:
         """Asientos que las reglas de la recta dejan vacíos, dado {(sec, asiento): color}."""
@@ -977,23 +1007,7 @@ class RouteMode:
         # medio. Nada de eso frena: la ruta ya pasa por el lado bueno sea cual sea la fila.
         half_seats = set()
         if getattr(C, "ROUTE_HALF_SEEN", False) and prov:
-            singles = {**conf, **{k: c for k, c in prov.items() if k not in roi_seats}}
-            rule = self._rule_empty(singles)
-            ghosts = {}
-            tol = float(getattr(C, "ROUTE_HALF_ROW_TOL_MM", 150.0))
-            rows = getattr(dm, "row_candidates", None)
-            for (sec, seat), col in prov.items():
-                if (sec, seat) in roi_seats:
-                    continue
-                half_seats.add((sec, seat))
-                cands = rows(sec, seat, col, tol) if rows is not None else [seat]
-                for other in cands:
-                    twin_ = (sec, other)
-                    if other == seat or twin_ in conf or twin_ in empty or prov.get(twin_, col) != col:
-                        continue
-                    ghosts[twin_] = col
-                    half_seats.add(twin_)
-            half_seats |= {k for k in rule if k[0] in {s for s, _ in half_seats}}
+            ghosts, half_seats = self._half_seen(dm, conf, empty, prov, roi_seats)
             plan_seats = {**plan_seats, **ghosts}
             plan_unknown = [k for k in plan_unknown if k not in half_seats]
         frozen_only = {}
@@ -1099,33 +1113,23 @@ class RouteMode:
             pk = _stall_far_along(dm.parking, dm.direction, self.park_w)
             hug = (float(C.ROUTE_FINAL_D_MM), pk - 304.0 - float(C.ROUTE_FINAL_LEAD_MM),
                    pk, float(C.ROUTE_FINAL_W))
-            if C.ROUTE_FINAL_AFTER_INSIDE:
-                # En sentido de carrera, T1 y T2 intercambian sus posiciones.
-                sign = 1 if dm.direction == "CW" else -1
+            # Tras la vuelta 3 solo la señal de ENTRADA de la recta del cajón (la primera en sentido de carrera) obliga
+            # su lado; las demás dan igual por qué lado se rebasan y se planean por el de la pared, donde va el hug
+            # (orillas527/528: verde W/T2 en CCW obligaba a pasar por dentro, el carro nunca llegaba a la línea de la
+            # pared y el ESP hacía la U). Sin lado (solo holgura) la DP las cortaba por dentro y el carro las tocaba
+            # al ir a la pared (banco reglasB: 5/48).
+            box = _final_box(plan_seats, dm.parking, dm.direction)
+            if box:
+                free = {(dm.parking, seat) for _, seat, _ in box[1:]}
+                self._final_free = free
+                wall = "Red" if dm.direction == "CCW" else "Green"
+                plan_seats = {k: (wall if k in free else v) for k, v in plan_seats.items()}
+                first, _, color = box[0]
                 inside = "Red" if dm.direction == "CW" else "Green"
-                signals = [(sign * (w - OUTER_HALF_MM), color)
-                           for (section, seat), color in plan_seats.items()
-                           if section == dm.parking and seat in SEATS
-                           for _, w in (SEATS[seat],)
-                           if sign * (w - OUTER_HALF_MM) < pk]
-                if signals:
-                    last, color = max(signals)
-                    if color == inside and pk - 280.0 - last >= 400.0:
-                        # 280 mm reservados para detectar la madera y armar el escaneo.
-                        # La DP conserva las restricciones de lado y holgura.
-                        hug = (750.0, last + 100.0, pk, 80.0)
-            far_mm = float(getattr(C, "ROUTE_FINAL_DROP_FAR", 0) or 0)   # ventana (mm) pasando pk; 0 = apagado
-            if far_mm > 0:
-                # El carro se estaciona antes de pk: las señales de la recta del cajón más allá no se rebasan por su lado,
-                # y planear su lado obligaba a esquivar en el propio cajón (real orillas245: verde W/T2, CCW).
-                from . import wro_field as _wf
-                hd = math.radians(_wf._heading(dm.parking, dm.direction))
-                def _al(seat):
-                    x, y = _wf.section_to_world(dm.parking, *_wf.SEATS[seat])
-                    return x * math.sin(hd) + y * math.cos(hd)
-                # Sigue siendo obstáculo: se planea por el lado de la pared (rojo=derecha en CCW, verde=izquierda en CW).
-                lado = "Red" if dm.direction == "CCW" else "Green"
-                plan_seats = {k: (lado if k[0] == dm.parking and pk <= _al(k[1]) < pk + far_mm else v) for k, v in plan_seats.items()}
+                if C.ROUTE_FINAL_AFTER_INSIDE and color == inside and pk - 280.0 - first >= 400.0:
+                    # 280 mm reservados para detectar la madera y armar el escaneo.
+                    # La DP conserva la restricción de lado y la holgura de la entrada.
+                    hug = (750.0, first + 100.0, pk, 80.0)
         guard = C.ROUTE_REPLAN_STALE_MAP and self.fixed and 1 <= (tcf or 0) < 4
         previous = self.route
         loading = (guard and bool(self.upload) and self.esp_route is not None
@@ -1416,7 +1420,7 @@ class RouteMode:
                     getattr(self, "park_feet", ()), conf, dm.parking, dm.direction, pose)
             self.pge = _park_geom_flag(dm, getattr(self, "_tc_max", 0), pose, self.pka)
             self.pgf = _park_far_signal_along(dm)
-            self.pgn = _park_far_blocking_along(dm)
+            self.pgn = _park_far_blocking_along(dm, getattr(self, "_final_free", ()))
         suffix = self._suffix() if getattr(C, "ROUTE_ON_ESP", False) else ""
         return obs, suffix, line
 
