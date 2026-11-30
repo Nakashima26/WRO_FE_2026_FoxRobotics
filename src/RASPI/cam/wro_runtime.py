@@ -289,7 +289,7 @@ class SerialLink:
 		self._queue = Queue(maxsize=256)
 		self._last_rx = ""
 		# Últimas líneas recibidas (dashboard: respuestas CAL* del ESP sin consumir _last_rx)
-		self.recent = deque(maxlen=64)
+		self.recent = deque(maxlen=256)
 		self._ready = threading.Event()   # se activa cuando el UART está listo
 		self._thread = threading.Thread(target=self._run, daemon=True)
 		self._thread.start()

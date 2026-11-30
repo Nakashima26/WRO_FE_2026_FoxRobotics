@@ -1,7 +1,7 @@
 """Resumen rápido de una corrida real a partir de su _tele.jsonl.
 
 Uso (en la Pi o en la PC, sin dependencias fuera de la stdlib):
-  python resumen_run.py orillas256_tele.jsonl [--seg]   # --seg: línea por segmento de 0.5 s
+  python resumen_run.py orillas256_tele.jsonl [--seg] [--esp]   # --seg: línea por segmento de 0.5 s; --esp: líneas de debug del ESP con hora
 
 Imprime: resultado (tc, estado final, duración), salida INICIO (rumbo del tramo recto),
 mapa final, correcciones grandes del localizador, y tramos con servo oscilando
@@ -11,10 +11,10 @@ import json
 import sys
 
 
-def main(path, seg=False):
+def main(path, seg=False, esp=False):
     L = [json.loads(l) for l in open(path, encoding="utf-8")]
     t0 = L[0]["t"]
-    acks, evs = [], []
+    acks, evs, esps = [], [], []
     for x in L[1:]:
         s = x.get("s", {})
         a = s.get("ack")
@@ -23,9 +23,15 @@ def main(path, seg=False):
             acks.append((t, a, s.get("loc", {}).get("pose")))
         for te, e in x.get("ev", []):
             evs.append((te - t0, e))
+        for te, e in x.get("esp", []):
+            esps.append((te - t0, e))
     if not acks:
         print("sin ACKs (no arrancó)")
         return
+    if esp or seg:
+        print(f"  ESP ({len(esps)} líneas):")
+        for t, e in esps:
+            print(f"     {t:6.2f} ESP {e}")
     last = acks[-1][1]
     tcmax = max(a["tc"] for _, a, _ in acks)
     print(f"== {path}  dur={L[-1]['t'] - t0:.1f}s  tc={tcmax:.0f}  est_final={last['est']}  "
@@ -90,4 +96,4 @@ def main(path, seg=False):
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     for p in args:
-        main(p, seg="--seg" in sys.argv)
+        main(p, seg="--seg" in sys.argv, esp="--esp" in sys.argv)
