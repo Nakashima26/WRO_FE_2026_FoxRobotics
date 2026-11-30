@@ -2026,6 +2026,7 @@ PARK_AJ float PARK_S_FRENTE_MM       = 40.0f;  // orillas445: adelante hasta tF 
 PARK_AJ float PARK_S_FRENTE_LAG_S    = 0.15f;  // + v*esto al corte del frente (inercia)
 PARK_AJ float PARK_S_AVANCE_MAX_MM   = 140.0f; // tope de un tramo adelante
 PARK_AJ float PARK_S_REV_MAX_MM      = 140.0f; // tope de un tramo atras de acomodo
+PARK_AJ float PARK_S_FRENTE_TB_MM     = 80.0f;  // tramo adelante del acomodo sin ToF frontal: corta con el trasero a esto (x cos th)
 PARK_AJ float PARK_S_TOK             = 2.0f;   // |theta| final
 // 506/508/509: el tramo del acomodo cortaba en 0-1 grados y al frenar (~0.3 s, el volante tarda en volver) seguia
 // girando 2.6/7.2/5.1 grados (rate 29/40/46 grados/s). Corta antes: |th| <= TOK/2 + rate*LAG (solo si th va hacia 0).
@@ -9903,6 +9904,7 @@ void loop() {
           const float lead = (th * rate < 0.0f && millis() - parkFaseMs >= 150UL) ? min(fabsf(rate) * PARK_S_TH_LAG_S, PARK_S_TH_LAG_MAX) : 0.0f;
           if (fabsf(th) <= PARK_S_TOK * 0.5f + lead) { fin = true; why = "TH"; }
           else if (parkSDir > 0 && tf <= PARK_S_FRENTE_MM + PARK_S_FRENTE_LAG_S * max(encVelMmS, 0.0f)) { fin = true; why = "FRENTE"; }
+          else if (parkSDir > 0 && !tfOk && tbOk && tb * cosf(th * DEG_TO_RAD) >= PARK_S_FRENTE_TB_MM) { fin = true; why = "FRENTE tB"; }   // sin ToF frontal: carro 18 en cajon 27
           else if (parkSDir < 0 && tb <= PARK_S_ATRAS_MM + PARK_S_ATRAS_K * fabsf(th)) { fin = true; why = "ATRAS"; }
           else if (mm >= (parkSDir > 0 ? PARK_S_AVANCE_MAX_MM : PARK_S_REV_MAX_MM)) { fin = true; why = "MM"; }
         }
