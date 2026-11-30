@@ -9897,6 +9897,7 @@ void loop() {
         } else if (parkSLeg == 2) {
           if (th <= ((parkGSesion && PARK_G_AUTO == 2) ? PARK_R_T2 : PARK_S_T2)) { fin = true; why = "T2"; }
           else if (tb <= PARK_S_ATRAS_MM + PARK_S_ATRAS_K * fabsf(th)) { fin = true; why = "ATRAS"; }
+          else if (mm >= PARK_S_REV_MAX_MM) { fin = true; why = "MM"; }   // orillas567/568: esquina trasera pegada, ruedas patinan 230+ mm hasta TIMEOUT (buenas: ~115)
         } else {
           // acomodo: SOLO theta, ToF real y fresco o tope de mm. Un ToF frontal invalido o lejano = aun no llega.
           const float lead = (th * rate < 0.0f && millis() - parkFaseMs >= 150UL) ? min(fabsf(rate) * PARK_S_TH_LAG_S, PARK_S_TH_LAG_MAX) : 0.0f;
