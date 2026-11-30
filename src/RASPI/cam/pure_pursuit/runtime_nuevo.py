@@ -52,7 +52,7 @@ from .centerline import (
     bend_line_above, detect_centerline, draw_bev_debug,
     map_obstacle_to_bev, seen_above_obstacles,
 )
-from .surprise import SurpriseInterpreter, estimate_height
+from .surprise import SurpriseInterpreter, estimate_height, small_box_ok
 from .digital_map import DigitalMap
 from .salida_cajon import SalidaCajon
 from .corner_lines import OrangeLineTracker, TurnDirectionTracker, is_interior_pass
@@ -1776,9 +1776,7 @@ class PPRuntime:
         # detect_on dibuja sobre su propia copia; conserva este frame limpio
         # para el grabber y la ROI de asiento.
         if self.surprise is not None:
-            self.vision.small_object_filter = lambda box: (
-                (z := estimate_height(self.bev, box, frame.shape)) is not None
-                and abs(z-50) <= C.SURPRISE_HEIGHT_TOL_MM)
+            self.vision.small_object_filter = lambda box, color=None: small_box_ok(self.bev, box, frame.shape, frame, color)
         processed_frame, positions = self.vision.detect_on(frame)
         self._cam_rec_step(frame, positions)   # cuadro limpio antes del HUD (REC_CAM_CLEAN)
         visible_positions = positions

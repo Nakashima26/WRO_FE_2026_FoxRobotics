@@ -149,6 +149,54 @@ def _magenta_top_trim(image, box):
     return (x, y+r0, w, r1-r0+1)
 
 
+def _far_color_ok(image, box, color):
+    """Pureza de color del normal lejano. orillas520-536: la pared negra entra como verde (H 30, V 26-42; el cono H 40-51,
+    V >= 68) y la pared magenta del cajón como rojo (H 172, S 112, B/R 0.66; el cono H 4, S >= 157, B/R <= 0.38)."""
+    x, y, w, h = box
+    roi = image[y:y+h, x:x+w]
+    hsv = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV).astype(np.int32)
+    hue, sat, val = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    if color == "Red":
+        mask = ((hue <= 8) | (hue >= 165)) & (sat >= 90) & (val >= 30)
+        if np.count_nonzero(mask) < 20:
+            return False
+        bgr = roi[mask].astype(np.float32)
+        br = float(np.median(bgr[:, 0]/np.maximum(bgr[:, 2], 1.0)))
+        return float(np.median(sat[mask])) >= C.SURPRISE_FAR_RED_S_MIN and br <= C.SURPRISE_FAR_RED_BR_MAX
+    mask = (hue >= 25) & (hue <= 95) & (sat >= 50) & (val >= 15)
+    if np.count_nonzero(mask) < 20:
+        return False
+    return float(np.median(hue[mask])) >= C.SURPRISE_FAR_GREEN_H_MIN and float(np.median(val[mask])) >= C.SURPRISE_FAR_GREEN_V_MIN
+
+
+def foot_mm(bev, box, shape):
+    """Distancia del pie (mm, eje del carro) o None si el pie sale del cuadro."""
+    x, y, w, h = box
+    if y+h >= shape[0]-1:
+        return None
+    foot = bev.cam_to_bev(x+(w-1)/2, y+h-1)
+    return None if foot is None else (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX
+
+
+def far_normal_height(height, fd):
+    """True si (altura, pie) es un normal lejano: más allá de SPECIAL_MAX la altura sale 60-135 y no decide especiales."""
+    if not C.SURPRISE_FAR_NORMAL or height is None or fd is None or fd <= C.SURPRISE_SPECIAL_MAX_MM:
+        return False
+    lo, hi = C.SURPRISE_FAR_NORMAL_BAND
+    return lo <= height <= hi
+
+
+def small_box_ok(bev, box, shape, image=None, color=None):
+    """Filtro de blobs chicos (< corte normal): el 50 de cerca, o un normal lejano con área mínima y color puro."""
+    z = estimate_height(bev, box, shape)
+    if z is None:
+        return False
+    if abs(z-50) <= C.SURPRISE_HEIGHT_TOL_MM:
+        return True
+    return (box[2]*box[3] >= C.SURPRISE_FAR_MIN_AREA and far_normal_height(z, foot_mm(bev, box, shape))
+            and (image is None or color is None or _far_color_ok(image, box, color)))
+
+
 def _seat_memory_ok(candidate, cut):
     """False si el 100 visto cortado (orilla o sin piso) no debe fijar la memoria del seat."""
     return not (C.SURPRISE_CLIP_NO_NORMAL_MEM and candidate == 100 and cut)
@@ -295,6 +343,13 @@ class SurpriseInterpreter:
                 # orillas425: a 1.3-1.4 m tres normales (S/T2, N/T1, W/T1) midieron 40-58 mm y se manejaron volteados; de cerca la altura sí sirve.
                 if candidate in (50, 150) and (foot is None or (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX > (C.SURPRISE_TALL_MAX_MM if candidate == 150 else max_mm)):
                     candidate = None
+                # orillas536: el rojo lejano (1-3 m) mide 65-140 mm y nunca caía en 100±tol; ahí la altura ya no puede declarar
+                # especiales, así que cuenta como normal (3 votos, sin memoria de asiento: de cerca la altura real manda).
+                far_normal = False
+                if (candidate is None and not edge and supported and foot is not None
+                        and far_normal_height(height, (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX)):
+                    if image is None or _far_color_ok(image, box, color):
+                        candidate, far_normal = 100, True
                 track = None
                 # orillas442: el pie del chico W/T2 saltó 200-360 mm entre cuadros sin piso y en la orilla y el track se partía.
                 # La compuerta solo se abre en ese caso, con seat y racha de votos del mismo seat, altura plausible de pilar
@@ -347,7 +402,7 @@ class SurpriseInterpreter:
                             track.foot0 = (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX if foot is not None else None
                         track.candidate = candidate
                         # orillas452: un solo cuadro de 104 mm en W/T2 fijó la memoria 100 y bloqueó el chico 28 cuadros.
-                        one_vote = candidate == 100 and track.height in (None, 100) and abs(height-100) <= 8
+                        one_vote = candidate == 100 and not far_normal and track.height in (None, 100) and abs(height-100) <= 8
                         if one_vote and C.SURPRISE_NORMAL_MEM3:
                             one_vote = False
                         required = 1 if one_vote else int(C.SURPRISE_CONFIRM_FRAMES)
@@ -362,10 +417,10 @@ class SurpriseInterpreter:
                                 print(f"[SURPRISE] visible={color} driving={opposite(color)} "
                                       f"height={candidate} estimate={measured} seat={seat}", flush=True)
                             track.height = candidate
-                            if candidate == 100:
+                            if candidate == 100 and not far_normal:
                                 self.special_columns.pop(column, None)
                             # orillas452-454: un 100 visto cortado en la orilla o sin piso no es tamaño medido (el carro iba pegado a la pared).
-                            if seat is not None and _seat_memory_ok(candidate, edge or not supported):
+                            if seat is not None and not far_normal and _seat_memory_ok(candidate, edge or not supported):
                                 self.seats[seat] = (color, candidate)
                                 if candidate == 50 and (track.refined_vote or seat in self.refined_seats):
                                     # Un recorte dentro de un contorno mixto no autoriza
