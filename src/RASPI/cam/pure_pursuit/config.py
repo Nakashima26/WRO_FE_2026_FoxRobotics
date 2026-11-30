@@ -1392,6 +1392,9 @@ ROUTE_VIEW_MAX_MM = 550.0
 # Planificador (ring_route.RouteParams): premio por estación que ve un asiento sin ver y castigo por pasar lejos de él
 ROUTE_W_VISIBLE = 60.0
 ROUTE_W_UNKNOWN_NEAR = 1.5
+ROUTE_DP_VIEW_MIN_MM = 250.0    # vista que premia la DP para asientos sin ver (vuelta 1)
+ROUTE_DP_VIEW_MAX_MM = 550.0    # orillas542: 1000 (alcance de SURPRISE_SPECIAL_MAX) muestra el verde 50 de E/T1 desde ~810 mm
+ROUTE_DP_VIEW_HALF_DEG = 40.0
 ROUTE_STOP_MM = 750.0
 ROUTE_SLOWDOWN_MM = 1300.0
 ROUTE_SLOW_PWM = 100
@@ -1734,6 +1737,7 @@ DIGITAL_MAP_CONFIRM_DIST_MM = 160.0
 DIGITAL_MAP_CONFIRM_LEAD = 2
 DIGITAL_MAP_NEXT_ROW_WEAK_DEG = 60.0  # recta siguiente vista casi de frente: vota sin confirmar fila (orillas399-401)
 DIGITAL_MAP_RECHECK_COLOR = False  # exigir evidencia cercana y unívoca para rectificar un asiento
+DIGITAL_MAP_X_RESEAT = False   # X soltada por una T de otro color: recolocarla en la columna opuesta (orillas441/537/545)
 # Arranque ciego (start_fix.py): el cajón puede estar en cualquier punto de la
 # recta de salida (pegado a la pared exterior). Se arranca suponiéndolo lo más
 # atrás posible y el avance se fija con los sonares (pared del fondo a ≤119 cm).

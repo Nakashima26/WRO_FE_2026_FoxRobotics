@@ -165,6 +165,11 @@ def _route_params():
         v_max_mm_s=K * (float(getattr(C, "ROUTE_PROFILE_MAX_PWM", 255)) - pwm0),
         a_lat_mm_s2=float(getattr(C, "ROUTE_PROFILE_A_LAT_MM_S2", 1500.0)),
         w_visible=float(getattr(C, "ROUTE_W_VISIBLE", 60.0)),
+        # Vista que premia la DP (vuelta 1, asientos sin ver). orillas542: con 550 mm la ruta mostraba el verde 50 de
+        # E/T1 hasta 560 mm saliendo de la esquina; con 1000 mm (el alcance de SURPRISE_SPECIAL_MAX) desde ~810 mm.
+        view_min_mm=float(getattr(C, "ROUTE_DP_VIEW_MIN_MM", 250.0)),
+        view_max_mm=float(getattr(C, "ROUTE_DP_VIEW_MAX_MM", 550.0)),
+        view_half_deg=float(getattr(C, "ROUTE_DP_VIEW_HALF_DEG", 40.0)),
         w_unknown_near=float(getattr(C, "ROUTE_W_UNKNOWN_NEAR", 1.5)),
     )
 

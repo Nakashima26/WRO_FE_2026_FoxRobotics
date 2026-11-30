@@ -815,10 +815,25 @@ class DigitalMap:
         self._x_conflict[k] = 0
         for key in xs:
             was = self.confirmed.pop(key)
-            self._votes.pop(key, None)
+            votes = self._votes.pop(key, None)
             self._best.pop(key, None)
             print(f"[DMAP] {key[0]}/{key[1]} {was} SOLTADA: {color} visto en {sec}/{sid} (la carta no deja X con otra lata)",
                   flush=True)
+            # orillas441/537/545: la X era una T de la otra columna vista de lejos (el rango lejano sale corto).
+            # Con una T en {sid}, la carta solo deja la lata en la columna opuesta: se recoloca en su fila
+            # (X2 -> fila de T3/T4, X1 -> fila de T1/T2) en vez de perderla hasta la vuelta 2.
+            if not getattr(C, "DIGITAL_MAP_X_RESEAT", False) or _COL[sid] == "M":
+                continue
+            col = "R" if _COL[sid] == "L" else "L"
+            row = ("T4", "T3") if key[1] == "X2" else ("T2", "T1")
+            new = next(s for s in row if _COL[s] == col)
+            have = {s for (sc, s) in self.confirmed if sc == sec} | {sid}
+            if (sec, new) in self.confirmed or not self._allows(sec, have | {new}):
+                continue
+            self.confirmed[(sec, new)] = was
+            if votes is not None:
+                self._votes[(sec, new)] = votes
+            print(f"[DMAP] {key[0]}/{key[1]} -> {sec}/{new} {was} (recolocada: columna opuesta a {sid})", flush=True)
 
     def _seat_ok(self, sec: str, sid: str, color: str, wx: float, wy: float) -> bool:
         """Este asiento no rompe la carta de la recta."""
