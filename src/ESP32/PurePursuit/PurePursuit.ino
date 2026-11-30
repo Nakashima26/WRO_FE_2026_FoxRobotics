@@ -2162,6 +2162,9 @@ void parkPEvf(const char *fmt, ...);   // PEV con motivo formateado (definido ju
 // por pose para la primera lectura (una madera no se vuelve la pared). NAN = sin pose. err = rumbo vs carril (solo log). true = madera 2.
 // Margen longitudinal del eco respecto a la segunda madera al recuperar sin M1.
 PARK_AJ float PARK_CT_M2_ECO_ANTES_MM = 145.0f;
+// Busqueda M2 en reversa (fase 42): orillas565/566 la madera 2 real caia ~170-200 mm detras de rutaPka; con 145/300 se paraba encima de ella.
+PARK_AJ float PARK_M2_REV_ECO_ANTES_MM = 300.0f;   // eco aceptado hasta esto detras de rutaPka
+PARK_AJ float PARK_M2_REV_LIMITE_MM   = 450.0f;   // corta la busqueda a rel < -esto
 bool parkGMaderas(float r, float od, bool paralelo, float rel, float paredRef, float err, bool paredIzquierda) {
   static float odRech = -1e9f;
   if (!paralelo) {
@@ -9555,7 +9558,7 @@ void loop() {
           const float rel = alongSalidaMm() - rutaPka;
           const int side = parkParedEsIzquierda ? 0 : 1;
           const unsigned long muestra = PARK_S_TOFT(side);
-          if (rel < -300.0f || millis() - parkFaseMs > (unsigned long)PARK_GEOM_BUSCA_MS
+          if (rel < -PARK_M2_REV_LIMITE_MM || millis() - parkFaseMs > (unsigned long)PARK_GEOM_BUSCA_MS
               || (tofMm[2] > 0 && tofMm[2] <= PARK_R_SEGURO_MM && millis() - PARK_S_TOFT(2) <= 80UL)) {
             parkM2Detener("limite de busqueda");
           } else if (encVelMmS < -15.0f && muestra != parkGTofMs && millis() - muestra <= 80UL) {
@@ -9572,7 +9575,7 @@ void loop() {
               parkRevBase = parkRevBase > 0.0f ? 0.5f * parkRevBase + 0.05f * r : r * 0.1f;
             }
             const bool madera = r > 0.0f && parkRevBase > 0.0f && r <= parkRevBase * 10.0f - PARK_G_BAJADA_MM
-                             && ecoRel >= -PARK_CT_M2_ECO_ANTES_MM && ecoRel <= 220.0f && fabsf(err) <= 25.0f;
+                             && ecoRel >= -PARK_M2_REV_ECO_ANTES_MM && ecoRel <= 220.0f && fabsf(err) <= 25.0f;
             parkRevDrop = madera ? parkRevDrop + 1 : 0;
             if (parkRevDrop >= 2) {
               Serial.print("PARK M2 REV madera rel="); Serial.print(rel, 0);
