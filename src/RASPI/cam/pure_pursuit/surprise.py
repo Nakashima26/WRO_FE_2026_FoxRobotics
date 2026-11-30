@@ -55,6 +55,43 @@ def _red_foreground_box(image, box):
     return (x+int(cols[0]), y+int(rows[0]), int(cols[-1]-cols[0]+1), int(rows[-1]-rows[0]+1))
 
 
+def _green_foreground_box(image, box):
+    """Recuadro del verde de enfrente cuando el contorno junta dos verdes (orillas540 E/T1: el cubo chico y el verde
+    normal del fondo se ven uno encima del otro y la máscara los une; la cima del recuadro era la del lejano y medía
+    90-95 mm a 440-530 mm, fijaba la memoria en 100 y de cerca el 50 (57-60 mm) ya no se aceptaba).
+    Por filas: el de enfrente es el bloque de abajo con el ancho de verde puro casi completo; solo separa si arriba
+    sigue verde pero mucho más angosto (otro objeto más lejos). Si no, devuelve el recuadro igual."""
+    x, y, w, h = box
+    hsv = cv2.cvtColor(image[y:y+h, x:x+w], cv2.COLOR_BGR2HSV)
+    hue, sat, val = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    core = (hue >= 35) & (hue <= 90) & (sat >= 60) & (val >= 50)
+    width = np.count_nonzero(core, axis=1)
+    if width.max() < 8:
+        return box
+    wide = width >= .6*np.percentile(width, 90)
+    rows = np.flatnonzero(wide)
+    bottom = int(rows[-1])
+    if h-1-bottom > .10*h:
+        return box
+    top = bottom
+    while top > 0 and (wide[top-1] or (top > 1 and wide[top-2])):
+        top -= 1
+    if top < .15*h:
+        return box
+    upper = width[:top]
+    block = float(np.median(width[top:bottom+1]))
+    # Arriba: verde más angosto (el lejano) en buena parte de las filas, con un cuello entre los dos
+    # (orillas540: cubo ~50 px, lejano ~25 px, cuello 17-22 px).
+    neck = float(width[max(0, top-4):top].min())
+    if (np.count_nonzero(upper >= 3) < .5*top or np.median(upper[upper >= 3]) > .7*block
+            or neck > .5*block):
+        return box
+    cols = np.flatnonzero(np.count_nonzero(core[top:bottom+1], axis=0) >= .35*(bottom-top+1))
+    if not cols.size:
+        return box
+    return (x+int(cols[0]), y+top, int(cols[-1]-cols[0]+1), bottom-top+1)
+
+
 def _magenta_share(image, box):
     """(brillante, magenta oscuro) como fracción de la máscara roja del Pi 5 dentro del recuadro."""
     x, y, w, h = box
@@ -226,6 +263,20 @@ class SurpriseInterpreter:
                         z1 = estimate_height(bev, trimmed, shape)
                         if z1 is not None and abs(z1-50) <= C.SURPRISE_HEIGHT_TOL_MM and ground_visible(image, trimmed):
                             box = trimmed
+                            x, y, w, h = box
+                            refined = True
+                if (C.SURPRISE_GREEN_FOREGROUND and color == "Green" and image is not None
+                        and x > 1 and y > 1 and x+w < shape[1]-1 and y+h < shape[0]-1):
+                    foreground = _green_foreground_box(image, box)
+                    if foreground != box:
+                        z = estimate_height(bev, foreground, shape)
+                        fx, fy, fw, fh = foreground
+                        ffoot = bev.cam_to_bev(fx+(fw-1)/2, fy+fh-1)
+                        if (z is not None and abs(z-50) <= C.SURPRISE_HEIGHT_TOL_MM
+                                and fh <= C.SURPRISE_SMALL_HW_MAX*fw
+                                and ffoot is not None and (C.ROBOT_BEV_Y-ffoot[1])*C.MM_PER_PX <= max_mm
+                                and ground_visible(image, foreground)):
+                            box = foreground
                             x, y, w, h = box
                             refined = True
                 if (C.SURPRISE_RED_FOREGROUND and color == "Red" and image is not None
