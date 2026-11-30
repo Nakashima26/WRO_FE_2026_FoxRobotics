@@ -79,3 +79,51 @@ def test_x_seat_released_when_other_color_seen_on_t_seat(monkeypatch, track):
         track._vote([green])
     assert ("W", "X1") not in track.confirmed
     assert track.confirmed.get(("W", "T2")) == "Green"
+
+
+@pytest.mark.parametrize("source,target", [("T1", "T3"), ("T2", "T4")])
+def test_confirmed_row_requires_repeated_close_observations(monkeypatch, track, source, target):
+    monkeypatch.setattr(dm.C, "DIGITAL_MAP_ROW_MOVE_FRAMES", 10)
+    old, new = ("W", source), ("W", target)
+    track.confirmed[old] = "Red"
+    target_x, target_y = track._seat_xy(*new)
+    for i in range(9):
+        track._vote_frame = i + 1
+        # Detecciones duplicadas en un cuadro siguen siendo una observación.
+        for _ in range(2):
+            assert track._stick_seat("W", target, "Red", target_x, target_y, strong=True) == source
+    assert track.confirmed == {old: "Red"}
+
+    # Si pasan cuadros sin corroborar, empieza una secuencia nueva.
+    track._vote_frame += 5
+    assert track._stick_seat("W", target, "Red", target_x, target_y, strong=True) == source
+    for _ in range(8):
+        track._vote_frame += 1
+        assert track._stick_seat("W", target, "Red", target_x, target_y, strong=True) == source
+    track._vote_frame += 1
+    assert track._stick_seat("W", target, "Red", target_x, target_y, strong=True) == target
+    assert track.confirmed == {new: "Red"}
+
+
+def test_first_confirmation_keeps_existing_latency(track):
+    key = ("W", "T2")
+    green = _observe(track._seat_xy(*key), "Green", track.pose_xy, track._view_heading)
+    for _ in range(dm.C.DIGITAL_MAP_CONFIRM_VOTES):
+        track._vote([green])
+    assert track.confirmed[key] == "Green"
+
+
+def test_row_promotion_cannot_bypass_repeated_evidence(monkeypatch, track):
+    monkeypatch.setattr(dm.C, "DIGITAL_MAP_ROW_MOVE_FRAMES", 10)
+    old, new = ("W", "T2"), ("W", "T4")
+    track.confirmed[old] = "Red"
+    track._best[new] = 60.0
+    track._votes[new] = {"Red": 0, "Green": 20}
+    for frame in range(1, 10):
+        track._vote_frame = frame
+        track._keep_closer_row("W", "T4", "Green", 60.0)
+        assert track.confirmed == {old: "Red"}
+
+    track._vote_frame = 10
+    track._keep_closer_row("W", "T4", "Green", 60.0)
+    assert track.confirmed == {new: "Green"}

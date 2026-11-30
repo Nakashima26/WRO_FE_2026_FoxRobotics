@@ -27,5 +27,5 @@ def test_keep_closer_row_frozen_skips_rival_pop(monkeypatch):
     dm._tc = 5
     dm.confirmed = {("N", "T1"): "Red"}
     dm._best = {("N", "T1"): 900.0, ("N", "T3"): 100.0}
-    dm._keep_closer_row("N", "T3", "Green")
+    dm._keep_closer_row("N", "T3", "Green", 100.0)
     assert dm.confirmed == {("N", "T1"): "Red"}

@@ -184,6 +184,8 @@ class DigitalMap:
         self._od: float | None = None
         self._tc = 0
         self._votes: dict[tuple[str, str], dict[str, int]] = {}
+        self._vote_frame = 0
+        self._row_moves: dict[tuple[str, str], tuple[str, str, int, int, int]] = {}
         self._row_obs: dict[tuple[str, str, str], list[float]] = {}
         # (recta, color) -> [(along, lateral)] de cada detección: col_candidates (columna medio vista).
         self._col_obs: dict[tuple[str, str], list[tuple[float, float]]] = {}
@@ -499,6 +501,7 @@ class DigitalMap:
         if getattr(C, "DIGITAL_MAP_SEED_CONFIRMED", False):
             return
         self._live = []
+        self._vote_frame += 1
         if not feet:
             return
         if self._deferred is not None:
@@ -589,7 +592,7 @@ class DigitalMap:
             cobs = self._col_obs.setdefault((sec, color), [])
             cobs.append((fa, fr))
             del cobs[:-200]
-            stuck =self._stick_seat(sec, sid, color, wx, wy)
+            stuck = self._stick_seat(sec, sid, color, wx, wy, strong=not weak)
             if stuck != sid:
                 sid = stuck
                 sx, sy = self._seat_xy(sec, sid)
@@ -626,7 +629,7 @@ class DigitalMap:
                     and self._best[key] <= float(getattr(C, "DIGITAL_MAP_CONFIRM_DIST_MM", 160.0))
                     and bucket[color] >= bucket[other] + int(getattr(C, "DIGITAL_MAP_CONFIRM_LEAD", 2))
                     and self._seat_ok(sec, sid, color, wx, wy)):
-                self._keep_closer_row(sec, sid, color)
+                self._keep_closer_row(sec, sid, color, dist)
         for sec, sa, side in self._live:
             if side >= -40.0:
                 continue
@@ -700,7 +703,7 @@ class DigitalMap:
             if bucket is not None:
                 bucket[visible] = 0
 
-    def _keep_closer_row(self, sec: str, sid: str, color: str) -> None:
+    def _keep_closer_row(self, sec: str, sid: str, color: str, distance: float) -> None:
         """T1 y T3 son la misma altura, solo cambia la fila. Se queda la más cercana."""
         col = _COL[sid]
         if self._frozen() and any((sec, o) in self.confirmed for o, c in _COL.items() if c == col and o != sid):
@@ -714,7 +717,10 @@ class DigitalMap:
             if theirs + 80.0 < mine:
                 return
             if mine + 80.0 < theirs:
+                if rival in self.confirmed and not self._confirm_row_move(rival, sid, color, distance):
+                    return
                 if self.confirmed.pop(rival, None) is not None:
+                    self._row_moves.pop(rival, None)
                     print(f"[DMAP] {sec}/{other} {color} BORRADA: {sec}/{sid} queda más cerca "
                           f"({mine:.0f} vs {theirs:.0f} mm)", flush=True)
             elif rival in self.confirmed:
@@ -735,10 +741,26 @@ class DigitalMap:
     def _xy_of(self, sec: str, sid: str) -> tuple[float, float]:
         return self._seat_xy(sec, sid)
 
-    def _stick_seat(self, sec: str, sid: str, color: str, wx: float, wy: float) -> str:
-        """La lata no sale de su asiento. Solo salta a otro si queda mucho más cerca."""
+    def _confirm_row_move(self, old: tuple[str, str], sid: str, color: str, distance: float) -> bool:
+        frames = C.DIGITAL_MAP_ROW_MOVE_FRAMES
+        if frames <= 0:
+            return True
+        if self._frozen() or old[0] != self.section or distance > _SEAT_GATE_MM:
+            return False
+        candidate, observed, turns, last, count = self._row_moves.get(old, ("", "", -1, -1, 0))
+        if (candidate, observed, turns) != (sid, color, self._tc) or self._vote_frame - last > 3:
+            count, last = 0, -1
+        if last != self._vote_frame:
+            count += 1
+            self._row_moves[old] = (sid, color, self._tc, self._vote_frame, count)
+        return count >= frames
+
+    def _stick_seat(self, sec: str, sid: str, color: str, wx: float, wy: float, *, strong: bool) -> str:
+        """Mantiene el asiento confirmado hasta corroborar un cambio de fila."""
         sx, sy = self._seat_xy(sec, sid)
         d_new = math.hypot(wx - sx, wy - sy)
+        if strong and d_new <= _SEAT_GATE_MM and self.confirmed.get((sec, sid)) == color:
+            self._row_moves.pop((sec, sid), None)
         best_old: str | None = None
         best_d = 1e9
         for osid in _COL:
@@ -755,10 +777,16 @@ class DigitalMap:
                 best_d, best_old = d, osid
         if best_old is None:
             return sid
-        if best_d > d_new + 250.0:
+        old, new = (sec, best_old), (sec, sid)
+        frames = C.DIGITAL_MAP_ROW_MOVE_FRAMES
+        if frames > 0 and old in self.confirmed and _COL[best_old] == _COL[sid]:
+            if (not strong or d_new + _JUMP_MM >= best_d
+                    or not self._confirm_row_move(old, sid, color, d_new)):
+                return best_old
+        elif best_d > d_new + 250.0:
             return sid
         if d_new + _JUMP_MM < best_d:
-            self._move_seat((sec, best_old), (sec, sid), color)
+            self._move_seat(old, new, color)
             return sid
         return best_old
 
@@ -767,6 +795,7 @@ class DigitalMap:
             return
         if self._frozen() and old in self.confirmed:
             return
+        self._row_moves.pop(old, None)
         was = self.confirmed.pop(old, None)
         previous_votes = self._votes.get(old, {}).get(color, 0)
         for store in (self._votes, self._best):
