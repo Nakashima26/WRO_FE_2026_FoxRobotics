@@ -1964,6 +1964,7 @@ ROUTE_PARK_NEAR_PKA_MAX = 100.0
 ROUTE_LAP2_PROFILE_TC_MAX = 8   # perfil de pursuit (curvatura vista desde el lookahead) para 4 <= tc < esto; 8 = solo la vuelta 2
 ROUTE_FINAL_AFTER_INSIDE = False  # busca la banda exterior tras la última señal que obliga a pasar por dentro
 ROUTE_FINAL_W = 20.0
+ROUTE_FINAL_DROP_FAR = 200   # mm: en el final (hug) las señales de la recta del cajón entre pk y pk+esto se planean por el lado de la pared (tras la vuelta 3 da igual por qué lado se pasa la del final del cajón); 0 = apagado
 
 LOC_L23_PAIR_TOL_MM = None  # opt-in: descarta lecturas ToF laterales opuestas que no suman el ancho (tc3..11)
 

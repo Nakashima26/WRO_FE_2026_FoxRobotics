@@ -1114,6 +1114,18 @@ class RouteMode:
                         # 280 mm reservados para detectar la madera y armar el escaneo.
                         # La DP conserva las restricciones de lado y holgura.
                         hug = (750.0, last + 100.0, pk, 80.0)
+            far_mm = float(getattr(C, "ROUTE_FINAL_DROP_FAR", 0) or 0)   # ventana (mm) pasando pk; 0 = apagado
+            if far_mm > 0:
+                # El carro se estaciona antes de pk: las señales de la recta del cajón más allá no se rebasan por su lado,
+                # y planear su lado obligaba a esquivar en el propio cajón (real orillas245: verde W/T2, CCW).
+                from . import wro_field as _wf
+                hd = math.radians(_wf._heading(dm.parking, dm.direction))
+                def _al(seat):
+                    x, y = _wf.section_to_world(dm.parking, *_wf.SEATS[seat])
+                    return x * math.sin(hd) + y * math.cos(hd)
+                # Sigue siendo obstáculo: se planea por el lado de la pared (rojo=derecha en CCW, verde=izquierda en CW).
+                lado = "Red" if dm.direction == "CCW" else "Green"
+                plan_seats = {k: (lado if k[0] == dm.parking and pk <= _al(k[1]) < pk + far_mm else v) for k, v in plan_seats.items()}
         guard = C.ROUTE_REPLAN_STALE_MAP and self.fixed and 1 <= (tcf or 0) < 4
         previous = self.route
         loading = (guard and bool(self.upload) and self.esp_route is not None
