@@ -425,10 +425,10 @@ class Vision:
                     continue   # imagen oscura / lente tapado (ver GREEN_V_MIN_MED)
 
             # En modo sorpresa se admiten blobs pequeños solo si su altura
-            # física es compatible con el bloque bajo, o (SURPRISE_FAR_NORMAL)
-            # si es un normal lejano de color puro (surprise.small_box_ok).
+            # física es compatible con el bloque bajo. Los normales conservan
+            # el umbral de siempre; no se añaden señales lejanas al mapa.
             small_filter = getattr(self, "small_object_filter", None)
-            if area <= 1000 and small_filter is not None and not small_filter((x, y, w, h), color_name):
+            if area <= 1000 and small_filter is not None and not small_filter((x, y, w, h)):
                 continue
             objects.append((x, y, w, h))
             cv2.rectangle(frame, (x, y), (x + w, y + h), (255, 255, 255), 2)

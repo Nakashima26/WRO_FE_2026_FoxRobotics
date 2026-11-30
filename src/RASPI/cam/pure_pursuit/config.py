@@ -1907,13 +1907,6 @@ SURPRISE_START_MAX_MM = 400.0   # tope de pie mientras el arranque no está fija
 SURPRISE_TALL_MAX_MM = 1500.0   # tope de pie del 150: la altura lejana solo sale BAJA (nunca alta), así que un 150 no es falso positivo; el gemelo lo mide bien a 1300 mm
 SURPRISE_START_APPROACH_MM = 0.0   # acercamiento exigido en el arranque
 SURPRISE_SMALL_HW_MAX = 1.3   # alto/ancho del bbox: el chico (50) ~0.8-1.1 en la orilla y de frente; el normal (100) >=1.4
-SURPRISE_FAR_NORMAL = False   # más allá de SPECIAL_MAX una altura 60-135 cuenta como normal (orillas536: rojo a 1-3 m medía 65-140 y no se publicaba)
-SURPRISE_FAR_NORMAL_BAND = (60.0, 135.0)   # mm: banda de altura del normal lejano (debajo de 60 puede ser un 50 lejano)
-SURPRISE_FAR_MIN_AREA = 1000.0   # px: área mínima de un blob chico para entrar como normal lejano (1000 = apagado)
-SURPRISE_FAR_RED_S_MIN = 140.0     # normal lejano rojo: S mediana (cono >=157, magenta del cajón ~112)
-SURPRISE_FAR_RED_BR_MAX = 0.50     # normal lejano rojo: B/R mediana (cono <=0.38, magenta ~0.66)
-SURPRISE_FAR_GREEN_H_MIN = 38.0    # normal lejano verde: H mediana (cono 40-51, pared negra 30)
-SURPRISE_FAR_GREEN_V_MIN = 55.0    # normal lejano verde: V mediana (cono >=68, pared negra 26-42)
 SURPRISE_MIN_CONTOUR_AREA = 200.0  # la señal de 50 mm debe verse antes que el corte normal de 1000 px
 
 # Opcional: altura esperada de un bloque NORMAL de 100 mm según su pie en BEV.
