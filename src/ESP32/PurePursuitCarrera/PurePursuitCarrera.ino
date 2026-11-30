@@ -2085,6 +2085,7 @@ PARK_AJ float PARK_G_MAX_MM    = 3000.0f; // tope del escaneo sin ver las dos ma
 PARK_AJ int   PARK_G_LOG_MS    = 40;
 PARK_AJ int   PARK_G_AUTO      = 2;       // 2 = REPLAY de orillas445 por encoder (fase 70); 1 = maniobra por sensores (fases 50-59); 0 = se para y espera el volante a mano
 PARK_AJ bool  PARK_G_GEOM_CW_PLAN = false; // CW: usar el ancla geométrica tras detectar la madera en reversa
+PARK_AJ bool  PARK_R_T0_RUMBO = true;     // replay en carrera: el tramo 0 sostiene el rumbo de referencia en vez de volante al centro
 PARK_AJ bool  PARK_G_REF_CARRIL = true;   // replay en carrera: rumbo de referencia = carril (0), no el rumbo al ver la madera 2
 PARK_AJ float PARK_G_REV_EDGE_MM = 20.0f;  // GEOM: la madera 2 vista en reversa es su cara de afuera; el borde del replay (cara del cajon) esta ~grosor atras
 PARK_AJ float PARK_G_E_MM      = -10.0f;  // eje trasero respecto a la cara de afuera de la madera 2 al empezar la reversa (orillas445: ~ -1 cm)
@@ -3808,6 +3809,9 @@ void iniciarParkGuiadoEnMadera2() {
   // alineado a ese eje chueco (orillas529: termino 7 grados chueco con 'SIMPLE alineado').
   const float ref = (PARK_G_REF_CARRIL && parkDirecto && piRuta && rutaTfOk && rutaSecSalida >= 0) ? 0.0f : anguloGyro;
   parkRumboRef = ref; parkGRef = ref; parkGRumbo = ref;
+  // Pose del replay desde la madera 2 (como la prueba suelta, fase 60). Sin esto x seguia de la corrida anterior
+  // (orillas531: x 16573 -> el tramo 0 corto al instante por XS, SEP con 1 lectura = 3 mm y la reversa salio de donde no era).
+  parkPX = 0.0f; parkPY = 0.0f; parkPOd = odomMmF; parkRXs = PARK_R_XS_DEF_MM; parkRY0 = PARK_R_XS_DEF_MM;
   parkPEv("MADERA2 carrera");
   Serial.print("G CARRERA: 2a madera, pared "); Serial.println(parkParedEsIzquierda ? "IZQUIERDA" : "DERECHA");
 }
@@ -8059,7 +8063,10 @@ void loop() {
           break;
         }
         if (dir > 0) motorAdelante(); else motorReversa();
-        escribirServo(srv);
+        // Carrera: el tramo 0 (adelante, volante al centro en la prueba) sostiene el rumbo del carril: el escaneo llega a la
+        // madera 2 entrando en diagonal a la pared (orillas531: 15 grados) y el replay supone que arranca paralelo.
+        if (parkRLeg == 0 && PARK_R_T0_RUMBO && parkGSesion && !PARK_TEST_GUIADO) servoRumboPark(parkRumboRef);
+        else escribirServo(srv);
         {
           static int extra = 0; static float od0 = 0.0f; static unsigned long t0 = 0; static int legPrev = -1;
           if (legPrev != parkRLeg || millis() - parkFaseMs < 30UL) { extra = 0; od0 = odomMmF; t0 = millis(); legPrev = parkRLeg; }
@@ -9556,7 +9563,7 @@ void loop() {
             Serial.print("PARK REV: madera de adelante por sonar (reversa) hs="); Serial.print(parkDetHSon, 0); Serial.print(" hp="); Serial.print(parkDetHPose, 0); Serial.print(" v="); Serial.print(encVelMmS, 0); Serial.print(" th="); Serial.print(parkDetTh, 1); Serial.print(" wnom="); Serial.print(wNom, 0); Serial.print(" borde="); Serial.print(borde); Serial.print(" along="); Serial.println(alongSalidaMm(), 0);
 #if FOX_TOF && FOX_ENCODER
             if (parkGHook && parkGeomModo && !(PARK_G_GEOM_CW_PLAN && !direccionIzquierda)) {   // GEOM (cajon al inicio): la madera 2 vista en reversa -> replay de Erick; su borde (cara del cajon) queda PARK_G_REV_EDGE_MM atras
-              iniciarParkGuiadoEnMadera2(); parkROd0 -= PARK_G_REV_EDGE_MM;
+              iniciarParkGuiadoEnMadera2(); parkROd0 -= PARK_G_REV_EDGE_MM; parkPX = PARK_G_REV_EDGE_MM;
               break;
             }
 #endif
