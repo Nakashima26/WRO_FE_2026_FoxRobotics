@@ -1885,6 +1885,7 @@ PARK_AJ int          PARK_REV_AVANCE_PWM         = 110;
 // de la Pi deja al carro sobre la linea de escaneo pasado el cajon, en vez de la U frena con reversa, retrocede recto
 // buscando la madera de adelante con el sonar (fase 42, w=284), avanza al w de parada (fase 41) y hace el plan normal.
 const bool PARK_SCAN_ARRIVAL_COMP = true;
+PARK_AJ int          PARK_M2_SOLO_REVERSA        = 1;       // carrera con mapa: confirma M2 al volver desde el lado del fondo
 PARK_AJ int          PARK_GEOM_EXT               = 1;       // 1 = solo con pge=1 de la Pi (default on; 0 apaga)
 PARK_AJ float        PARK_GEOM_ACERCA_MM         = 450.0f;  // el acercamiento a la pared (f45) avanza ~esto en along; si la senal pgn queda antes, no acercar: seguir la ruta/U
 PARK_AJ float        PARK_GEOM_PASA_MM           = 150.0f;  // along >= pka + esto para tomar el mando (el sonar ya paso la madera)
@@ -1926,6 +1927,7 @@ PARK_AJ float        PARK_GEOM_FRENO_S           = 0.30f;   // s: la frenada rec
 PARK_AJ float        PARK_GEOM_DET_MM            = 40.0f;   // ROJO cerca: la reversa debe arrancar al menos en pka + esto (madera nominal pka-105, ±50); si no, la busqueda retrocede lejos de ella
 bool                 parkGeomVeniaLejos          = false;
 bool                 parkGeomModo                = false;
+static bool          parkM2ReversaActiva         = false;
 PARK_AJ int          PARK_PL_THLANE              = 1;       // 1 = theta del plan sale del rumbo del carril (tapete) en vez del rumbo de pared por sonar
 PARK_AJ int          PARK_PL_ARC1_PWM           = 130;     // PWM del arco EXT del tramo 1 mientras th < 0.4*T1
 PARK_AJ int          PARK_PL_RECTA_PWM           = 130;     // PWM de la recta lejos del final
@@ -3634,6 +3636,7 @@ void tofLatConoPark() {
 }
 
 void resetParkScan() {
+  parkM2ReversaActiva = false;
   tofLatConoPark();
   parkGSub = 0; parkGOd0 = odomMmF; parkGOdB1 = 0; parkGTofMs = 0; parkGPared = -1.0f; parkGBufN = 0; parkGCnt = 0;   // maderas por ToF (criterio fase 60)
   parkGQuieto = false; parkGAncOd = odomMmF; parkGAncAng = anguloGyro; parkGPI = false;
@@ -4020,6 +4023,12 @@ static bool parkCabeAlineacion(float along, float lateralCm, float rumboDeg) {
 }
 
 // true = escaneo activo (vigilarSinU no decide DIRECTO/U/GEOM hasta pasar la madera 2 esperada) o ya entro el replay.
+static bool parkM2ReversaRuta() {
+  return FOX_TOF && FOX_ENCODER && PARK_M2_SOLO_REVERSA && PARK_FINAL_GUIADO && PARK_SIN_U
+      && PARK_MODO != PARK_NINGUNO && piRuta && rutaTfOk && rutaSecSalida >= 0
+      && PARK_UTURN_RUTA_ALONG_MM > 0 && isfinite(rutaPka);
+}
+
 static bool parkCtHold = false;   // escaneo ToF activo con pared a la vista: retiene GEOM y REV (no la decision DIRECTO/U)
 static bool parkTofCarrera() {
   parkCtHold = false;
@@ -4060,6 +4069,7 @@ static bool parkTofCarrera() {
 }
 
 void vigilarSinU() {
+  if (parkM2ReversaRuta()) { parkCtHold = false; return; }
   if (parkTofCarrera()) return;
   if (parkRevDir && piRuta && rutaTfOk && rutaSecSalida >= 0) {
     if (parkCtHold) return;
@@ -4150,6 +4160,15 @@ static void parkIniciarGeom(float errorCarril, bool acercar) {
   parkDetHPose = parkHPoseMm(); parkDetHSon = parkDetHPose; parkDetTh = 0.0f;
   parkRevBase = 0.0f; parkRevDrop = 0; parkRevAnc = false; parkRevEnMadera = false; parkRevModo = true; parkGeomModo = true;
   parkFase = acercar ? 45 : 44; parkFaseMs = millis(); parkOdom0 = odomMm;
+}
+
+static void parkM2Detener(const char *motivo) {
+  parkPEvf("M2 REV sin entrega: %s", motivo);
+  Serial.print("PARK M2 REV sin entrega: "); Serial.println(motivo);
+  parkM2ReversaActiva = false;
+  parkFase = 8;
+  motorCoast();
+  escribirServo(centroServo);
 }
 
 static void parkRecuperarEscaneo(const char *motivo) {
@@ -4248,7 +4267,7 @@ bool vigilarGeomExt(float along, long distF) {
 }
 
 void vigilarUturn(long distL, long distR, long distF) {
-  if (!parkUturnPendiente || PARK_MODO == PARK_NINGUNO || sinUActivo()) return;
+  if (!parkUturnPendiente || PARK_MODO == PARK_NINGUNO || (sinUActivo() && !parkM2ReversaRuta())) return;
   // La naranja de la vuelta 12 es la esquina que ACABAS de tomar; no cuenta
   // para esta U (que es la de la esquina 13, la siguiente).
   long recorrido = odomMm - parkUturnOdom0;
@@ -4275,6 +4294,22 @@ void vigilarUturn(long distL, long distR, long distF) {
                   || (PARK_UTURN_ADELANTO_POSE_CM > 0.0f && rutaExtTapeteCm() >= PARK_UTURN_ADELANTO_POSE_CM);
     if (PARK_UTURN_ADELANTO_MM > 0 && huecoU) umbralU = min(umbralU, (float)PARK_UTURN_ADELANTO_MM);
     if (PARK_UTURN_RUTA_PKA_MM > 0 && !isnan(rutaPka)) umbralU = max(umbralU, rutaPka + (float)PARK_UTURN_RUTA_PKA_MM);   // la U no cae encima de la madera del cajón
+    if (parkM2ReversaRuta()) {
+      const float rel = along - rutaPka;
+      const float ext = rutaExtTapeteCm(), err = rutaErrCarrilDeg();
+      const bool senal = isfinite(rutaPgn) && rutaPgn > along && rutaPgn < rutaPka + 300.0f;
+      if (rel >= -80.0f && along >= -350.0f && !senal
+          && ext >= PARK_PARED_CM - 10.0f && ext <= 60.0f && fabsf(err) <= 40.0f
+          && distF > PARK_UTURN_DF_FORZAR_CM) {
+        parkIniciarGeom(err, true);
+        parkM2ReversaActiva = true;
+        parkPEvf("M2 REV avance rel%d ext%.0f err%.1f", (int)rel, ext, err);
+      } else if (fondoR || rel > 425.0f) {
+        parkIniciarGeom(err, false);
+        parkM2Detener("sin entrada al carril");
+      }
+      return;
+    }
     if (vigilarGeomExt(along, distF)) return;
     if (!fondoR && along < umbralU) return;
     if (!fondoR && PARK_UTURN_RUTA_ANG_MAX > 0 && fabs(anguloGyro) > (float)PARK_UTURN_RUTA_ANG_MAX) return;
@@ -9423,7 +9458,12 @@ void loop() {
       if (parkFase == 45) {
         const float errorCm = rutaExtTapeteCm() - PARK_PARED_CM;
         const float rumbo = rutaErrCarrilDeg();
-        if (fabsf(errorCm) <= 10.0f && fabsf(rumbo) <= PARK_GEOM_ANG_DEG) {
+        const bool alineado = fabsf(errorCm) <= 10.0f && fabsf(rumbo) <= PARK_GEOM_ANG_DEG;
+        const bool pasado = alongSalidaMm() >= rutaPka + 120.0f;
+        if (parkM2ReversaActiva && (millis() - parkFaseMs > 3000UL || alongSalidaMm() > rutaPka + 400.0f
+            || (distF_filtrada > 0 && distF_filtrada <= PARK_UTURN_DF_FORZAR_CM))) {
+          parkM2Detener("frente o alineacion");
+        } else if (alineado && (!parkM2ReversaActiva || pasado)) {
           parkFase = 44; parkFaseMs = millis(); parkOdom0 = odomMm;
           Serial.print("PARK GEOM ROJO: alineado, ext="); Serial.println(errorCm + PARK_PARED_CM, 1);
         } else if (millis() - parkFaseMs > 3000UL || alongSalidaMm() > 1100.0f
@@ -9447,6 +9487,9 @@ void loop() {
         if (encVelMmS <= PARK_GEOM_V_REV || millis() - parkFaseMs > 1500) {
           Serial.print("PARK GEOM: frenado v="); Serial.print(encVelMmS, 0); Serial.print(" along="); Serial.print(alongSalidaMm(), 0); Serial.println(" -> busco la madera en reversa");
           parkGeomAnclaSec = -1;
+#if FOX_TOF && FOX_ENCODER
+          if (parkM2ReversaActiva) parkGTofMs = PARK_S_TOFT(parkParedEsIzquierda ? 0 : 1);
+#endif
           parkFase = 42; parkFaseMs = millis(); parkOdom0 = odomMm; parkRevBase = 0.0f; parkRevDrop = 0; parkRevEnMadera = false;
         }
         break;
@@ -9526,6 +9569,41 @@ void loop() {
           out = constrain(out, (float)-PARK_SERVO_MAX, (float)PARK_SERVO_MAX);
           escribirServo(constrain(centroServo + (int)out, SERVO_MIN_DEG, SERVO_MAX_DEG));
         }
+#if FOX_TOF && FOX_ENCODER
+        if (parkM2ReversaActiva) {
+          const float rel = alongSalidaMm() - rutaPka;
+          const int side = parkParedEsIzquierda ? 0 : 1;
+          const unsigned long muestra = PARK_S_TOFT(side);
+          if (rel < -300.0f || millis() - parkFaseMs > (unsigned long)PARK_GEOM_BUSCA_MS
+              || (tofMm[2] > 0 && tofMm[2] <= PARK_R_SEGURO_MM && millis() - PARK_S_TOFT(2) <= 80UL)) {
+            parkM2Detener("limite de busqueda");
+          } else if (encVelMmS < -15.0f && muestra != parkGTofMs && millis() - muestra <= 80UL) {
+            parkGTofMs = muestra;
+            const float r = (float)tofMm[side];
+            const float err = rutaErrCarrilDeg();
+            const float yaw = err * DEG_TO_RAD;
+            const float pared = rutaExtTapeteCm() * 10.0f + PARK_S_TOF_LAT_OFS_MM;
+            const float ecoRel = rel + PARK_S_TOF_EJE_MM * cosf(yaw)
+                               + (parkParedEsIzquierda ? -1.0f : 1.0f) * (r + 35.2f) * sinf(yaw);
+            // Aprende la pared con muestras frescas. El salto corto sólo cuenta
+            // retrocediendo y con el punto del eco dentro de la ventana de M2.
+            if (r > 0.0f && r < 700.0f && fabsf(r - pared) <= 85.0f) {
+              parkRevBase = parkRevBase > 0.0f ? 0.5f * parkRevBase + 0.05f * r : r * 0.1f;
+            }
+            const bool madera = r > 0.0f && parkRevBase > 0.0f && r <= parkRevBase * 10.0f - PARK_G_BAJADA_MM
+                             && ecoRel >= -PARK_CT_M2_ECO_ANTES_MM && ecoRel <= 220.0f && fabsf(err) <= 25.0f;
+            parkRevDrop = madera ? parkRevDrop + 1 : 0;
+            if (parkRevDrop >= 2) {
+              Serial.print("PARK M2 REV madera rel="); Serial.print(rel, 0);
+              Serial.print(" r="); Serial.println(r, 0);
+              parkPEvf("M2 tof reversa rel%d eco%d r%d base%d err%.1f", (int)rel, (int)ecoRel, (int)r, (int)(parkRevBase * 10.0f), err);
+              parkM2ReversaActiva = false;
+              iniciarParkGuiadoEnMadera2(); parkROd0 -= PARK_G_REV_EDGE_MM; parkPX = PARK_G_REV_EDGE_MM;
+            }
+          }
+          break;
+        }
+#endif
         if (extRaw > 2 && extRaw < 150) {
           // Fuera del tramo del cajón, aprende la pared durante la reversa.
           // Una vez vista, detecta el salto relativo y evita que un sesgo de
