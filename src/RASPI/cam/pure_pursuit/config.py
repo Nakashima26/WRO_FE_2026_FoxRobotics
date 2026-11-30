@@ -1915,6 +1915,7 @@ SURPRISE_SPECIAL_MAX_MM = 1000.0   # mm del pie: más lejos la altura sale baja 
 SURPRISE_APPROACH_MM = 0.0   # mm que debe acercarse la racha de votos antes de declarar 50/150 (orillas429/430: normal a 590 mm mide ~55)
 SURPRISE_START_MAX_MM = 400.0   # tope de pie mientras el arranque no está fijado (RouteMode.fixed False): los falsos de orillas429/430 (verde normal a 540-590 mm) fueron aquí
 SURPRISE_TALL_MAX_MM = 1500.0   # tope de pie del 150: la altura lejana solo sale BAJA (nunca alta), así que un 150 no es falso positivo; el gemelo lo mide bien a 1300 mm
+SURPRISE_FAR_NORMAL_MAX_MM = 0.0   # opt-in: pie más lejos que SPECIAL_MAX con altura entre 100-tol y esto = normal (orillas575: lejos el normal mide 110-143); 0 = apagado
 SURPRISE_START_APPROACH_MM = 0.0   # acercamiento exigido en el arranque
 SURPRISE_SIDE_CLIP_SMALL = False   # opt-in: caja cortada solo de lado (cima y pie enteros) que mide 50 cuenta como chico y publica su pie (orillas558/561/562)
 SURPRISE_SMALL_HW_MAX = 1.3   # alto/ancho del bbox: el chico (50) ~0.8-1.1 en la orilla y de frente; el normal (100) >=1.4
