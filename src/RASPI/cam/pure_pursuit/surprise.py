@@ -55,6 +55,23 @@ def _red_foreground_box(image, box):
     return (x+int(cols[0]), y+int(rows[0]), int(cols[-1]-cols[0]+1), int(rows[-1]-rows[0]+1))
 
 
+def _green_core_top(image, box):
+    """Recorta la cima del recuadro verde a la primera fila con verde puro.
+
+    orillas551 E/T4: la pared negra (H~20-30, V~35-45) entra en la máscara verde arriba del poste; el
+    recuadro empezaba ~30 px arriba de la cima y el verde normal medía 145-150 (se declaraba 150)."""
+    x, y, w, h = box
+    hsv = cv2.cvtColor(image[y:y+h, x:x+w], cv2.COLOR_BGR2HSV)
+    core = (hsv[..., 0] >= 35) & (hsv[..., 0] <= 90) & (hsv[..., 1] >= 60) & (hsv[..., 2] >= 50)
+    rows = np.count_nonzero(core, axis=1)
+    if rows.max() < 4:
+        return box
+    top = int(np.flatnonzero(rows >= max(3, .25*rows.max()))[0])
+    if top < max(3, .08*h):
+        return box
+    return (x, y+top, w, h-top)
+
+
 def _green_foreground_box(image, box):
     """Recuadro del verde de enfrente cuando el contorno junta dos verdes (orillas540 E/T1: el cubo chico y el verde
     normal del fondo se ven uno encima del otro y la máscara los une; la cima del recuadro era la del lejano y medía
@@ -265,6 +282,16 @@ class SurpriseInterpreter:
                             box = trimmed
                             x, y, w, h = box
                             refined = True
+                if (getattr(C, "SURPRISE_GREEN_CORE_TOP", False) and color == "Green" and image is not None
+                        and x > 1 and y > 1 and x+w < shape[1]-1 and y+h < shape[0]-1):
+                    # Solo cuando el recuadro se lee alto (>= 125): un 150 de verdad es verde puro hasta arriba.
+                    z0 = estimate_height(bev, box, shape)
+                    trimmed = _green_core_top(image, box) if z0 is not None and z0 >= 125 else None
+                    if trimmed is not None and trimmed != box:
+                        z1 = estimate_height(bev, trimmed, shape)
+                        if z1 is not None and abs(z1-100) <= C.SURPRISE_HEIGHT_TOL_MM:
+                            box = trimmed
+                            x, y, w, h = box
                 if (C.SURPRISE_GREEN_FOREGROUND and color == "Green" and image is not None
                         and x > 1 and y > 1 and x+w < shape[1]-1 and y+h < shape[0]-1):
                     foreground = _green_foreground_box(image, box)
