@@ -420,7 +420,10 @@ def _plan(direction: str, seats: dict, parking: str | None = None,
     bar_extra = float(getattr(C, "ROUTE_BARRIER_EXTRA_MM", 0.0) or 0.0)
     if hug is not None:   # final al cajón: el carro real sale de la esquina 8-10 cm más abierto que el plan (orillas402-406)
         bar_extra = max(bar_extra, float(getattr(C, "ROUTE_FINAL_BARRIER_EXTRA_MM", 0.0) or 0.0))
-    ckey = gridkey + (parking, park_w, bar_extra)
+    # Maderas en los primeros 500 mm de la recta (salida de esquina): la misma reserva que las señales ahí;
+    # con solo bar_extra la ruta se cargaba a la madera (orillas640 rozó la 1a madera saliendo de la esquina).
+    bar_exit = getattr(C, "ROUTE_BARRIER_EXIT_EXTRA_MM", None)
+    ckey = gridkey + (parking, park_w, bar_extra, bar_exit)
     clear = _STATIC_CACHE.get(ckey)
     if clear is None:
         base = _STATIC_CACHE.get(gridkey)
@@ -438,19 +441,25 @@ def _plan(direction: str, seats: dict, parking: str | None = None,
                 bpts += [(a, b) for a in np.linspace(min(xs), max(xs), 3)
                          for b in np.linspace(min(ys), max(ys), 9)]
             bar = np.array(bpts)
+            bex = np.full(len(bar), bar_extra)
+            if bar_exit is not None and parking in order:
+                psec = secs[order.index(parking)]
+                ex = np.array([1000.0 <= psec.frame(px, py)[0] <= 1500.0 for px, py in bar])
+                bex[ex] = max(bar_extra, float(bar_exit))
             fast_bar = getattr(C, "ROUTE_FAST_PLAN", True) and prm.soft_clear_mm <= 300.0
             r_bar = math.hypot(max(_FRONT_MM, _REAR_MM), _HALF_W) + 300.0
             for k in range(n):
-                near = bar[np.hypot(bar[:, 0] - O[k, 0], bar[:, 1] - O[k, 1]) < 1300.0]
+                nm = np.hypot(bar[:, 0] - O[k, 0], bar[:, 1] - O[k, 1]) < 1300.0
+                near, nex = bar[nm], bex[nm]
                 if len(near) and fast_bar:
                     # Solo las poses a menos de R de la madera: más lejos la holgura pasa de 300 mm y ni el castigo ni
                     # el descarte la ven (soft_clear <= 300), así que se salta (misma ruta, ~4x menos cálculo).
                     sel = np.flatnonzero(np.hypot(P[k][:, None, 0] - near[None, :, 0], P[k][:, None, 1] - near[None, :, 1]).min(1) < r_bar)
                     if len(sel):
-                        clear[k][:, sel] = np.minimum(clear[k][:, sel], _rect_dist_pose(
-                            near[:, 0], near[:, 1], xx[k][:, sel], yy[k][:, sel], hd[k][:, sel], shd[k][:, sel], chd[k][:, sel]).min(-1) - bar_extra)
+                        clear[k][:, sel] = np.minimum(clear[k][:, sel], (_rect_dist_pose(
+                            near[:, 0], near[:, 1], xx[k][:, sel], yy[k][:, sel], hd[k][:, sel], shd[k][:, sel], chd[k][:, sel]) - nex).min(-1))
                 elif len(near):
-                    clear[k] = np.minimum(clear[k], _rect_dist_pose(near[:, 0], near[:, 1], xx[k], yy[k], hd[k], shd[k], chd[k]).min(-1) - bar_extra)
+                    clear[k] = np.minimum(clear[k], (_rect_dist_pose(near[:, 0], near[:, 1], xx[k], yy[k], hd[k], shd[k], chd[k]) - nex).min(-1))
         _STATIC_CACHE[ckey] = clear
     clear = clear.copy()
     centers = [(px, py) for px, py, _c in pillars] + extra_centers
