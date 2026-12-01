@@ -19,7 +19,7 @@ from .telemetry import _jsonable
 
 EV_TAGS = ("[ROUTE]", "[PARK", "[INICIO]", "[REC]", "[FIXVOTE]", "[DMAP]", "[CAM]", "[carrera]",
            "[LOCUPD]", "[LOC]", "[TURNDIR]", "[LINEUP]", "[MEMREJ]", "[PROVBLOCK]", "[TELE]", "[GPIO]",
-           "[CALIB]", "[INFO]")
+           "[CALIB]", "[INFO]", "[SURPRISE]", "[DMVOTO]", "[DMLINE]", "[DET]")
 EV_ANY = ("AVISO", "Traceback", "Error")
 
 

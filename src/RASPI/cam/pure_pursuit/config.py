@@ -1406,7 +1406,7 @@ ROUTE_PREFIX_PWM = 130
 ROUTE_LATE_CONF_PRE_SEEN = True  # la señal del cajón vista antes del arranque (prefijo, mismo color) no cuenta como confirmada tarde
 ROUTE_FIX_UNIQUE_PREFIX_SEAT = False  # CCW: ancla la pose con una señal estable y un único asiento posible
 ROUTE_FIX_SEAT_PICK_LOGP = 3.0  # 2 asientos posibles: elige el que la masa ToF prefiere por >= esto (log); None = ninguno
-ROUTE_FIX_CAM_SEAT_MARGIN = 8.0  # al fijar: si cámara (latas en asientos legales)+ToF prefieren otro δ por >= esto (log) y >100 mm, manda; None = no
+ROUTE_FIX_CAM_SEAT_MARGIN = None  # reales 662/663: movió el cajón de la orilla 1000 a 1685 (-178 -> +685) y chocó en tc=1 las dos; era 8.0. al fijar: si cámara (latas en asientos legales)+ToF prefieren otro δ por >= esto (log) y >100 mm, manda; None = no
 ROUTE_FIX_SEAT_ODO_OVER_MM = 0.0  # asiento único: tolera que la odometría de la salida se pase hasta esto (orillas360: 355)
 ROUTE_FIX_BLUE_RANGE_MARGIN_MM = None  # margen propio del voto azul (None = el de la naranja); orillas363: la odometría se pasó ~430
 ROUTE_PREFIX_STOP_CM = 40.0
@@ -1747,6 +1747,7 @@ DIGITAL_MAP_CONFIRM_DIST_MM = 160.0
 DIGITAL_MAP_CONFIRM_LEAD = 2
 DIGITAL_MAP_NEXT_ROW_WEAK_DEG = 60.0  # recta siguiente vista casi de frente: vota sin confirmar fila (orillas399-401)
 DIGITAL_MAP_WEAK_NEAR_MM = 0.0        # voto débil de la recta siguiente con rayo cámara->pie <= esto y sin girar sí confirma (0 = off)
+DIGITAL_MAP_VOTE_LOG = False   # [DMAP] voto: cada voto a un asiento que todavía no está confirmado con ese color (va a la telemetría)
 DIGITAL_MAP_RECHECK_COLOR = False  # exigir evidencia cercana y unívoca para rectificar un asiento
 DIGITAL_MAP_ROW_MOVE_FRAMES = 10  # observaciones cercanas para cambiar de fila un asiento confirmado (0 = inmediato)
 DIGITAL_MAP_X_RESEAT = False   # X soltada por una T de otro color: recolocarla en la columna opuesta (orillas441/537/545)
@@ -1925,6 +1926,10 @@ SURPRISE_SPECIAL_MAX_MM = 1000.0   # mm del pie: más lejos la altura sale baja 
 SURPRISE_APPROACH_MM = 0.0   # mm que debe acercarse la racha de votos antes de declarar 50/150 (orillas429/430: normal a 590 mm mide ~55)
 SURPRISE_START_MAX_MM = 400.0   # tope de pie mientras el arranque no está fijado (RouteMode.fixed False): los falsos de orillas429/430 (verde normal a 540-590 mm) fueron aquí
 SURPRISE_TALL_MAX_MM = 1500.0   # tope de pie del 150: la altura lejana solo sale BAJA (nunca alta), así que un 150 no es falso positivo; el gemelo lo mide bien a 1300 mm
+SURPRISE_FAR_NORMAL_MAX_MM = 0.0   # opt-in: pie más lejos que SPECIAL_MAX con altura entre 100-tol y esto = normal (orillas575: lejos el normal mide 110-143; 653/656: 96-125); 0 = apagado
+SURPRISE_FAR_TRACK_FRAC = 0.0   # opt-in: normal lejano: la compuerta de track crece a esta fracción del pie (orillas653: a 1.2-1.6 m el pie brinca 150-370 mm entre cuadros y la racha de 3 no se juntaba); 0 = 140 fijos
+VISION_SMALL_FAR_NORMAL = False   # opt-in (con SURPRISE_FAR_NORMAL_MAX_MM): blob < 1000 px con pie > SPECIAL_MAX y altura de normal también pasa (orillas656: el verde de E/T3 a 1.3-1.6 m, 96-116 mm, se tiraba por chico 0.5 s)
+SURPRISE_LOG_WAIT = False   # [SURPRISE] espera: lata vista a <= 2.2 m que el intérprete todavía no suelta, con altura y votos
 SURPRISE_TALL_NEAR_MM = 800.0   # pie: más cerca, una lata leída 125-150 es la de 150 (cima subestimada de cerca, orillas604); más lejos ±tolerancia
 SURPRISE_START_APPROACH_MM = 0.0   # acercamiento exigido en el arranque
 SURPRISE_SIDE_CLIP_SMALL = False   # opt-in: caja cortada solo de lado (cima y pie enteros) que mide 50 cuenta como chico y publica su pie (orillas558/561/562)
