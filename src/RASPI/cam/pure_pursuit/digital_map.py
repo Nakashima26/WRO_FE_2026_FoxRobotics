@@ -632,6 +632,11 @@ class DigitalMap:
             bucket = self._votes.setdefault(key, {"Red": 0, "Green": 0})
             bucket[color] += 1
             other = "Red" if color == "Green" else "Green"
+            if getattr(C, "DIGITAL_MAP_VOTE_LOG", False) and self.confirmed.get(key) != color:
+                # Solo lo que todavía no está en el mapa: por qué una lata tarda en confirmarse (o cae en otro asiento).
+                print(f"[DMVOTO] tc={self._tc} {sec}/{sid} {color[0]} {'debil' if weak else 'fuerte'} d={dist:.0f} "
+                      f"mejor={self._best.get(key, 9999.0):.0f} n={bucket[color]}/{bucket[other]} fwd={fwd:.0f} lat={lat:.0f} "
+                      f"w=({wx:.0f},{wy:.0f}) pose=({px:.0f},{py:.0f},{self._view_heading:.0f})", flush=True)
             if (not weak and bucket[color] >= int(getattr(C, "DIGITAL_MAP_CONFIRM_VOTES", 3))
                     and self._best[key] <= float(getattr(C, "DIGITAL_MAP_CONFIRM_DIST_MM", 160.0))
                     and bucket[color] >= bucket[other] + int(getattr(C, "DIGITAL_MAP_CONFIRM_LEAD", 2))

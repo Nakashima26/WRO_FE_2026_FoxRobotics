@@ -184,6 +184,35 @@ def estimate_height(bev, box, frame_shape, *, camera_height=None, camera_ground=
     return z
 
 
+def small_object_ok(bev, box, frame_shape, color=""):
+    """Compuerta de Vision para blobs < 1000 px (Vision.small_object_filter).
+
+    Entra el chico (50 mm). Con VISION_SMALL_FAR_NORMAL también el normal lejano: pie > SPECIAL_MAX y altura en la
+    ventana de SURPRISE_FAR_NORMAL_MAX_MM (orillas656: el verde de E/T3 a 1.3-1.6 m medía 96-116 mm y salía < 1000 px).
+    """
+    z = estimate_height(bev, box, frame_shape)
+    if z is None:
+        return False
+    tol = float(C.SURPRISE_HEIGHT_TOL_MM)
+    if abs(z-50) <= tol:
+        return True
+    foot = None
+    if C.VISION_SMALL_FAR_NORMAL and C.SURPRISE_FAR_NORMAL_MAX_MM and 100-tol <= z <= C.SURPRISE_FAR_NORMAL_MAX_MM:
+        x, y, w, h = box
+        r = bev.cam_to_bev(x+(w-1)/2, y+h-1)
+        foot = None if r is None else (C.ROBOT_BEV_Y-r[1])*C.MM_PER_PX
+        if foot is not None and float(C.SURPRISE_SPECIAL_MAX_MM) < foot <= 2200.0:
+            return True
+    if C.SURPRISE_LOG_WAIT and 70 <= z <= 160:
+        if foot is None:
+            x, y, w, h = box
+            r = bev.cam_to_bev(x+(w-1)/2, y+h-1)
+            foot = None if r is None else (C.ROBOT_BEV_Y-r[1])*C.MM_PER_PX
+        if foot is not None and 0 < foot <= 2200.0:
+            print(f"[SURPRISE] chico fuera {color[:1] or '?'} z={z:.0f} pie={foot:.0f} box={tuple(box)}", flush=True)
+    return False
+
+
 def _magenta_top_trim(image, box):
     """Recorta el magenta de arriba de un recuadro rojo (orillas458-459: el recuadro de un rojo chico de 50 mm
     cubría también el pilar magenta de delante y medía 90 mm). None si no hay esa forma."""
@@ -370,6 +399,16 @@ class SurpriseInterpreter:
                 if (candidate is not None and not clipped_tall and abs(candidate-height) > float(C.SURPRISE_HEIGHT_TOL_MM)
                         and not near_tall):
                     candidate = None
+                # orillas575/653/656: lejos (pie > SPECIAL_MAX) el normal se lee ALTO en el Pi 5 (96-143 mm a 1-2 m). Fuera de
+                # 100±tol la lata no salía, ni al mapa: el verde de E/T3 detrás del rojo de E/T2 entraba hasta tenerlo a 400 mm
+                # (656, choque con la isla) o en la vuelta 3 (653, choque con la pared); a ratos se declaraba 150 (575).
+                foot_mm = (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX if foot is not None else None
+                # Siempre más allá de SPECIAL_MAX (no del tope de arranque de 400): el 150 se lee 128-141 a 540-700 mm (604).
+                far_normal = bool(C.SURPRISE_FAR_NORMAL_MAX_MM and height is not None and foot_mm is not None
+                                  and foot_mm > max(max_mm, float(C.SURPRISE_SPECIAL_MAX_MM))
+                                  and 100-float(C.SURPRISE_HEIGHT_TOL_MM) <= height <= C.SURPRISE_FAR_NORMAL_MAX_MM)
+                if far_normal:
+                    candidate = 100
                 supported = image is None or ground_visible(image, box)
                 sin_piso = candidate in (50, 150) and not supported
                 if sin_piso:
@@ -410,7 +449,12 @@ class SurpriseInterpreter:
                             continue
                         car = math.dist(pose_now[:2], t.pose[:2]) if (opened and pose_now is not None and t.pose is not None) else None
                         d = math.dist(point, t.point)
-                        if d < _track_gate(opened, car, C.SURPRISE_EDGE_TRACK_MM):
+                        gate = _track_gate(opened, car, C.SURPRISE_EDGE_TRACK_MM)
+                        if far_normal and C.SURPRISE_FAR_TRACK_FRAC:
+                            # El pie lejano brinca entre cuadros (orillas653: 150-370 mm a 1.2-1.6 m): con 140 fijos cada
+                            # cuadro abría un track nuevo y la racha de 3 del normal nunca se juntaba.
+                            gate = max(gate, float(C.SURPRISE_FAR_TRACK_FRAC)*foot_mm)
+                        if d < gate:
                             choices.append((d, i, t))
                     if choices:
                         # Con la compuerta abierta gana el track más reciente: uno viejo y más cerca le quitaba el cuadro al chico activo.
@@ -502,5 +546,13 @@ class SurpriseInterpreter:
                 self.observations[-1]["position_valid"] = position_valid
                 if logical is not None and position_valid:
                     out.setdefault(logical, []).append(box)
+                elif C.SURPRISE_LOG_WAIT and foot_mm is not None and foot_mm <= 2200.0:
+                    # Lata que la cámara ve y que no sale (ni al mapa ni a la línea): altura, clase y racha.
+                    pw = None if point is None else f"({point[0]:.0f},{point[1]:.0f})"
+                    print(f"[SURPRISE] espera {color[0]} z={'-' if height is None else f'{height:.0f}'} "
+                          f"c={candidate} pie={foot_mm:.0f} v={track.votes if track is not None else '-'} "
+                          f"alto={confirmed} seat={'-' if seat is None else '/'.join(seat)} w={pw} "
+                          f"box=({x},{y},{w},{h}) lejos={int(far_normal)} borde={int(edge)} piso={int(supported)}",
+                          flush=True)
         self.tracks = [t for t in self.tracks if self.frame-t.last <= 5]
         return out
