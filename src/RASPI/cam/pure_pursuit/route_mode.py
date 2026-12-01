@@ -1107,6 +1107,19 @@ class RouteMode:
                 plan_seats = {**plan_seats, **ghosts3}
                 plan_unknown = [k for k in plan_unknown if k not in ghosts3]
             self._col_ghosts_prev = ghosts3
+        special = getattr(dm, "_special", {})
+        if special:
+            # orillas589: el mapa ya borró N/X1R (era el rojo de 150 en N/T3), pero votos/ROI/mapa congelado lo
+            # volvían a meter y el plan final quedaba infactible (no estacionaba). La carta no deja X con otra lata.
+            drop = {k for k, c in plan_seats.items() if k[1] in ("X1", "X2") and special.get(k[0]) == c and k not in conf}
+            if drop:
+                plan_seats = {k: v for k, v in plan_seats.items() if k not in drop}
+                plan_unknown = [k for k in plan_unknown if k not in drop]
+                for k in drop:
+                    self.__dict__.get("_map_freeze", {}).pop(k, None)
+                if self._ghost_fb is not None:
+                    fs, fu = self._ghost_fb
+                    self._ghost_fb = ({k: v for k, v in fs.items() if k not in drop}, [k for k in fu if k not in drop])
         extra, extra_key, anchor_replan = None, None, False
         if not self.fixed:
             # Recta del cajón sin el avance: sus asientos no se pueden ubicar;
