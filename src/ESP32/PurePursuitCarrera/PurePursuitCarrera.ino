@@ -2097,6 +2097,12 @@ float parkGOdBorde = 0;
 PARK_AJ float PARK_R_ESCALA    = 1.0f;    // REPLAY: multiplica los mm de cada tramo
 PARK_AJ float PARK_R_SEGURO_MM = 25.0f;   // REPLAY: corta el tramo si el ToF de ese lado lee esto o menos
 PARK_AJ float PARK_R_RECTA_MAX_MM = 230.0f;  // reversa recta: corta por ToF trasero <= PARK_S_RECTA_TB_MM; esto es el tope (445: 140 mm)
+// 11-30 (591/597/599-601): tramos 70/1 y 70/2 iban a 83-88 mm/s con ToF >=121 lateral y >=146 atras; frenan en 3-5 mm.
+// Rapido (100 -> ~140 mm/s) solo lejos del corte; el corte sigue a la velocidad de hoy (mismo frenado medido).
+const int   PARK_R_PWM_LIBRE       = 100;    // mando en lazo cerrado (vMando REV: 3.61*(100-61) = 141 mm/s)
+const float PARK_R_RECTA_LENTO_MM  = 50.0f;  // vuelve al mando base antes de Y0, X MIN o el tope de recorrido
+const int   PARK_R_RECTA_TB_LIBRE  = 180;    // eco trasero fresco y margen sobre el guard de 100 mm
+const float PARK_R_T1_LENTO_DEG    = 15.0f;  // tramo 1: base desde T1 - esto (~38 mm a R 145; 141->88 mm/s se baja en <10 mm)
 PARK_AJ float PARK_R_T0_RODADA_MM = -10.0f;  // tramo 0 = 139 + 10 mm (antes 139 - 10). 473-488: la reversa contraria arranca 36-47 mm atras y queda a 20-30 grados; las buenas (476/481/486) arrancaron 10-35 mm atras
 PARK_AJ float PARK_R_T1_ANT_DEG = 2.0f;    // tramo 1 (rev a tope hacia la pared) corta a PARK_S_T1 - esto por BNO
 PARK_AJ float PARK_R_T1_MAX_MM  = 230.0f;  // tope del tramo 1
@@ -8124,6 +8130,15 @@ void loop() {
         // madera 2 entrando en diagonal a la pared (orillas531: 15 grados) y el replay supone que arranca paralelo.
         if (parkRLeg == 0 && PARK_R_T0_RUMBO && parkGSesion && !PARK_TEST_GUIADO) servoRumboPark(parkRumboRef);
         else escribirServo(srv);
+        const float hecho = fabsf(odomMmF - parkROd0);
+        const bool tbOk = tofMm[2] > 0 && millis() - PARK_S_TOFT(2) <= 80UL;
+        const float rumbo = (anguloGyro - parkRumboRef) * DEG_TO_RAD;
+        const bool rectaLibre = tbOk && tofMm[2] >= PARK_R_RECTA_TB_LIBRE && (
+          (parkRLeg == 2 && PARK_R_RECTA_MAX_MM - hecho > PARK_R_RECTA_LENTO_MM
+            && parkRY0 - fabsf(parkPY) > PARK_R_RECTA_LENTO_MM
+            && parkPX - PARK_R_X_MIN_MM > PARK_R_RECTA_LENTO_MM * fabsf(cosf(rumbo)))
+          || (parkRLeg == 1 && fabsf(anguloGyro - parkRumboRef) < parkRT1 - PARK_R_T1_LENTO_DEG
+            && PARK_R_T1_MAX_MM - hecho > PARK_R_RECTA_LENTO_MM));
         {
           static int extra = 0; static float od0 = 0.0f; static unsigned long t0 = 0; static int legPrev = -1;
           if (legPrev != parkRLeg || millis() - parkFaseMs < 30UL) { extra = 0; od0 = odomMmF; t0 = millis(); legPrev = parkRLeg; }
@@ -8135,7 +8150,8 @@ void loop() {
           parkPisoMov = (int)lroundf(PARK_PL_PISO_RECTO + f * (PARK_PL_PISO_LOCK - PARK_PL_PISO_RECTO));
           parkArranquePwm = max(PARK_PL_ARRANQUE_PWM, parkPisoMov);
           const int base = (parkRLeg == 0) ? PARK_G_PWM : ((dir > 0) ? PARK_PL_PWM_FWD : PARK_PL_PWM_REV);
-          setMotor(min(base + extra, 255));
+          const int mando = rectaLibre ? max(base, PARK_R_PWM_LIBRE) : base;
+          setMotor(min(mando + extra, 255));
           parkArranquePwm = 0; parkPisoMov = 0;
         }
         if (parkRLeg == 0) {   // separacion: lecturas de pared (no madera) despues de la madera 2
@@ -8165,8 +8181,6 @@ void loop() {
           }
         }
         const float v = fabsf(encVelMmS), coast = v * v / (2.0f * PARK_S_COAST_A);
-        const float hecho = fabsf(odomMmF - parkROd0);
-        const bool tbOk = tofMm[2] > 0 && millis() - PARK_S_TOFT(2) <= 80UL;
         const bool tfOk = tofMm[3] > 0 && millis() - PARK_S_TOFT(3) <= 80UL;
         const char *why = nullptr;
         if (parkRLeg == 0 && parkPX + coast >= parkRXs) why = "XS";
