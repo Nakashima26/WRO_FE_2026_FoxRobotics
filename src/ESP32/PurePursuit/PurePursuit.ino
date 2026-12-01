@@ -2179,7 +2179,8 @@ PARK_AJ float PARK_CT_M2_ECO_ANTES_MM = 145.0f;
 // Busqueda M2 en reversa (fase 42): orillas565/566 la madera 2 real caia ~170-200 mm detras de rutaPka; con 145/300 se paraba encima de ella.
 PARK_AJ float PARK_M2_REV_ECO_ANTES_MM = 300.0f;   // eco aceptado hasta esto detras de rutaPka
 PARK_AJ float PARK_M2_REV_LIMITE_MM   = 450.0f;   // corta la busqueda a rel < -esto
-PARK_AJ float PARK_M2_REV_PARED_MIN_MM = 290.0f;  // siembra sin pose: pared real 322-430 en 602-617, caras de madera 132-272
+PARK_AJ float PARK_M2_REV_PARED_MIN_MM = 290.0f;  // siembra sin pose: pared real 272-430 en 602-617 (606: 272-293), caras de madera 131-272
+PARK_AJ float PARK_M2_REV_PARED_MAX_MM = 480.0f;  // tope de esa siembra: un eco alto suelto no puede ser la base
 bool parkGMaderas(float r, float od, bool paralelo, float rel, float paredRef, float err, bool paredIzquierda) {
   static float odRech = -1e9f;
   if (!paralelo) {
@@ -9616,8 +9617,12 @@ void loop() {
             static float parkRevSubida = -1.0f;
             if (r > 0.0f && r < 700.0f) {
               if (parkRevBase <= 0.0f) {
-                parkRevSubida = -1.0f;
-                if (fabsf(r - pared) <= 85.0f || (ecoRel > 0.0f && r >= PARK_M2_REV_PARED_MIN_MM)) parkRevBase = r * 0.1f;
+                // Sin pose, la siembra (antes de pka, 290-480) tambien pide 2 muestras seguidas a +-30.
+                if (fabsf(r - pared) <= 85.0f) { parkRevBase = r * 0.1f; parkRevSubida = -1.0f; }
+                else if (ecoRel > 0.0f && r >= PARK_M2_REV_PARED_MIN_MM && r <= PARK_M2_REV_PARED_MAX_MM) {
+                  if (parkRevSubida > 0.0f && fabsf(r - parkRevSubida) <= 30.0f) { parkRevBase = r * 0.1f; parkRevSubida = -1.0f; }
+                  else parkRevSubida = r;
+                } else parkRevSubida = -1.0f;
               } else if (r > parkRevBase * 10.0f + 30.0f) {
                 if (parkRevSubida > 0.0f && fabsf(r - parkRevSubida) <= 30.0f) { parkRevBase = 0.5f * parkRevBase + 0.05f * r; parkRevSubida = -1.0f; }
                 else parkRevSubida = r;
