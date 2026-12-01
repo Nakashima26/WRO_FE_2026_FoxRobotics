@@ -1851,7 +1851,7 @@ PARK_AJ float        PARK_PL_T2                  = 14.0f;   // 11-28: el INT par
 PARK_AJ float        PARK_PL_HEND                = 85.0f;  // altura del eje al final del tramo 2 (theta T2); el tramo 1 termina donde el arco INT que sigue llega ahi (0 = tramo 1 por theta)
 PARK_AJ float        PARK_PL_U_PG_BACK_MM        = 130.0f; // tras U con pgf: no abrir el arco si along ya paso la senal lejana
 PARK_AJ float        PARK_PL_U_PG_TH_MAX         = 38.0f;  // tope |theta| en tramo 1 del plan si hay pgf
-PARK_AJ float        PARK_PKA_OFS_MM             = 0.0f;    // twin: corrimiento sobre pka de la Pi (estres poste 2)
+PARK_AJ float        PARK_PKA_OFS_MM             = -100.0f;    // la Pi pone el cajón ~155 mm adelante de la madera real (620-655: eco mediana -155, -247..+2)
 PARK_AJ float        PARK_PL_WF                  = 55.0f;    // >0 con RECTA: T1 se calcula al arrancar para que arco EXT + recta + arco INT dejen el eje en (WF, HEND); T1 = ese angulo - LEAD
 const float         PARK_PL_WF_DIRECT_NEAR      = 63.0f;    // objetivo opcional cuando el escaneo directo llega cerca
 PARK_AJ float        PARK_PL_H_BAJA_MM           = 290.0f;
@@ -1897,7 +1897,7 @@ PARK_AJ float        PARK_GEOM_TOL_CM            = 12.0f;   // |ext - PARK_PARED
 PARK_AJ float        PARK_GEOM_ANG_DEG           = 25.0f;   // |error de carril| maximo para tomar el mando (412: la ruta ya giraba al verde S/T1, err 21 -> U y no se estaciono)
 PARK_AJ int          PARK_GEOM_FRENO_PWM         = 160;     // fase 44: reversa para frenar
 PARK_AJ float        PARK_GEOM_V_REV             = 120.0f;  // mm/s: por debajo, a la busqueda en reversa (fase 42)
-PARK_AJ int          PARK_GEOM_BUSCA_PWM         = 100;     // fase 42 en este modo, cerca de la madera
+PARK_AJ int          PARK_GEOM_BUSCA_PWM         = 130;     // fase 42 cerca de la madera (100: gateaba 1.2-2.2 s a ~150 mm/s en 620-655)
 PARK_AJ int          PARK_GEOM_RAPIDO_PWM        = 200;     // fase 42 lejos de la madera (along > pka + LENTO_MM)
 PARK_AJ float        PARK_GEOM_LENTO_MM          = -100.0f; // lento desde pka + esto (gemelo detecta en pka-132; carro 366-371 en pka-259..-471: con +100 la reversa iba a ~80 mm/s 6 s en 371)
 PARK_AJ float        PARK_GEOM_W_REV             = 181.0f;  // w del eje al ver la cara de atras de la madera en reversa con el eje a 300 mm de la pared (gemelo, 21 corridas)
