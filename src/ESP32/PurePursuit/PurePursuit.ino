@@ -1035,7 +1035,7 @@ const unsigned long INICIO_REV_CORR_TIMEOUT_MS = 1500; // fase 5: red de segurid
 const unsigned long INICIO_REV_PAUSA_MS = 300;  // fase 7: coast entre la reversa-corrige y la reversa recta
 const unsigned long INICIO_REV_RECTO_MIN_MS = 500; // fase 8: reversa recta mínima aunque la fase 5 haya gastado el presupuesto
 const int  INICIO_REINT_ECO            = 0;    // >0: reintenta la lectura del cajón (ciclos) si el lateral más cercano > INICIO_PARED_MAX_CM (el cajón siempre toca la pared: un eco perdido en ese lado voltea la dirección)
-const int  INICIO_PARED_MAX_CM         = 60;
+const int  INICIO_PARED_MAX_CM         = 30;   // el cajón toca la pared (~7 cm): con 60, ToF izq. sin lectura (200) + der. a 60 no reintentaba y salía contra la pared (barrido 12-01: 38/48)
 int        inicioReint                 = 0;
 const int  INICIO_DIR_MIN_GAP_CM       = 25;   // |dL-dR| mínimo para latchear la dirección de PISTA
                                               // (si el cajón deja lectura ambigua, no se arriesga el
