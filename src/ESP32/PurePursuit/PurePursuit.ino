@@ -397,6 +397,8 @@ bool piReadyReceived = false;
 // ~0.5 s hacia adelante sin ver el obstáculo. Con este gate el carro NO rueda
 // hasta el primer V2 real de Pure Pursuit.
 bool piFirstV2Received = false;
+int  preServoLado = 0;            // antes del botón: 1 = servo ya a tope para salir a la DER, -1 IZQ, 0 centro
+unsigned long preServoMs = 0;     // desde cuándo está ahí (el INIT se salta la espera del servo si ya llegó)
 unsigned long readyMs = 0;                          // millis() cuando llegó READY
 const unsigned long FIRST_V2_TIMEOUT_MS = 3000;     // si tras READY nunca llega V2, seguir igual
 
@@ -6560,6 +6562,16 @@ void setup() {
     // Antes del botón: los ToF cada 500 ms al Pi (journal "[SERIAL] RX: PRE ...") para revisarlos sin arrancar.
     // Claves distintas a las del ACK para que nadie lo lea como ACK.
     leerToF();
+    {   // servo a tope hacia la salida mientras espera el botón (el cajón toca la pared: lateral cerca <200, el otro lejos)
+      const int l = tofMm[0], r = tofMm[1];
+      int lado = 0;
+      if (l > 0 && l < 200 && (r <= 0 || r > 350)) lado = 1;          // pared a la izq -> sale a la DER (= INIT dL<dR)
+      else if (r > 0 && r < 200 && (l <= 0 || l > 350)) lado = -1;
+      if (lado != preServoLado) {
+        preServoLado = lado; preServoMs = millis();
+        escribirServo(lado == 0 ? centroServo : (lado > 0 ? SERVO_MIN_DEG : SERVO_MAX_DEG));
+      }
+    }
     if (millis() - preMs >= 250) {   // 500 -> 250 (2026-11-24): el dashboard calibra con estas lecturas
       preMs = millis();
       enviarPRE();
@@ -6699,7 +6711,7 @@ void loop() {
   // Con la Pi mandando el primer V2 justo tras READY, esto son unos ms; el
   // timeout evita quedar atorado para siempre si la Pi muere tras el READY.
   if (!piFirstV2Received && (millis() - readyMs) < FIRST_V2_TIMEOUT_MS) {
-    escribirServo(centroServo);
+    if (preServoLado == 0) escribirServo(centroServo);   // pre-girado: no regresarlo al centro
     setMotor(0);
     Serial.println(" | Estado:WAIT_FIRST_V2");
     delay(10);
@@ -6898,8 +6910,10 @@ void loop() {
         motorAdelante();
         // El servo llega a tope ANTES de rodar (una sola vez: con delay en cada
         // loop el chequeo de ángulo corría cada ~100 ms y la fase 1 se pasaba ~25°).
+        const bool yaGirado = preServoLado == (inicioGirarDer ? 1 : -1) && millis() - preServoMs >= INICIO_SERVO_ESPERA_MS;
         escribirServo(inicioGirarDer ? SERVO_MIN_DEG : SERVO_MAX_DEG);
-        delay(100);
+        if (yaGirado) inicioFaseMs = millis() - INICIO_SERVO_ESPERA_MS;   // servo ya a tope desde antes del botón: rueda de una vez
+        else delay(100);
         Serial.print("INICIO fase 1 SWING salida=");
         Serial.print(inicioGirarDer ? "DER" : "IZQ");
         Serial.print(" dL="); Serial.print(dL0);
