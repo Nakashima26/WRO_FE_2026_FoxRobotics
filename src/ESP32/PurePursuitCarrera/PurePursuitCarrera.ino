@@ -2148,6 +2148,7 @@ PARK_AJ float PARK_R_DY_EXT_MM   = 84.0f;
 PARK_AJ float PARK_R_K_RECTA     = 0.45f;    // recta a ~67 grados: dx/dy medido 0.44-0.45
 PARK_AJ float PARK_R_XS_DEF_MM   = 150.0f;   // si no midio la separacion
 PARK_AJ float PARK_R_X_MIN_MM    = -45.0f;   // seguro: la recta nunca deja x mas atras que esto
+PARK_AJ float PARK_R_X_MIN_TB    = 165.0f;   // X MIN con eco trasero: las buenas 605-615 acaban 70/2 con ToF 161-179
 float parkRY0 = 140.0f, parkRXs = 150.0f;
 PARK_AJ float PARK_R_RECTA_TB_SEG = 100.0f;   // seguro: la recta corta igual si el ToF trasero baja a esto (472 a 109 pego afuera)
 float parkPX = 0.0f, parkPY = 0.0f, parkPOd = 0.0f;
@@ -8211,7 +8212,7 @@ void loop() {
         else if (parkRLeg == 1 && fabsf(anguloGyro - parkRumboRef) >= parkRT1) why = "T1 BNO";   // 455: por encoder llego solo a 52
         else if (parkRLeg == 1 && hecho >= PARK_R_T1_MAX_MM) why = "T1 tope mm";
         else if (parkRLeg == 2 && fabsf(parkPY) >= parkRY0) why = "Y0";   // fabsf: y sale + o - segun el lado de la pared (577-582: y +234..249, el Y0 nunca cortaba y la recta seguia hasta X MIN)
-        else if (parkRLeg == 2 && parkPX <= PARK_R_X_MIN_MM) why = "X MIN";
+        else if (parkRLeg == 2 && (tbOk ? tofMm[2] <= PARK_R_X_MIN_TB : parkPX <= PARK_R_X_MIN_MM)) why = "X MIN";   // 623: pose x inflada por patinaje en 70/1 cortaba con ToF 233
         else if (parkRLeg == 2 && tbOk && tofMm[2] <= PARK_R_RECTA_TB_SEG) why = "ToF ATRAS recta";   // 445: recta hasta ToF trasero ~110
         else if (dir < 0 && tbOk && tofMm[2] <= PARK_R_SEGURO_MM) why = "ToF ATRAS";
         else if (dir > 0 && parkRLeg > 0 && tfOk && tofMm[3] <= PARK_R_SEGURO_MM) why = "ToF FRENTE";
