@@ -38,6 +38,7 @@ _UNARMED_FRAMES = 15
 _COLLISION_INTERVAL_S = 0.005
 _STUCK_WINDOW_S = 8.0
 _STUCK_PROGRESS_MM = 50.0
+_STOP_M2 = os.environ.get("TWIN_STOP_M2") == "1"
 _STOPPED_SPEED_MM_S = 15.0
 _STOPPED_HOLD_S = 0.5
 
@@ -512,9 +513,13 @@ class Sim:
         if self.field_override is None and os.environ.get("TWIN_LAYOUT"):
             field = layout_field(os.environ["TWIN_LAYOUT"], start=self.start)  # pista de una corrida real; la semilla solo cambia el ruido
         try:
-            if self.surprise is not None:
+            surprise = self.surprise
+            if surprise is None and os.environ.get("TWIN_SURPRISE_SEAT"):   # "N/T3:150" sobre TWIN_LAYOUT (corrida real con sorpresa)
+                seat, h = os.environ["TWIN_SURPRISE_SEAT"].split(":")
+                surprise = (next(i for i, s in enumerate(field.signs) if f"{s.section}/{s.seat}" == seat), int(h))
+            if surprise is not None:
                 from ..wro_field import with_surprise
-                field = with_surprise(field, *self.surprise)
+                field = with_surprise(field, *surprise)
             if any(s.original_color is not None for s in field.signs) and not C.SURPRISE_RULE:
                 raise ValueError("Campo sorpresa requiere pi_overrides={SURPRISE_RULE: True}")
             if C.SURPRISE_RULE and getattr(C, "ROUTE_SEAT_ROI", False):
@@ -892,6 +897,10 @@ class Sim:
                         fw_debug = (fw_debug + dbg_chunk)[-8000:]
                         if "TERMINADO" in dbg_chunk:
                             terminado_seen = True
+                        # TWIN_STOP_M2=1: barrido "llega a la 2a madera": corta ahí (lo de después es del parking)
+                        if _STOP_M2 and ("2a madera" in fw_debug[-600:] or "G MADERA 2 od=" in fw_debug[-600:]):
+                            stop_reason = "m2"
+                            break
 
                     est = _parse_est(link._last_ack)
                     if loop_e_us is not None and est != loop_prev_est:
