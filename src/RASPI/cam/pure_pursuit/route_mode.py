@@ -1147,9 +1147,13 @@ class RouteMode:
             if entry is not None:
                 first, color = entry
                 inside = "Red" if dm.direction == "CW" else "Green"
-                if color == wall and getattr(C, "ROUTE_FINAL_HUG_SKIP_WALLSIGN", False):
+                room = getattr(C, "ROUTE_FINAL_HUG_SKIP_ROOM_MM", None)
+                if (color == wall and getattr(C, "ROUTE_FINAL_HUG_SKIP_WALLSIGN", False)
+                        and (room is None or pk - 304.0 - first < float(room))):
                     # orillas640: la señal de entrada ya obliga el lado de la pared; el hug encima lo cargaba a la
                     # 1a madera. Sin hug va a la altura de las vueltas normales (donde CW sí estacionaba).
+                    # Con espacio tras la señal (cajón al fondo) el hug sí cabe: sin él el carro llegaba a ext 65-73 cm y
+                    # el ESP no entraba al carril (gemelo 12-01: 9 atoradas "sin entrada al carril", w0 CCW ~1050).
                     hug = None
                 elif C.ROUTE_FINAL_AFTER_INSIDE and color == inside and pk - 280.0 - first >= 400.0:
                     # 280 mm reservados para detectar la madera y armar el escaneo.
@@ -2367,6 +2371,13 @@ class RouteMode:
         # del cajón más lejano legal (orillas360: W/T2 a +355 mm del rango, mapa vacío y choque).
         over = float(getattr(C, "ROUTE_FIX_SEAT_ODO_OVER_MM", 0.0) or 0.0)
         shifts = [seat_w - w for seat_w in row if lo - SIGN_MM <= seat_w - w <= hi + SIGN_MM + over]
+        gap = getattr(C, "ROUTE_FIX_SEAT_PICK_LOGP", None)
+        if len(shifts) == 2 and gap is not None and self.fix.n_inform >= 3:
+            # Dos asientos posibles (uno solo por la holgura de odometría pasada): desempata la masa de los ToF
+            # (gemelo s25855: -380 verdad -368 vs +114; sin esto el arranque llegaba ya girando y chocaba la T1).
+            score = [float(np.max(self.fix.logp[np.abs(self.fix.deltas - d) <= SIGN_MM], initial=-np.inf)) for d in shifts]
+            if max(score) - min(score) >= float(gap):
+                shifts = [shifts[int(np.argmax(score))]]
         if len(shifts) != 1 or not lo <= shifts[0] <= hi + over:
             return None
         delta = shifts[0]

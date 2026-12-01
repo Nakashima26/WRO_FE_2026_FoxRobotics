@@ -1404,6 +1404,7 @@ ROUTE_BLIND_PWM = None   # tope antes de fijar el avance del cajón (arranque ci
 # menos de ROUTE_PREFIX_STOP_CM, y sin evidencia para el cajón con el frontal pegado (odometría patinando).
 ROUTE_PREFIX_PWM = 130
 ROUTE_FIX_UNIQUE_PREFIX_SEAT = False  # CCW: ancla la pose con una señal estable y un único asiento posible
+ROUTE_FIX_SEAT_PICK_LOGP = 3.0  # 2 asientos posibles: elige el que la masa ToF prefiere por >= esto (log); None = ninguno
 ROUTE_FIX_SEAT_ODO_OVER_MM = 0.0  # asiento único: tolera que la odometría de la salida se pase hasta esto (orillas360: 355)
 ROUTE_FIX_BLUE_RANGE_MARGIN_MM = None  # margen propio del voto azul (None = el de la naranja); orillas363: la odometría se pasó ~430
 ROUTE_PREFIX_STOP_CM = 40.0
@@ -1985,6 +1986,7 @@ ROUTE_LAP2_PROFILE_TC_MAX = 8   # perfil de pursuit (curvatura vista desde el lo
 ROUTE_FINAL_AFTER_INSIDE = False  # busca la banda exterior tras la última señal que obliga a pasar por dentro
 ROUTE_FINAL_W = 20.0
 ROUTE_FINAL_HUG_SKIP_WALLSIGN = False  # sin hug final si la señal de entrada de la recta del cajón ya obliga el lado de la pared (orillas640)
+ROUTE_FINAL_HUG_SKIP_ROOM_MM = 400.0  # ...solo si entre esa señal y la 1a madera hay menos de esto (None = siempre)
 
 LOC_L23_PAIR_TOL_MM = None  # opt-in: descarta lecturas ToF laterales opuestas que no suman el ancho (tc3..11)
 
