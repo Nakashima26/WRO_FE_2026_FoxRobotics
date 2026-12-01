@@ -2917,7 +2917,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--record-fps",       type=float, default=5.0)
     p.add_argument("--cam-frame-every",  type=int,   default=2,
                    help="Cada cuántos frames procesados se actualiza la captura para vista remota (VNC)")
-    p.add_argument("--start-delay",      type=float, default=0.5,
+    p.add_argument("--start-delay",      type=float, default=0.0,
                    help="Segundos de espera entre el botón y el arranque (quitar la mano). 0 = sin espera")
     p.add_argument("--surprise-rule", action=argparse.BooleanOptionalAction, default=None,
                    help="Participar en la regla sorpresa: señal de 50/150 mm invierte el color de paso")
