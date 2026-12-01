@@ -4210,6 +4210,7 @@ static void parkIniciarGeom(float errorCarril, bool acercar) {
   parkFase = acercar ? 45 : 44; parkFaseMs = millis(); parkOdom0 = odomMm;
 }
 
+const float PARK_M2_FORZADA_EXT_MAX_CM = 100.0f;   // sin entrada al carril: reversa forzada solo si la pared exterior está a <= esto
 static void parkM2Detener(const char *motivo) {
   parkPEvf("M2 REV sin entrega: %s", motivo);
   Serial.print("PARK M2 REV sin entrega: "); Serial.println(motivo);
@@ -4353,8 +4354,12 @@ void vigilarUturn(long distL, long distR, long distF) {
         parkM2ReversaActiva = true;
         parkPEvf("M2 REV avance rel%d ext%.0f err%.1f", (int)rel, ext, err);
       } else if (fondoR || rel > 425.0f) {
-        parkIniciarGeom(err, false);
-        parkM2Detener("sin entrada al carril");
+        parkIniciarGeom(err, false);   // fase 44: frena y busca la madera en reversa (antes: se paraba, fase 8)
+        // barrido 12-01: con ext <= 87 la reversa vio la 2a madera 7/7; con ext >= 125 (pose del lado de la isla) chocó la isla 6/6
+        if (ext > PARK_M2_FORZADA_EXT_MAX_CM) { parkM2Detener("sin entrada al carril"); return; }
+        parkM2ReversaActiva = true;
+        parkPEvf("M2 REV entrega forzada sin carril rel%d ext%.0f err%.1f", (int)rel, ext, err);
+        Serial.print("PARK M2 REV sin carril -> reversa: rel="); Serial.print(rel, 0); Serial.print(" ext="); Serial.print(ext, 0); Serial.print(" err="); Serial.print(err, 1); Serial.print(" senal="); Serial.println(senal ? 1 : 0);
       }
       return;
     }
@@ -9561,7 +9566,11 @@ void loop() {
         const bool pasado = alongSalidaMm() >= rutaPka + 120.0f;
         if (parkM2ReversaActiva && (millis() - parkFaseMs > 3000UL || alongSalidaMm() > rutaPka + 400.0f
             || (distF_filtrada > 0 && distF_filtrada <= PARK_UTURN_DF_FORZAR_CM))) {
-          parkM2Detener("frente o alineacion");
+          // 12-01 barrido: parar aquí dejaba el carro quieto sin ver la 2a madera (sin hug llega lejos de la pared).
+          // Fallback: frena y busca la madera en reversa desde donde esté (la fase 42 se endereza al carril).
+          parkPEvf("M2 REV entrega forzada ext%.0f err%.1f", errorCm + PARK_PARED_CM, rumbo);
+          Serial.println("PARK M2 REV: sin alinear -> frena y busca la madera en reversa");
+          parkFase = 44; parkFaseMs = millis(); parkOdom0 = odomMm;
         } else if (alineado && (!parkM2ReversaActiva || pasado)) {
           parkFase = 44; parkFaseMs = millis(); parkOdom0 = odomMm;
           Serial.print("PARK GEOM ROJO: alineado, ext="); Serial.println(errorCm + PARK_PARED_CM, 1);
