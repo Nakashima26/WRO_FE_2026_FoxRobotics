@@ -9611,13 +9611,21 @@ void loop() {
             // orillas614/617: la pose erraba la pared ~80-90 mm y la cara de la madera (614: 244-272 con pared 420;
             // 617: 147-203 con pared 330) caia dentro de |r - pared| <= 85: arrastraba la base hacia abajo y nunca
             // juntaba 2 maderas. Siembra por pose o con el eco aun delante de pka; despues solo aprende lo que no baja.
+            // Una subida de mas de 30 mm sobre la base solo cuenta si la confirma la muestra siguiente (+-30): un eco
+            // alto suelto subiria la base y la pared real (< base - 50) ya no se reaprenderia -> madera falsa en la pared.
+            static float parkRevSubida = -1.0f;
             if (r > 0.0f && r < 700.0f) {
               if (parkRevBase <= 0.0f) {
+                parkRevSubida = -1.0f;
                 if (fabsf(r - pared) <= 85.0f || (ecoRel > 0.0f && r >= PARK_M2_REV_PARED_MIN_MM)) parkRevBase = r * 0.1f;
+              } else if (r > parkRevBase * 10.0f + 30.0f) {
+                if (parkRevSubida > 0.0f && fabsf(r - parkRevSubida) <= 30.0f) { parkRevBase = 0.5f * parkRevBase + 0.05f * r; parkRevSubida = -1.0f; }
+                else parkRevSubida = r;
               } else if (r >= parkRevBase * 10.0f - 0.5f * PARK_G_BAJADA_MM) {
                 parkRevBase = 0.5f * parkRevBase + 0.05f * r;
-              }
-            }
+                parkRevSubida = -1.0f;
+              } else parkRevSubida = -1.0f;
+            } else parkRevSubida = -1.0f;
             const bool madera = r > 0.0f && parkRevBase > 0.0f && r <= parkRevBase * 10.0f - PARK_G_BAJADA_MM
                              && ecoRel >= -PARK_M2_REV_ECO_ANTES_MM && ecoRel <= 220.0f && fabsf(err) <= 25.0f;
             parkRevDrop = madera ? parkRevDrop + 1 : 0;
