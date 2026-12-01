@@ -280,7 +280,7 @@ class SurpriseInterpreter:
         self.__init__()
 
     def interpret(self, positions, bev, shape, digital=None, image=None, startup=False):
-        from .digital_map import _COL, feet_world, _seat_world
+        from .digital_map import _COL, feet_world, _seat_world, _lane_frame
         self.frame += 1
         self.observations = []
         # Arranque (RouteMode.fixed False): los volteos falsos de orillas429/430 fueron aquí y cada uno dispara un replan con alto.
@@ -354,6 +354,7 @@ class SurpriseInterpreter:
                 foot = bev.cam_to_bev(x+(w-1)/2, y+h-1) if y+h < shape[0]-1 else None
                 point = None
                 seat = None
+                ranked = None
                 if foot is not None:
                     point = ((foot[0]-C.ROBOT_BEV_X)*C.MM_PER_PX,
                              (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX)
@@ -406,7 +407,20 @@ class SurpriseInterpreter:
                 # Siempre más allá de SPECIAL_MAX (no del tope de arranque de 400): el 150 se lee 128-141 a 540-700 mm (604).
                 far_normal = bool(C.SURPRISE_FAR_NORMAL_MAX_MM and height is not None and foot_mm is not None
                                   and foot_mm > max(max_mm, float(C.SURPRISE_SPECIAL_MAX_MM))
+                                  and foot_mm <= float(getattr(C, "SURPRISE_FAR_NORMAL_MAX_FOOT_MM", 2200.0))
                                   and 100-float(C.SURPRISE_HEIGHT_TOL_MM) <= height <= C.SURPRISE_FAR_NORMAL_MAX_MM)
+                lane_deg = float(getattr(C, "SURPRISE_FAR_NORMAL_LANE_DEG", 0.0) or 0.0)
+                if far_normal and lane_deg:
+                    # orillas657: el rojo de E/T2 visto desde la recta N, al otro lado de la esquina (1.5-1.8 m), caía
+                    # 300-500 mm corrido y llenó de votos rojos E/T4/X1/T3; el verde de E/T3 ya no confirmó. Solo cuenta
+                    # la lata de la recta a la que el carro ya apunta (el error lejano es casi todo a lo largo).
+                    far_normal = False
+                    if point is not None and digital is not None and digital.direction in ("CW", "CCW"):
+                        d0, (sec0, _sid0) = ranked[0] if ranked else (None, (None, None))
+                        if d0 is not None and d0 <= float(getattr(C, "SURPRISE_FAR_NORMAL_SEAT_MM", 300.0)):
+                            _x0, _y0, s_, c_ = _lane_frame(sec0, digital.direction)
+                            dh = (float(digital._view_heading) - math.degrees(math.atan2(s_, c_)) + 180.0) % 360.0 - 180.0
+                            far_normal = abs(dh) <= lane_deg
                 if far_normal:
                     candidate = 100
                 supported = image is None or ground_visible(image, box)
@@ -512,7 +526,8 @@ class SurpriseInterpreter:
                             if candidate == 100:
                                 self.special_columns.pop(column, None)
                             # orillas452-454: un 100 visto cortado en la orilla o sin piso no es tamaño medido (el carro iba pegado a la pared).
-                            if seat is not None and _seat_memory_ok(candidate, edge or not supported):
+                            # El normal lejano es provisional: no deja memoria de asiento (bloquearía el 50, y el 150 tardío).
+                            if seat is not None and _seat_memory_ok(candidate, edge or not supported) and not far_normal:
                                 self.seats[seat] = (color, candidate)
                                 if candidate == 50 and (track.refined_vote or seat in self.refined_seats):
                                     # Un recorte dentro de un contorno mixto no autoriza

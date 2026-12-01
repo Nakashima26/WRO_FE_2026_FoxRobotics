@@ -1928,6 +1928,9 @@ SURPRISE_START_MAX_MM = 400.0   # tope de pie mientras el arranque no está fija
 SURPRISE_TALL_MAX_MM = 1500.0   # tope de pie del 150: la altura lejana solo sale BAJA (nunca alta), así que un 150 no es falso positivo; el gemelo lo mide bien a 1300 mm
 SURPRISE_FAR_NORMAL_MAX_MM = 0.0   # opt-in: pie más lejos que SPECIAL_MAX con altura entre 100-tol y esto = normal (orillas575: lejos el normal mide 110-143; 653/656: 96-125); 0 = apagado
 SURPRISE_FAR_TRACK_FRAC = 0.0   # opt-in: normal lejano: la compuerta de track crece a esta fracción del pie (orillas653: a 1.2-1.6 m el pie brinca 150-370 mm entre cuadros y la racha de 3 no se juntaba); 0 = 140 fijos
+SURPRISE_FAR_NORMAL_LANE_DEG = 0.0   # normal lejano solo si el asiento más cercano (<= SURPRISE_FAR_NORMAL_SEAT_MM) es de la recta a la que el carro ya apunta (±grados); 0 = sin filtro (orillas657: el rojo de E/T2 visto desde N ensuciaba E)
+SURPRISE_FAR_NORMAL_SEAT_MM = 300.0   # distancia máx. del pie lejano al asiento más cercano para el filtro de recta
+SURPRISE_FAR_NORMAL_MAX_FOOT_MM = 2200.0   # pie máx. del normal lejano (más lejos la posición no sirve)
 VISION_SMALL_FAR_NORMAL = False   # opt-in (con SURPRISE_FAR_NORMAL_MAX_MM): blob < 1000 px con pie > SPECIAL_MAX y altura de normal también pasa (orillas656: el verde de E/T3 a 1.3-1.6 m, 96-116 mm, se tiraba por chico 0.5 s)
 SURPRISE_LOG_WAIT = False   # [SURPRISE] espera: lata vista a <= 2.2 m que el intérprete todavía no suelta, con altura y votos
 SURPRISE_TALL_NEAR_MM = 800.0   # pie: más cerca, una lata leída 125-150 es la de 150 (cima subestimada de cerca, orillas604); más lejos ±tolerancia
