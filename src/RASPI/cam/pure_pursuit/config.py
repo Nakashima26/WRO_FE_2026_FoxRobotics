@@ -1600,6 +1600,7 @@ ROUTE_WALL_TOF_PWM = 150
 ROUTE_WALL_TOF_SIGN_MM = None   # si no es None: el tope de pared solo con señal 0..N mm adelante
 ROUTE_EH_SLOW_DEG = None   # opt-in: rumbo a más de N grados de la ruta (vueltas, tc 1-10) -> tope ROUTE_EH_PWM (orillas671: salió de la esquina a pw 255 con 33-55 grados de error y pegó en la pared)
 ROUTE_EH_PWM = 160
+DIGITAL_MAP_ROW_MEDIAN_N = 0   # opt-in: con >= N lecturas de la columna, la fila (T1/T3, T2/T4) la decide la mediana lateral, no la lectura más cercana (orillas673)
 # Perfil: compensación del retraso del motor al frenar (feedforward). None = apagado.
 # Si la velocidad permitida la fija una frenada por delante (no la curva donde está
 # el carro), se pide v_permitida - BRAKE_FF_S * A_BRAKE (el motor sigue la rampa con

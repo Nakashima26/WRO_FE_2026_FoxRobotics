@@ -734,15 +734,29 @@ class DigitalMap:
         col = _COL[sid]
         if self._frozen() and any((sec, o) in self.confirmed for o, c in _COL.items() if c == col and o != sid):
             return
+        # orillas673: E/T3 visto 7 veces (mejor 184 mm) perdió contra 1 lectura de E/T1 a 94 mm tomada girando;
+        # la vuelta 2 le pegó al verde. Con suficientes lecturas decide la mediana lateral, no la mejor sola.
+        pick = None
+        nmed = int(getattr(C, "DIGITAL_MAP_ROW_MEDIAN_N", 0) or 0)
+        obs = self._row_obs.get((sec, col, color)) or []
+        if nmed > 0 and len(obs) >= nmed:
+            m = float(np.median(obs))
+            rows = {o: self._section_frame(*self._seat_xy(sec, o), sec)[1] for o, c in _COL.items() if c == col}
+            pick = min(rows, key=lambda o: abs(rows[o] - m))
+            if pick != sid:
+                print(f"[DMAP] {sec}/{sid} {color}: la fila mediana ({m:.0f}, n={len(obs)}) es {sec}/{pick}", flush=True)
+                sid = pick
+                if self._frozen() and any((sec, o) in self.confirmed for o, c in _COL.items() if c == col and o != sid):
+                    return
         mine = self._best.get((sec, sid), 9999.0)
         for other, ocol in _COL.items():
             if other == sid or ocol != col:
                 continue
             rival = (sec, other)
             theirs = self._best.get(rival, 9999.0)
-            if theirs + 80.0 < mine:
+            if pick is None and theirs + 80.0 < mine:
                 return
-            if mine + 80.0 < theirs:
+            if pick is not None or mine + 80.0 < theirs:
                 if rival in self.confirmed and not self._confirm_row_move(rival, sid, color, distance):
                     return
                 if self.confirmed.pop(rival, None) is not None:
@@ -758,7 +772,7 @@ class DigitalMap:
                 # Una rectificación junta sus propios votos desde que quedó
                 # resuelto el color anterior.
                 other = "Red" if color == "Green" else "Green"
-                self._votes[key][other] = 0
+                self._votes.setdefault(key, {"Red": 0, "Green": 0})[other] = 0
             print(f"[DMAP] {sec}/{sid} {color}", flush=True)
 
     def _seat_xy(self, sec: str, sid: str) -> tuple[float, float]:
