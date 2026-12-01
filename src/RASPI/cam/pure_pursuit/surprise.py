@@ -361,7 +361,14 @@ class SurpriseInterpreter:
                     lower = estimate_height(bev, box, shape, allow_top_clipped=True)
                     clipped_tall = lower is not None and lower >= 125
                 candidate = 150 if clipped_tall else None if height is None else min((50, 100, 150), key=lambda z: abs(z-height))
-                if candidate is not None and not clipped_tall and abs(candidate-height) > float(C.SURPRISE_HEIGHT_TOL_MM):
+                # De cerca (pie <= SURPRISE_TALL_NEAR_MM) entre 100 y 150 gana la clase más cercana (corte 125): el
+                # 150 de N/T3 se mide 128-141 a 540-700 mm (orillas601-604; 604 nunca juntó racha y chocó con la
+                # isla); los normales cercanos de 590-603 no pasan de 117. De lejos un verde normal llega a 126-134
+                # (599/600) y por arriba de 150 la sobreestimación es real (orillas551): ahí sigue la tolerancia.
+                near_tall = (candidate == 150 and height is not None and height <= 150+float(C.SURPRISE_HEIGHT_TOL_MM) and foot is not None
+                             and (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX <= float(C.SURPRISE_TALL_NEAR_MM))
+                if (candidate is not None and not clipped_tall and abs(candidate-height) > float(C.SURPRISE_HEIGHT_TOL_MM)
+                        and not near_tall):
                     candidate = None
                 supported = image is None or ground_visible(image, box)
                 sin_piso = candidate in (50, 150) and not supported

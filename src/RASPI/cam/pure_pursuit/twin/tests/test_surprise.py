@@ -460,3 +460,48 @@ def test_orillas599_complete_tall_can_confirm_in_lateral_band(monkeypatch):
     for _ in range(6):
         out = interpreter.interpret(edge, bev, image.shape)
     assert out["Green"] == edge["Red"]
+
+
+def _scene_n_t3_dm():
+    from pure_pursuit.digital_map import DigitalMap
+    from pure_pursuit.wro_field import SEATS, section_to_world
+    p = TwinParams(); cam = CameraModel(p.camera, p); bev, _ = cam.build_bev(); field = randomize(1)
+    sx, sy = section_to_world('N', *SEATS['T3'])
+    field.signs = [Sign(sx, sy, 'Red', 'N', 'T3', 150)]; field.barriers = []
+    dm = DigitalMap(); dm.set_direction('CW')
+    dm.pose_xy, dm._view_heading = (sx-650, sy), 90
+    dm.confirmed = {('N', 'X1'): 'Red', ('W', 'T1'): 'Red'}   # orillas604: el 150 visto de lejos quedó en N/X1
+    image = cam.render_camera(field, *dm.pose_xy, 90); vision = Vision(open_cam=False); vision.min_contour_area = 200
+    _, positions = vision.detect_on(image)
+    return bev, image, dm, positions
+
+
+def test_orillas604_tall_read_short_near_still_confirms_150(monkeypatch):
+    """orillas604: el rojo 150 de N/T3 midió 128-141 a ~600 mm (orilla izquierda tras un giro cerrado); con la
+    tolerancia ±14 nunca juntó 3 votos, N/X1R siguió en el plan y el carro pegado a la isla la tocó (5.35 s)."""
+    import pure_pursuit.surprise as S
+    bev, image, dm, positions = _scene_n_t3_dm()
+    heights = iter([129.0, 134.0, 129.0, 131.0, 128.0, 129.0])
+    monkeypatch.setattr(C, 'SURPRISE_HEIGHT_TOL_MM', 14.0)
+    monkeypatch.setattr(S, 'estimate_height', lambda *a, **k: next(heights))
+    interpreter = SurpriseInterpreter()
+    for _ in range(C.SURPRISE_CONFIRM_FRAMES):
+        out = interpreter.interpret(positions, bev, image.shape, dm)
+    observation, = interpreter.observations
+    assert observation['seat'] == ('N', 'T3') and observation['confirmed_mm'] == 150
+    assert out['Green'] == positions['Red'] and not out['Red']
+    dm.correct_special_color(observation['seat'], observation['visible'], observation['driving'])
+    assert ('N', 'X1') not in dm.confirmed and dm.confirmed[('N', 'T3')] == 'Green'
+
+
+def test_normal_red_read_high_stays_normal(monkeypatch):
+    """Los normales rojos de orillas590-603 miden hasta 117: siguen siendo 100 (corte 125)."""
+    import pure_pursuit.surprise as S
+    bev, image, dm, positions = _scene_n_t3_dm()
+    monkeypatch.setattr(C, 'SURPRISE_HEIGHT_TOL_MM', 14.0)
+    monkeypatch.setattr(S, 'estimate_height', lambda *a, **k: 120.0)
+    interpreter = SurpriseInterpreter()
+    for _ in range(6):
+        out = interpreter.interpret(positions, bev, image.shape, dm)
+    assert not out['Green'] and not interpreter.special_columns
+    assert all(o['confirmed_mm'] != 150 for o in interpreter.observations)
