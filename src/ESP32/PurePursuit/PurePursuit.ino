@@ -2186,6 +2186,7 @@ PARK_AJ float PARK_CT_M2_ECO_ANTES_MM = 145.0f;
 // Busqueda M2 en reversa (fase 42): orillas565/566 la madera 2 real caia ~170-200 mm detras de rutaPka; con 145/300 se paraba encima de ella.
 PARK_AJ float PARK_M2_REV_ECO_ANTES_MM = 300.0f;   // eco aceptado hasta esto detras de rutaPka
 PARK_AJ float PARK_M2_REV_LIMITE_MM   = 450.0f;   // corta la busqueda a rel < -esto
+PARK_AJ float PARK_M2_PASADO_MM      = -80.0f;   // f45 M2: frena desde pka+esto (antes 120: avanzar y volver costaba 1.0-1.3 s en 620-647)
 bool parkGMaderas(float r, float od, bool paralelo, float rel, float paredRef, float err, bool paredIzquierda) {
   static float odRech = -1e9f;
   if (!paralelo) {
@@ -9534,7 +9535,7 @@ void loop() {
         const float errorCm = rutaExtTapeteCm() - PARK_PARED_CM;
         const float rumbo = rutaErrCarrilDeg();
         const bool alineado = fabsf(errorCm) <= 10.0f && fabsf(rumbo) <= PARK_GEOM_ANG_DEG;
-        const bool pasado = alongSalidaMm() >= rutaPka + 120.0f;
+        const bool pasado = alongSalidaMm() >= rutaPka + PARK_M2_PASADO_MM;
         if (parkM2ReversaActiva && (millis() - parkFaseMs > 3000UL || alongSalidaMm() > rutaPka + 400.0f
             || (distF_filtrada > 0 && distF_filtrada <= PARK_UTURN_DF_FORZAR_CM))) {
           // 12-01 barrido: parar aquí dejaba el carro quieto sin ver la 2a madera (sin hug llega lejos de la pared).
