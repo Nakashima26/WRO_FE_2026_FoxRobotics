@@ -2033,6 +2033,8 @@ PARK_AJ float PARK_S_FRENTE_MM       = 40.0f;  // orillas445: adelante hasta tF 
 PARK_AJ float PARK_S_FRENTE_LAG_S    = 0.15f;  // + v*esto al corte del frente (inercia)
 PARK_AJ float PARK_S_AVANCE_MAX_MM   = 140.0f; // tope de un tramo adelante
 PARK_AJ float PARK_S_REV_MAX_MM      = 140.0f; // tope de un tramo atras de acomodo
+PARK_AJ float PARK_S2_TB_FIN         = 48.0f;  // 52/2 sigue tras el tope hasta tB ~48: rapidas (602/605/613/624) acaban 52/2 con tB 43-56; con 74-88 (606-611) 53/3 pega FRENTE y acomodo tarda 2.4-3.6 s
+PARK_AJ float PARK_S2_EXTRA_MAX_MM   = 60.0f;  // tope extra; si patina el ToF no baja y corta tras (tb-48)/0.75 mm
 PARK_AJ float PARK_S_FRENTE_TB_MM     = 80.0f;  // tramo adelante del acomodo sin ToF frontal: corta con el trasero a esto (x cos th)
 PARK_AJ float PARK_S_TOK             = 2.0f;   // |theta| final
 // 506/508/509: el tramo del acomodo cortaba en 0-1 grados y al frenar (~0.3 s, el volante tarda en volver) seguia
@@ -9970,7 +9972,7 @@ void loop() {
         } else if (parkSLeg == 2) {
           if (th <= ((parkGSesion && PARK_G_AUTO == 2) ? PARK_R_T2 : PARK_S_T2)) { fin = true; why = "T2"; }
           else if (tb <= PARK_S_ATRAS_MM + PARK_S_ATRAS_K * fabsf(th)) { fin = true; why = "ATRAS"; }
-          else if (mm >= PARK_S_REV_MAX_MM) { fin = true; why = "MM"; }   // orillas567/568: esquina trasera pegada, ruedas patinan 230+ mm hasta TIMEOUT (buenas: ~115)
+          else if (mm >= PARK_S_REV_MAX_MM + (tbOk ? constrain((tb - PARK_S2_TB_FIN) / PARK_S2_TB_POR_MM, 0.0f, PARK_S2_EXTRA_MAX_MM) : 0.0f)) { fin = true; why = "MM"; }   // orillas567/568: esquina trasera pegada, ruedas patinan 230+ mm hasta TIMEOUT (buenas: ~115)
         } else {
           // acomodo: SOLO theta, ToF real y fresco o tope de mm. Un ToF frontal invalido o lejano = aun no llega.
           const float lead = (th * rate < 0.0f && millis() - parkFaseMs >= 150UL) ? min(fabsf(rate) * PARK_S_TH_LAG_S, PARK_S_TH_LAG_MAX) : 0.0f;
