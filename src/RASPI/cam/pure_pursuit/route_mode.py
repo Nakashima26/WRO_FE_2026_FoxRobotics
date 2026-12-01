@@ -1418,6 +1418,13 @@ class RouteMode:
                 t = min(max((float(d_ext) - near) / max(float(wcm) - near, 1.0), 0.0), 1.0)
                 cap = int(round(lo + t * (255 - lo)))
                 self.rv = cap if self.rv is None else min(int(self.rv), cap)
+        ehd = getattr(C, "ROUTE_EH_SLOW_DEG", None)
+        if ehd is not None and tc is not None and 1 <= tc < 11 and self.follower.route is not None:
+            # Rumbo muy fuera de la ruta: el volante corrige a tope y a pw alto el arco patina y se pasa (671/672).
+            eh = (hd - self.follower.route.heading_deg[max(self.follower.i, 0)] + 180.0) % 360.0 - 180.0
+            if abs(eh) > float(ehd):
+                cap = int(C.ROUTE_EH_PWM)
+                self.rv = cap if self.rv is None else min(int(self.rv), cap)
         if guard:
             self._cap_interrupted_upload(previous, loading, _ack_num(ack or "", "od"), slow)
         fpw = getattr(C, "ROUTE_FINAL_PWM", None)
