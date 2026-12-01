@@ -109,7 +109,9 @@ def create_writer(output_path: str, frame_width: int, frame_height: int, fps: fl
 
 class AsyncVideoWriter:
 	def __init__(self, output_path: str, frame_width: int, frame_height: int, fps: float, max_queue_size: int = 8):
-		self.writer = create_writer(output_path, frame_width, frame_height, fps)
+		# El VideoWriter se crea en el hilo: crearlo aqui frenaba el loop hasta 1 s y atrasaba el GO (orillas622).
+		self._args = (output_path, frame_width, frame_height, fps)
+		self.writer = None
 		self.queue = Queue(maxsize=max_queue_size)
 		self.stopped = False
 		self.thread = threading.Thread(target=self._run, daemon=True)
@@ -119,6 +121,7 @@ class AsyncVideoWriter:
 		return self
 
 	def _run(self):
+		self.writer = create_writer(*self._args)
 		while not self.stopped or not self.queue.empty():
 			try:
 				frame = self.queue.get(timeout=0.05)
@@ -149,7 +152,8 @@ class AsyncVideoWriter:
 		self.stopped = True
 		if self.thread.is_alive():
 			self.thread.join(timeout=2.0)
-		self.writer.release()
+		if self.writer is not None:
+			self.writer.release()
 
 
 def next_output_path(directory: Path) -> Path:
