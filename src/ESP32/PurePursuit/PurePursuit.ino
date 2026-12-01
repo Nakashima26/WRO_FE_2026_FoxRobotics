@@ -2095,6 +2095,7 @@ PARK_AJ float PARK_R_RECTA_MAX_MM = 230.0f;  // reversa recta: corta por ToF tra
 // Ronda 2 (orillas602 con PWM 100): corte igual (T1 59.1, Y0 a 1 mm, frenado 4.3/3.6 mm), pero el lazo solo baja
 // ~160 mm/s2 (149->97 en 39 mm) y en 70/1 el ToF trasero no tiene eco los primeros 66-92 mm (6/6 corridas, 1a lectura 412-896).
 const int   PARK_R_PWM_LIBRE       = 120;    // mando en lazo cerrado (vMando REV: 3.61*(120-61) = 213 mm/s)
+const int   PARK_R_PWM_LIBRE_T1    = 100;    // 70/1 a tope: 141 mm/s = lo que iba en 605-615 (121-143); a 213 patina con pila llena (618-620)
 const float PARK_LIBRE_DECEL       = 700.0f; // mm/s2 para la zona de frenado; real sin motor: ~820 desde 200, ~1100 desde 90
 const float PARK_LIBRE_MARGEN_MM   = 15.0f;  // + a la zona: llega a la rapidez de hoy antes del corte
 const float PARK_LIBRE_LAT_S       = 0.06f;  // ciclo PL ~40 ms + latencia del BNO/encoder
@@ -2822,7 +2823,7 @@ int parkMandoLibre(int base, float rem, int dir, int tramo) {
   if (tramo != tramoPrev) { tramoPrev = tramo; lento = false; fue = false; }
   const float v = fabsf(encVelMmS), vb = max(vMando((float)base, dir), 0.0f);
   const float zona = PARK_LIBRE_MARGEN_MM + v * PARK_LIBRE_LAT_S + max(0.0f, v * v - vb * vb) / (2.0f * PARK_LIBRE_DECEL);
-  if (!lento && rem > zona) { fue = true; return max(base, PARK_R_PWM_LIBRE); }
+  if (!lento && rem > zona) { fue = true; return max(base, tramo == 70 * 16 + 1 ? PARK_R_PWM_LIBRE_T1 : PARK_R_PWM_LIBRE); }
   lento = true;   // sin dato (rem < 0) tambien baja a base y no vuelve
   return (fue && v > vb + 20.0f) ? 0 : base;   // tramo que nunca fue rapido: igual que hoy
 }
