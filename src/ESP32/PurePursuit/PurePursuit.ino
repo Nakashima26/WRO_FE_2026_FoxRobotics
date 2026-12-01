@@ -2100,7 +2100,13 @@ PARK_AJ float PARK_R_RECTA_MAX_MM = 230.0f;  // reversa recta: corta por ToF tra
 // Ronda 2 (orillas602 con PWM 100): corte igual (T1 59.1, Y0 a 1 mm, frenado 4.3/3.6 mm), pero el lazo solo baja
 // ~160 mm/s2 (149->97 en 39 mm) y en 70/1 el ToF trasero no tiene eco los primeros 66-92 mm (6/6 corridas, 1a lectura 412-896).
 const int   PARK_R_PWM_LIBRE       = 120;    // mando en lazo cerrado (vMando REV: 3.61*(120-61) = 213 mm/s)
-const int   PARK_R_PWM_LIBRE_T1    = 100;    // 70/1 a tope: 141 mm/s = lo que iba en 605-615 (121-143); a 213 patina con pila llena (618-620)
+const int   PARK_R_PWM_LIBRE_T1    = 120;    // 70/1 a tope: con 100 (141 mm/s) iba a 121-143; a 213 patinaba (618-620): ahora lo frena el anti-patinaje
+// Anti-patinaje en arcos del parking (584-655, PL 70/1): giro por mm de encoder k ~310-350 deg/m hasta 160 mm/s, 267 a 160-200,
+// ~200 a 200-240 y <100 arriba de 280 (620: k 133, el arco no llegó al ángulo). Con k bajo las ruedas patinan: vuelve a base.
+const int           PARK_TC_SERVO_MIN   = 40;     // |servo - centro| desde el que el tramo es arco
+const float         PARK_TC_V_MIN       = 90.0f;  // mm/s: debajo no mide (ruido del encoder)
+const unsigned long PARK_TC_ARRANQUE_MS = 250;    // el volante y el giro aún no se asientan al empezar el tramo
+const float         PARK_TC_K_MIN       = 280.0f; // deg/m: menos = patina
 const float PARK_LIBRE_DECEL       = 700.0f; // mm/s2 para la zona de frenado; real sin motor: ~820 desde 200, ~1100 desde 90
 const float PARK_LIBRE_MARGEN_MM   = 15.0f;  // + a la zona: llega a la rapidez de hoy antes del corte
 const float PARK_LIBRE_LAT_S       = 0.06f;  // ciclo PL ~40 ms + latencia del BNO/encoder
@@ -2833,10 +2839,16 @@ void setMotor(int velocidad) {
 // base y base hasta el corte (cortes 591-602 a 82-114 mm/s, frenan 3-5 mm). Una vez en la zona no vuelve a acelerar.
 int parkMandoLibre(int base, float rem, int dir, int tramo) {
   static int tramoPrev = -1; static bool lento = false, fue = false;
-  if (tramo != tramoPrev) { tramoPrev = tramo; lento = false; fue = false; }
+  static unsigned long tramoMs = 0; static float kEma = -1.0f;
+  if (tramo != tramoPrev) { tramoPrev = tramo; lento = false; fue = false; tramoMs = millis(); kEma = -1.0f; }
   const float v = fabsf(encVelMmS), vb = max(vMando((float)base, dir), 0.0f);
+  if (abs(ultimoServo - centroServo) >= PARK_TC_SERVO_MIN && v > PARK_TC_V_MIN && millis() - tramoMs > PARK_TC_ARRANQUE_MS) {
+    const float k = fabsf(gyroRate) / v * 1000.0f;
+    kEma = kEma < 0.0f ? k : 0.7f * kEma + 0.3f * k;
+  }
+  const bool patina = kEma >= 0.0f && kEma < PARK_TC_K_MIN;
   const float zona = PARK_LIBRE_MARGEN_MM + v * PARK_LIBRE_LAT_S + max(0.0f, v * v - vb * vb) / (2.0f * PARK_LIBRE_DECEL);
-  if (!lento && rem > zona) { fue = true; return max(base, tramo == 70 * 16 + 1 ? PARK_R_PWM_LIBRE_T1 : PARK_R_PWM_LIBRE); }
+  if (!lento && rem > zona) { fue = true; return patina ? base : max(base, tramo == 70 * 16 + 1 ? PARK_R_PWM_LIBRE_T1 : PARK_R_PWM_LIBRE); }
   lento = true;   // sin dato (rem < 0) tambien baja a base y no vuelve
   return (fue && v > vb + 20.0f) ? 0 : base;   // tramo que nunca fue rapido: igual que hoy
 }
