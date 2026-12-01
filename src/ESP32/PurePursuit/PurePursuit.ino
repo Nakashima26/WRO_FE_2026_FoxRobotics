@@ -2479,6 +2479,13 @@ const int   WALL_PANIC_CM   = 18;
 const int   WALL_PANIC_EXT_CM = 30;
 const float WALL_PANIC_GAIN = 2.4f;
 const int   WALL_PANIC_DEB  = 2;
+// 12-01 orillas637: en RECTA (modo ruta) no se avienta: se sostiene WALL_HOLD_SEG_CM.
+// Rumbo permitido hacia la pared = asin(KV*(d - SEG)/v); solo se corrige el rumbo de más,
+// así no rebota al otro lado. Esquinas (cuadros de 1 m del tapete): wallPanic de siempre.
+const int   WALL_HOLD_SEG_CM   = 12;
+const float WALL_HOLD_KV       = 3.0f;    // 1/s
+const float WALL_HOLD_KH       = 1.5f;    // servo° por ° de rumbo de más
+const float WALL_HOLD_RECTA_MM = 500.0f;  // recta: |x| o |y| del tapete < esto
 int contadorPanicL = 0, contadorPanicR = 0;
 
 // Antes del PRIMER giro el carro va lento: la aproximación va más tranquila
@@ -6203,8 +6210,28 @@ void controlPID(long distL, long distR) {
     bool piEsquivando = piPriority || piMemoryFrames > 0;
     bool dodgeIzq = piEsquivando && obsBiasNorm < -0.15f;   // Pi vira izquierda (p.ej. verde)
     bool dodgeDer = piEsquivando && obsBiasNorm >  0.15f;   // Pi vira derecha  (p.ej. rojo)
-    if (contadorPanicR >= WALL_PANIC_DEB && !dodgeDer) wallPanic += (panicR - distR) * WALL_PANIC_GAIN;  // cerca DER -> izq
-    if (contadorPanicL >= WALL_PANIC_DEB && !dodgeIzq) wallPanic -= (panicL - distL) * WALL_PANIC_GAIN;  // cerca IZQ -> der
+    float holdX = 0.0f, holdY = 0.0f;
+    if (piPurePursuit) rutaPoseTapete(holdX, holdY);
+    if (piPurePursuit && min(fabsf(holdX), fabsf(holdY)) < WALL_HOLD_RECTA_MM) {
+      int sec = seccionTapete(holdX, holdY);
+      float carril = (sec == 2) ? 90.0f : (sec == 1) ? 0.0f : (sec == 0) ? 270.0f : 180.0f;
+      if (!direccionIzquierda) carril += 180.0f;
+      float e = carril - (rutaTh - anguloTotal);   // + = apunta a la izquierda del carril
+      while (e > 180.0f) e -= 360.0f;
+      while (e < -180.0f) e += 360.0f;
+      float v = max(fabsf(encVelMmS) / 10.0f, 20.0f);   // cm/s
+      if (contadorPanicL >= WALL_PANIC_DEB && !dodgeIzq) {
+        float ePerm = asinf(constrain(WALL_HOLD_KV * (distL - WALL_HOLD_SEG_CM) / v, -0.35f, 0.35f)) * RAD_TO_DEG;
+        if (e > ePerm) wallPanic -= (e - ePerm) * WALL_HOLD_KH;     // va de más hacia la IZQ -> der
+      }
+      if (contadorPanicR >= WALL_PANIC_DEB && !dodgeDer) {
+        float ePerm = asinf(constrain(WALL_HOLD_KV * (distR - WALL_HOLD_SEG_CM) / v, -0.35f, 0.35f)) * RAD_TO_DEG;
+        if (-e > ePerm) wallPanic += (-e - ePerm) * WALL_HOLD_KH;   // va de más hacia la DER -> izq
+      }
+    } else {
+      if (contadorPanicR >= WALL_PANIC_DEB && !dodgeDer) wallPanic += (panicR - distR) * WALL_PANIC_GAIN;  // cerca DER -> izq
+      if (contadorPanicL >= WALL_PANIC_DEB && !dodgeIzq) wallPanic -= (panicL - distL) * WALL_PANIC_GAIN;  // cerca IZQ -> der
+    }
     wallPanic = constrain(wallPanic, -30.0f, 30.0f);
   }
 
