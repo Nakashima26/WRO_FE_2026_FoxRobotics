@@ -2186,6 +2186,7 @@ PARK_AJ float PARK_CT_M2_ECO_ANTES_MM = 145.0f;
 // Busqueda M2 en reversa (fase 42): orillas565/566 la madera 2 real caia ~170-200 mm detras de rutaPka; con 145/300 se paraba encima de ella.
 PARK_AJ float PARK_M2_REV_ECO_ANTES_MM = 300.0f;   // eco aceptado hasta esto detras de rutaPka
 PARK_AJ float PARK_M2_REV_LIMITE_MM   = 450.0f;   // corta la busqueda a rel < -esto
+PARK_AJ float PARK_M2_REV_PARED_MIN_MM = 290.0f;  // siembra sin pose: pared real 322-430 en 602-617, caras de madera 132-272
 bool parkGMaderas(float r, float od, bool paralelo, float rel, float paredRef, float err, bool paredIzquierda) {
   static float odRech = -1e9f;
   if (!paralelo) {
@@ -9636,8 +9637,15 @@ void loop() {
                                + (parkParedEsIzquierda ? -1.0f : 1.0f) * (r + 35.2f) * sinf(yaw);
             // Aprende la pared con muestras frescas. El salto corto sólo cuenta
             // retrocediendo y con el punto del eco dentro de la ventana de M2.
-            if (r > 0.0f && r < 700.0f && fabsf(r - pared) <= 85.0f) {
-              parkRevBase = parkRevBase > 0.0f ? 0.5f * parkRevBase + 0.05f * r : r * 0.1f;
+            // orillas614/617: la pose erraba la pared ~80-90 mm y la cara de la madera (614: 244-272 con pared 420;
+            // 617: 147-203 con pared 330) caia dentro de |r - pared| <= 85: arrastraba la base hacia abajo y nunca
+            // juntaba 2 maderas. Siembra por pose o con el eco aun delante de pka; despues solo aprende lo que no baja.
+            if (r > 0.0f && r < 700.0f) {
+              if (parkRevBase <= 0.0f) {
+                if (fabsf(r - pared) <= 85.0f || (ecoRel > 0.0f && r >= PARK_M2_REV_PARED_MIN_MM)) parkRevBase = r * 0.1f;
+              } else if (r >= parkRevBase * 10.0f - 0.5f * PARK_G_BAJADA_MM) {
+                parkRevBase = 0.5f * parkRevBase + 0.05f * r;
+              }
             }
             const bool madera = r > 0.0f && parkRevBase > 0.0f && r <= parkRevBase * 10.0f - PARK_G_BAJADA_MM
                              && ecoRel >= -PARK_M2_REV_ECO_ANTES_MM && ecoRel <= 220.0f && fabsf(err) <= 25.0f;
