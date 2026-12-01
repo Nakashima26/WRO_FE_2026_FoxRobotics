@@ -412,3 +412,51 @@ def test_magenta_top_trim_keeps_only_red_face(monkeypatch):
     # sin magenta arriba (solo rojo) no se recorta
     image[10:30, 20:50] = 185
     assert _magenta_top_trim(image, (20, 10, 30, 40)) is None
+
+
+def test_orillas597_late_distant_tall_does_not_recolor_confirmed_green(monkeypatch):
+    import pure_pursuit.surprise as S
+    from pure_pursuit.digital_map import DigitalMap
+
+    from pure_pursuit.wro_field import SEATS, section_to_world
+
+    params = TwinParams()
+    camera = CameraModel(params.camera, params)
+    bev, _ = camera.build_bev()
+    sx, sy = section_to_world("E", *SEATS["T4"])
+    dm = DigitalMap()
+    dm.set_direction("CW")
+    dm.pose_xy, dm._view_heading = (sx, sy + 900), 180
+    dm.confirmed = {("E", "T4"): "Green"}
+    dm.correct_special_color(("E", "T1"), "Green", "Red")
+    dm._tc = 8
+    field = randomize(1)
+    field.signs = [Sign(sx, sy, "Green", "E", "T4", 100)]
+    field.barriers = []
+    image = camera.render_camera(field, *dm.pose_xy, 180)
+    vision = Vision(open_cam=False)
+    vision.min_contour_area = 200
+    _, boxes = vision.detect_on(image)
+    monkeypatch.setattr(S, "estimate_height", lambda *args, **kwargs: 145.1)
+    interpreter = SurpriseInterpreter()
+    for _ in range(6):
+        out = interpreter.interpret(boxes, bev, image.shape, dm)
+        observation, = interpreter.observations
+        assert observation["seat"] == ("E", "T4")
+        if observation["confirmed_mm"] == 150:
+            dm.correct_special_color(observation["seat"], observation["visible"], observation["driving"])
+    assert not out["Red"]
+    assert dm.confirmed == {("E", "T1"): "Red", ("E", "T4"): "Green"}
+
+
+def test_orillas599_complete_tall_can_confirm_in_lateral_band(monkeypatch):
+    import pure_pursuit.surprise as S
+
+    bev, image, _, boxes = _scene_n_x1(150)
+    x, y, w, h = boxes["Red"][0]
+    monkeypatch.setattr(S, "estimate_height", lambda *args, **kwargs: 145.4)
+    interpreter = SurpriseInterpreter()
+    edge = {"Red": [(8, y, w, h)], "Green": []}
+    for _ in range(6):
+        out = interpreter.interpret(edge, bev, image.shape)
+    assert out["Green"] == edge["Red"]

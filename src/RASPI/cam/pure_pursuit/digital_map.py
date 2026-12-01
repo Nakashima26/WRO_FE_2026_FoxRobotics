@@ -198,7 +198,7 @@ class DigitalMap:
         self._best: dict[tuple[str, str], float] = {}
         self._x_conflict: dict[tuple[str, str], int] = {}
         # Color visible de la lata de 50/150 confirmada por recta: una X de ese color era ella misma.
-        self._special: dict[str, str] = {}
+        self._special: set[tuple[str, str]] = set()
         if self.direction:
             if self.blind:
                 self.park_w = PARK_W_MIN if self.direction == "CW" else PARK_W_MAX
@@ -711,9 +711,10 @@ class DigitalMap:
                 bucket[visible] = 0
         # orillas585-588: el rojo de 150 en N/T3 visto de lejos quedó en N/X1 Rojo; la carta no deja X con
         # otra lata, así que esa X era la misma lata. Se suelta y la T queda con el color a manejar.
-        self._special[section] = visible
+        if _COL[sid] != "M":
+            self._special.add((section, visible))
         for x in ("X1", "X2"):
-            if self.confirmed.get((section, x)) == visible:
+            if _COL[sid] != "M" and self.confirmed.get((section, x)) == visible:
                 self.confirmed.pop((section, x))
                 self._votes.pop((section, x), None)
                 self._best.pop((section, x), None)
@@ -871,7 +872,7 @@ class DigitalMap:
             # orillas441/537/545: la X era una T de la otra columna vista de lejos (el rango lejano sale corto).
             # Con una T en {sid}, la carta solo deja la lata en la columna opuesta: se recoloca en su fila
             # (X2 -> fila de T3/T4, X1 -> fila de T1/T2) en vez de perderla hasta la vuelta 2.
-            if not getattr(C, "DIGITAL_MAP_X_RESEAT", False) or _COL[sid] == "M" or self._special.get(sec) == was:
+            if not getattr(C, "DIGITAL_MAP_X_RESEAT", False) or _COL[sid] == "M" or (sec, was) in self._special:
                 continue
             col = "R" if _COL[sid] == "L" else "L"
             row = ("T4", "T3") if key[1] == "X2" else ("T2", "T1")
@@ -890,7 +891,7 @@ class DigitalMap:
             return False
         if sid == "X2" and self._x2_taken(color, sec):
             return False
-        if sid in ("X1", "X2") and self._special.get(sec) == color:
+        if sid in ("X1", "X2") and (sec, color) in self._special:
             return False
         have = {s for (sc, s) in self.confirmed if sc == sec}
         if sid in have:

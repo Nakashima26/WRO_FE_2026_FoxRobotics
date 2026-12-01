@@ -374,7 +374,17 @@ class SurpriseInterpreter:
                 squat = h <= C.SURPRISE_SMALL_HW_MAX*w
                 if candidate == 50 and not squat and not side_small:
                     candidate = None
-                if candidate in (50, 150) and edge and not (candidate == 50 and (squat or side_small)):
+                if candidate == 50 and edge and not (squat or side_small):
+                    candidate = None
+                # La franja lateral es un problema para el falso 50. Una cara alta
+                # completa conserva cima y pie mientras cruza esa franja (orillas599).
+                if candidate == 150 and edge and (x <= 1 or x+w >= shape[1]-1 or y <= 1):
+                    candidate = None
+                if (candidate == 150 and seat is not None and getattr(digital, "_tc", 0) >= 4
+                        and getattr(digital, "confirmed", {}).get(seat) == color
+                        and (foot is None or (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX > 500.0)):
+                    # orillas597: un verde ya mapeado se leyó de lejos como 150
+                    # en la vuelta 3. Para cambiarlo, exigir una racha ya cerca.
                     candidate = None
                 # orillas425: a 1.3-1.4 m tres normales (S/T2, N/T1, W/T1) midieron 40-58 mm y se manejaron volteados; de cerca la altura sí sirve.
                 if candidate in (50, 150) and (foot is None or (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX > (C.SURPRISE_TALL_MAX_MM if candidate == 150 else max_mm)):
@@ -413,9 +423,11 @@ class SurpriseInterpreter:
                         saved_color, saved_height = self.seats[seat]
                         if saved_color == color and (seat not in self.refined_seats or candidate == 50):
                             track.height = saved_height
-                    if candidate == 50 and seat is not None and self.seats.get(seat) == (color, 100):
-                        # La altura no cambia en la carrera y la cima solo se puede perder (sombra/viñeta arriba del
-                        # cuadro): orillas397 midió 51 mm al rojo normal N/T1 en la vuelta 2 y volteó N/T1-T3 a verde.
+                    late_tall = candidate == 150 and getattr(digital, "_tc", 0) >= 4
+                    if (candidate == 50 or late_tall) and self.seats.get(seat) == (color, 100):
+                        # La altura no cambia entre vueltas. Una medida normal ya
+                        # asentada protege tanto de una cima perdida (397) como de una
+                        # sobreestimación del contorno (597).
                         candidate = None
                     special = self.special_columns.get(column)
                     if special is not None:
