@@ -953,6 +953,22 @@ class RouteMode:
                 # El pie proyectado del pilar adelanta ligeramente el avance
                 # estimado en CCW. Compensa el sesgo de la madera por separado.
                 park_bias = 15.0 if seat_delta is not None else 0.0
+                cmarg = getattr(C, "ROUTE_FIX_CAM_SEAT_MARGIN", None)
+                if cmarg is not None:
+                    # Validador: las latas ya vistas deben caer en asientos legales. Si cámara+ToF prefieren otro δ
+                    # por >= cmarg (log) y a >100 mm, ese manda (gemelo 12-01, 1517 semillas: 8/28 arranques malos
+                    # corregidos, 0 empeorados; adelantar el arranque con esto daba 5 errores de ~400 mm, descartado).
+                    ll, ncl = self._cam_seat_ll(dm)
+                    if ll is not None and ncl >= 2:
+                        D = self.fix.deltas
+                        comb = self.fix.logp + ll
+                        ib = int(np.argmax(comb))
+                        far = np.abs(D - D[ib]) > 100.0
+                        if (far.any() and comb[ib] - comb[far].max() >= float(cmarg)
+                                and abs(float(D[ib]) - float(delta)) > 100.0):
+                            print(f"[ROUTE] arranque por latas en asientos: {float(delta):+.0f} -> {float(D[ib]):+.0f} mm "
+                                  f"(margen {float(comb[ib] - comb[far].max()):.1f}, {ncl} latas)", flush=True)
+                            delta = float(D[ib])
                 self._fix_n_votes = len(self._line_d) if forced else 99
                 pose = self._apply_fix(dm, ack, delta, forced, park_bias=park_bias)
                 conf, empty = self._resolved(dm)
@@ -2339,6 +2355,36 @@ class RouteMode:
         print(f"[FIXVOTE] pix d={self._line_d[-1]:+.0f} n={len(d)} iqr={np.percentile(d, 75) - np.percentile(d, 25):.0f} "
               f"na={float(n @ a):.2f} c=({c[0]:.0f},{c[1]:.0f}) pose=({pose[0]:.0f},{pose[1]:.0f},{pose[2]:.1f})", flush=True)
         return True
+
+    def _cam_seat_ll(self, dm):
+        """Log-verosimilitud de la cámara sobre la rejilla de δ del arranque: cada lata vista (cúmulo de pies en el
+        marco previo al arranque) debe caer en un asiento legal al correr el marco δ a lo largo del eje del cajón.
+        Las de la recta siguiente discriminan mucho (solo filas 400/600). Devuelve (ll, n_cúmulos)."""
+        pts = []
+        for feet, p, vh, *_ in dm._deferred or ():
+            for x, y, _c, fwd, _l in feet_world(feet, p, vh):
+                if fwd <= 1500.0:
+                    pts.append((x, y))
+        cl = []
+        for x, y in pts:
+            for c in cl:
+                if (c[0] / c[2] - x) ** 2 + (c[1] / c[2] - y) ** 2 <= 120.0 ** 2:
+                    c[0] += x; c[1] += y; c[2] += 1
+                    break
+            else:
+                cl.append([x, y, 1])
+        cen = np.array([(c[0] / c[2], c[1] / c[2]) for c in cl if c[2] >= 4])
+        if len(cen) == 0:
+            return None, 0
+        if getattr(self, "_seat_pts_key", None) != dm.parking:
+            self._seat_pts = np.array([section_to_world(sec, h, w) for sec in SECTIONS_CW for seat, (h, w) in SEATS.items()
+                                       if not (sec == dm.parking and seat in PARKING_FORBIDDEN_SEATS)])
+            self._seat_pts_key = dm.parking
+        ax, ay = self.axis
+        D = self.fix.deltas
+        P = cen[None, :, :] + D[:, None, None] * np.array([ax, ay])[None, None, :]
+        d2 = ((P[:, :, None, :] - self._seat_pts[None, None, :, :]) ** 2).sum(-1).min(-1)
+        return -np.minimum(d2 / (2.0 * 60.0 ** 2), 4.5).sum(1), len(cen)
 
     def _unique_prefix_seat_delta(self, dm, pose) -> float | None:
         """Ancla el avance con una señal seguida desde dos posiciones distintas."""
