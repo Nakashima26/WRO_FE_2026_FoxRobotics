@@ -1000,7 +1000,7 @@ class RouteMode:
         if lap1 and self._seat_roi(conf, empty, pose):
             conf, empty = self._resolved(dm)
         unknown = [k for k in self._all_seats() if k not in conf and k not in empty]
-        self._track_late_conf(conf, pose, lap1)
+        self._track_late_conf(conf, pose, lap1, dm.parking)
         # Color provisional: el mapa confirma ya cerca (la detección tiene que
         # caer a <=160 mm del asiento); los votos de color llegan antes. Con
         # >=2 votos y ventaja, la ruta ya toma el lado de ese color (semilla 87:
@@ -2716,7 +2716,7 @@ class RouteMode:
               f"L={route.length_mm:.0f} {rep.get('solve_ms', 0):.0f}ms "
               f"señales=[{' '.join(f'{sc}/{sd}{str(col)[0]}' for (sc, sd), col in sorted(conf.items()))}]", flush=True)
 
-    def _track_late_conf(self, conf, pose, lap1) -> None:
+    def _track_late_conf(self, conf, pose, lap1, parking=None) -> None:
         """Asientos confirmados (o cambiados de color) ya cerca adelante: la ruta tiene que cruzar tarde.
         orillas545: el verde 50 de E/T1 no se ve en la esquina S->E, se declaró a ~600 mm y al quedar conocido el
         tope de "sin ver" se soltó; cruzó enfrente del cubo a pw 145-158 y pasó rozando. Quedan hasta pasarlos."""
@@ -2737,6 +2737,10 @@ class RouteMode:
             for k, col in conf.items():
                 if prev.get(k) == col:
                     continue
+                pk = getattr(self, "_pre_key", None)
+                if (getattr(C, "ROUTE_LATE_CONF_PRE_SEEN", False) and k[0] == parking
+                        and pk is not None and pk[0] == "senal" and pk[1] == col):
+                    continue   # orillas654: la señal de la recta del cajón ya se esquivaba desde el arranque (prefijo)
                 sx, sy = section_to_world(k[0], *SEATS[k[1]])
                 if (sx - cx) * fx + (sy - cy) * fy > -100.0 and math.hypot(sx - cx, sy - cy) <= float(late_mm):
                     self._late.add(k)

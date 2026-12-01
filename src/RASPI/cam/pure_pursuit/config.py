@@ -1403,6 +1403,7 @@ ROUTE_BLIND_PWM = None   # tope antes de fijar el avance del cajón (arranque ci
 # tramo, alto (rv=0, hasta ROUTE_PREFIX_STOP_FRAMES cuadros; luego ROUTE_SLOW_PWM) si el frontal ve algo a
 # menos de ROUTE_PREFIX_STOP_CM, y sin evidencia para el cajón con el frontal pegado (odometría patinando).
 ROUTE_PREFIX_PWM = 130
+ROUTE_LATE_CONF_PRE_SEEN = True  # la señal del cajón vista antes del arranque (prefijo, mismo color) no cuenta como confirmada tarde
 ROUTE_FIX_UNIQUE_PREFIX_SEAT = False  # CCW: ancla la pose con una señal estable y un único asiento posible
 ROUTE_FIX_SEAT_PICK_LOGP = 3.0  # 2 asientos posibles: elige el que la masa ToF prefiere por >= esto (log); None = ninguno
 ROUTE_FIX_CAM_SEAT_MARGIN = 8.0  # al fijar: si cámara (latas en asientos legales)+ToF prefieren otro δ por >= esto (log) y >100 mm, manda; None = no
