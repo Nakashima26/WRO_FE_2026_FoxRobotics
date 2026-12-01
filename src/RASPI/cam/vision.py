@@ -247,8 +247,12 @@ _RED_S_MIN = (110, 110) if PI5_CAMARA else (150, 170)
 # orillas583: el rojo de W/T1 contra la pared negra sale H 6 arriba (4-5 contra el piso); con tope 5 la caja era
 # la mitad de abajo, medía ~48 mm y se declaró especial de 50.
 _RED_H_MAX = 7 if PI5_CAMARA else 5
+# La lámpara de N (orillas599/600) lleva la cara saturada del rojo por
+# encima de V=200. Conservarla en la banda roja estrecha; S, B/R y G/R
+# siguen separando el piso, la pared magenta y la cinta.
+_RED_V_MAX = 255 if PI5_CAMARA else 200
 COLOR_RANGES = {
-    "Red": [(np.array([0, _RED_S_MIN[0], 40]), np.array([_RED_H_MAX, 255, 200])),
+    "Red": [(np.array([0, _RED_S_MIN[0], 40]), np.array([_RED_H_MAX, 255, _RED_V_MAX])),
             (np.array([168, _RED_S_MIN[1], 40]), np.array([179, 255, 235]))],
     "Green": [(np.array([30, 35, 25]), np.array([85, 255, 255]))],
 }
