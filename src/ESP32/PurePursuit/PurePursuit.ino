@@ -9657,7 +9657,9 @@ void loop() {
                                + (parkParedEsIzquierda ? -1.0f : 1.0f) * (r + 35.2f) * sinf(yaw);
             // Aprende la pared con muestras frescas. El salto corto sólo cuenta
             // retrocediendo y con el punto del eco dentro de la ventana de M2.
-            if (r > 0.0f && r < 700.0f && fabsf(r - pared) <= 85.0f) {
+            // orillas638: pose ext 24 cm y la pared real a 37 (tL 400): con |r-pared|<=85 nunca aprendió y la madera (tL 190) se ignoró.
+            // Solo de un lado: la madera siempre lee MÁS CERCA que la pared; más lejos que la pose es pared.
+            if (r > 0.0f && r < 700.0f && r - pared >= -85.0f && !(parkRevBase > 0.0f && r <= parkRevBase * 10.0f - PARK_G_BAJADA_MM)) {
               parkRevBase = parkRevBase > 0.0f ? 0.5f * parkRevBase + 0.05f * r : r * 0.1f;
             }
             const bool madera = r > 0.0f && parkRevBase > 0.0f && r <= parkRevBase * 10.0f - PARK_G_BAJADA_MM
