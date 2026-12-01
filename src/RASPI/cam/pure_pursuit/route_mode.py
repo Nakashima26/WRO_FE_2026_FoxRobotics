@@ -2070,6 +2070,14 @@ class RouteMode:
         k = int(getattr(C, "ROUTE_FIX_LINE_LAG_FRAMES", 0))
         if len(self._pre_poses) > k:
             pose = self._pre_poses[-1 - k]   # pose del momento de la imagen (latencia cámara->ACK)
+        lim = getattr(C, "ROUTE_FIX_RECTA_MAX_DEG", None)
+        if lim is not None:
+            # Gemelo 12-01 (160 semillas): con el carro a 40-60° de la recta (girando en la esquina) el voto
+            # sale +110..+150 mm corrido; a <=30° ~0. Cinco así decidían el arranque y la T1 de la salida se chocaba.
+            ax, ay = self.axis
+            off = abs((pose[2] - math.degrees(math.atan2(ax, ay)) + 180.0) % 360.0 - 180.0)
+            if min(off, 180.0 - off) > float(lim):
+                return
         h = math.radians(pose[2])
         p = np.array([pose[0] + fwd * math.sin(h), pose[1] + fwd * math.cos(h)])
         a = np.array(self.axis)
