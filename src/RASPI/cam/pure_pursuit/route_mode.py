@@ -954,7 +954,7 @@ class RouteMode:
                 # estimado en CCW. Compensa el sesgo de la madera por separado.
                 park_bias = 15.0 if seat_delta is not None else 0.0
                 cmarg = getattr(C, "ROUTE_FIX_CAM_SEAT_MARGIN", None)
-                if cmarg is not None:
+                if cmarg is not None and len(self._line_d) < 3:   # 662/663: con 5-7 votos de cinta (-178) las latas lo mandaban a +685
                     # Validador: las latas ya vistas deben caer en asientos legales. Si cámara+ToF prefieren otro δ
                     # por >= cmarg (log) y a >100 mm, ese manda (gemelo 12-01, 1517 semillas: 8/28 arranques malos
                     # corregidos, 0 empeorados; adelantar el arranque con esto daba 5 errores de ~400 mm, descartado).
@@ -1160,10 +1160,17 @@ class RouteMode:
             self._final_free = free
             wall = "Red" if dm.direction == "CCW" else "Green"
             plan_seats = {k: (wall if k in free else v) for k, v in plan_seats.items()}
+            room = getattr(C, "ROUTE_FINAL_HUG_SKIP_ROOM_MM", None)
+            if entry is None and getattr(C, "ROUTE_FINAL_HUG_SKIP_EDGE", False) and room is not None:
+                # orillas661: cajón en la orilla sin señal de entrada; la 1a madera queda a la salida de la esquina y el
+                # hug llevaba al carro de frente a ella. Sin hug va a la altura de las vueltas, como con la señal (640).
+                seat_in = "T2" if dm.direction == "CW" else "T1"
+                first0 = (1 if dm.direction == "CW" else -1) * (SEATS[seat_in][1] - OUTER_HALF_MM)
+                if pk - 304.0 - first0 < float(room):
+                    hug = None
             if entry is not None:
                 first, color = entry
                 inside = "Red" if dm.direction == "CW" else "Green"
-                room = getattr(C, "ROUTE_FINAL_HUG_SKIP_ROOM_MM", None)
                 if (color == wall and getattr(C, "ROUTE_FINAL_HUG_SKIP_WALLSIGN", False)
                         and (room is None or pk - 304.0 - first < float(room))):
                     # orillas640: la señal de entrada ya obliga el lado de la pared; el hug encima lo cargaba a la
@@ -2361,9 +2368,14 @@ class RouteMode:
         marco previo al arranque) debe caer en un asiento legal al correr el marco δ a lo largo del eje del cajón.
         Las de la recta siguiente discriminan mucho (solo filas 400/600). Devuelve (ll, n_cúmulos)."""
         pts = []
-        for feet, p, vh, *_ in dm._deferred or ():
+        fr = list(dm._deferred or ())
+        for i, (feet, p, vh, *_) in enumerate(fr):
+            # 663: una roja vista girando (~150 deg/s) se embarraba 800 mm y salía como 2 latas. Cuadro con el rumbo
+            # >3 deg distinto del vecino = giro: fuera.
+            if any(abs((fr[j][2] - vh + 180.0) % 360.0 - 180.0) > 3.0 for j in (i - 1, i + 1) if 0 <= j < len(fr)):
+                continue
             for x, y, _c, fwd, _l in feet_world(feet, p, vh):
-                if fwd <= 1500.0:
+                if fwd <= 1500.0 and abs(x) < OUTER_HALF_MM and abs(y) < OUTER_HALF_MM:
                     pts.append((x, y))
         cl = []
         for x, y in pts:

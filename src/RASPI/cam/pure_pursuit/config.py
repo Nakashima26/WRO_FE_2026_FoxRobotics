@@ -1994,6 +1994,7 @@ ROUTE_FINAL_AFTER_INSIDE = False  # busca la banda exterior tras la última señ
 ROUTE_FINAL_W = 20.0
 ROUTE_FINAL_HUG_SKIP_WALLSIGN = False  # sin hug final si la señal de entrada de la recta del cajón ya obliga el lado de la pared (orillas640)
 ROUTE_FINAL_HUG_SKIP_ROOM_MM = 400.0  # ...solo si entre esa señal y la 1a madera hay menos de esto (None = siempre)
+ROUTE_FINAL_HUG_SKIP_EDGE = False  # igual sin señal de entrada: cajón en la orilla (1a madera a < ROOM de la entrada), orillas661
 
 LOC_L23_PAIR_TOL_MM = None  # opt-in: descarta lecturas ToF laterales opuestas que no suman el ancho (tc3..11)
 
