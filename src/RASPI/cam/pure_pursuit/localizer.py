@@ -127,6 +127,8 @@ class Localizer:
         self.n_rej = 0
         self.n_reanchor = 0
         self._rej = {}
+        self._tf_n = 0                   # lecturas tF válidas vistas (para exigir candidatas seguidas)
+        self.n_tf_wall = 0
         self._prev_z = {}
         self._prev_ack_yaw = None
         self.anchor_segs = None          # señales reales (DigitalMap.confirmed) como referencia del ToF lateral
@@ -442,6 +444,13 @@ class Localizer:
             if raw is None or raw <= 0:
                 continue
             z = raw * scale
+            tfw = getattr(C, "LOC_TF_WALL_MAX_MM", None)
+            tf_wall = False
+            if key == "tF":
+                self._tf_n += 1
+                tc_tf = _ack_num(ack, "tc")
+                tf_wall = (tfw is not None and shifts is None and tc_tf is not None
+                           and 3 <= tc_tf <= 11 and z <= float(tfw))
             prev = self._prev_z.get(key)
             self._prev_z[key] = z
             jump = getattr(C, "LOC_SENSOR_JUMP_MM", None)
@@ -449,7 +458,8 @@ class Localizer:
                 continue   # primera lectura tras un salto: puede ser eco de transición
             if kind == "us" and (z < 30.0 or z > 1500.0):
                 continue
-            if kind == "tof" and (z < 20.0 or z > float(getattr(C, "LOC_TOF_MAX_MM", {}).get(key, 240.0))):
+            tmax = float(getattr(C, "LOC_TOF_MAX_MM", {}).get(key, 240.0))
+            if kind == "tof" and (z < 20.0 or (z > tmax and not tf_wall)):
                 continue
             mount = C.SENSOR_MOUNTS[mname]
             smax = getattr(C, "LOC_TOF_SIGN_MAX_MM", None)
@@ -469,9 +479,13 @@ class Localizer:
             zh, surf, cosi = self._expect(self.x, mount, kind)
             if surf not in (_WALL, _ISLAND) or not math.isfinite(zh):
                 continue
-            if (kind == "tof" and getattr(C, "LOC_TOF_EXPECT_GATE", False)
-                    and zh > float(getattr(C, "LOC_TOF_EXPECT_MAX_MM", {}).get(
-                        key, getattr(C, "LOC_TOF_MAX_MM", {}).get(key, 240.0)))):
+            far_exp = (kind == "tof" and getattr(C, "LOC_TOF_EXPECT_GATE", False)
+                       and zh > float(getattr(C, "LOC_TOF_EXPECT_MAX_MM", {}).get(key, tmax)))
+            # tF más allá del tope normal: solo contra la pared exterior casi de frente (orillas673)
+            far_tf = tf_wall and (z > tmax or far_exp)
+            if far_tf and (surf != _WALL or cosi < math.cos(math.radians(20.0))):
+                continue
+            if far_exp and not far_tf:
                 continue   # la superficie queda más lejos que el rango útil: la lectura puede venir saturada
             if shifts:
                 stable = True
@@ -521,6 +535,21 @@ class Localizer:
                 self._rej.pop(key, None)
                 self.n_rej += 1
                 continue
+            if far_tf:
+                # 3 lecturas tF seguidas, mismo signo, poca dispersión: un eco suelto no mueve la pose
+                hist = self._rej.setdefault("tFwall", [])
+                hist.append((self._tf_n, nu))
+                del hist[:-3]
+                nus = [h[1] for h in hist]
+                if not (len(hist) == 3 and hist[-1][0] - hist[0][0] == 2
+                        and max(nus) - min(nus) <= float(getattr(C, "LOC_REANCHOR_SPREAD_MM", 40.0))
+                        and (min(nus) > 0 or max(nus) < 0)
+                        and max(map(abs, nus)) <= 300.0):   # deriva real 170-200 mm; más es un obstáculo de frente (gemelo nu -1651)
+                    self.n_rej += 1
+                    continue
+                self.n_tf_wall += 1
+                print(f"[LOC] tF pared z={z:.0f} esperado={zh:.0f} nu={nu:+.0f} "
+                      f"gate3s={'reancla' if nu * nu / S > 9.0 else 'pasa'} pose=({self.x[0]:.0f},{self.x[1]:.0f})", flush=True)
             if nu * nu / S > 9.0:                  # 3 sigma
                 # Reanclaje: si el mismo sensor sigue diciendo lo mismo varias lecturas seguidas
                 # (cajón mal fijado: la pose va ~40 cm corrida y el gate tiraba justo la lectura
@@ -529,7 +558,7 @@ class Localizer:
                 hist = self._rej.setdefault(key, [])
                 hist.append(nu)
                 del hist[:-int(n_re or 1)]
-                if not (n_re and len(hist) >= int(n_re) and surf == _WALL
+                if not far_tf and not (n_re and len(hist) >= int(n_re) and surf == _WALL
                         and max(hist) - min(hist) <= float(getattr(C, "LOC_REANCHOR_SPREAD_MM", 40.0))
                         and (min(hist) > 0 or max(hist) < 0)):
                     self.n_rej += 1
