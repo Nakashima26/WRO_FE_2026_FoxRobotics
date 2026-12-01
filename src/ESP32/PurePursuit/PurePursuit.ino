@@ -2100,7 +2100,7 @@ PARK_AJ float PARK_R_RECTA_MAX_MM = 230.0f;  // reversa recta: corta por ToF tra
 // Ronda 2 (orillas602 con PWM 100): corte igual (T1 59.1, Y0 a 1 mm, frenado 4.3/3.6 mm), pero el lazo solo baja
 // ~160 mm/s2 (149->97 en 39 mm) y en 70/1 el ToF trasero no tiene eco los primeros 66-92 mm (6/6 corridas, 1a lectura 412-896).
 const int   PARK_R_PWM_LIBRE       = 120;    // mando en lazo cerrado (vMando REV: 3.61*(120-61) = 213 mm/s)
-const int   PARK_R_PWM_LIBRE_T1    = 0;      // 70/1 a tope a PWM base (~85 mm/s, como 591-601). Con 100 (141 mm/s) el arco resbala: 622-648 acaban a 90-130 mm de la pared (antes 55-73) y el acomodo hace 4-5 tramos
+const int   PARK_R_PWM_LIBRE_T1    = 100;    // 70/1 a tope: 141 mm/s = lo que iba en 605-615 (121-143); a 213 patina con pila llena (618-620)
 const float PARK_LIBRE_DECEL       = 700.0f; // mm/s2 para la zona de frenado; real sin motor: ~820 desde 200, ~1100 desde 90
 const float PARK_LIBRE_MARGEN_MM   = 15.0f;  // + a la zona: llega a la rapidez de hoy antes del corte
 const float PARK_LIBRE_LAT_S       = 0.06f;  // ciclo PL ~40 ms + latencia del BNO/encoder
