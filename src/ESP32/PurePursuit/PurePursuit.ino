@@ -1957,6 +1957,7 @@ PARK_AJ int          PARK_PL_AVANCE_MS           = 900;     // tramo sin cambio 
 PARK_AJ int          PARK_PL_PAUSA_MS            = 120;     // parado con el volante girando antes de cada tramo nuevo
 PARK_AJ float        PARK_PL_PAUSA_MS_GRADO      = 1.7f;    // + ms por grado de volante que cambia (servo 600 grados/s del gemelo): de tope a tope (155) la pausa de 220 arrancaba con las ruedas a medio camino y cada tramo giraba de menos (baile 6-10 tramos, carro 371-379)
 PARK_AJ int          PARK_PL_PAUSA_LAG_MS        = 100;     // margen estimado con el modelo del servo del gemelo
+PARK_AJ int          PARK_PL_PAUSA_SOLAPE_MS     = 150;     // el motor arranca esto antes de que termine la pausa del volante: el despegue (piso) tarda en mover el carro y se encima con el final del servo
 unsigned long parkPlPausaMs = 0;  // se inicializa al entrar a cada tramo
 PARK_AJ float        PARK_PL_Z1_MM               = 150.0f;  // 21.0 -> 150 2026-11-23: tope de seguridad; el tramo corta por ángulo (BNO) o ToF   // zigzag de la busqueda de trayectorias: adelante 14, atras 28, adelante 28, atras 14
 PARK_AJ float        PARK_PL_Z2_MM               = 150.0f;  // 42.0 -> 150 2026-11-23: tope de seguridad; el tramo corta por ángulo (BNO) o ToF
@@ -3311,6 +3312,9 @@ void leerToF() {
     reintentarToF();
   }
 }
+#endif
+#if FOX_TOF && defined(FOX_SIL)
+char tofEstado[4] = {'o', 'o', 'o', 'o'};   // gemelo: ToF sanos (la fase 70/1 lo lee)
 #endif
 
 // Vigilancia de la esquina de CRUCERO (caídas del lateral + latch de dirección
@@ -8134,7 +8138,7 @@ void loop() {
             parkFaseMs = millis();
           }
           escribirServo(srv);
-          if (millis() - parkFaseMs >= max(parkSPausa, (unsigned long)MANIOBRA_FRENO_MS) && fabsf(encVelMmS) < 40.0f) {
+          if (millis() - parkFaseMs >= max(parkSPausa - min(parkSPausa, (unsigned long)PARK_PL_PAUSA_SOLAPE_MS), (unsigned long)MANIOBRA_FRENO_MS) && fabsf(encVelMmS) < 40.0f) {
             parkRMov = true; parkROd0 = odomMmF; parkFaseMs = millis();
             Serial.print("R tramo "); Serial.print(parkRLeg); Serial.print(dir > 0 ? " ADELANTE " : " REVERSA ");
             Serial.print(srv); Serial.print(" mm="); Serial.println(RMM[parkRLeg], 0);
@@ -9913,7 +9917,7 @@ void loop() {
             parkFaseMs = millis();
           }
           escribirServo(parkSSrv);
-          if (millis() - parkFaseMs >= max(parkSPausa, (unsigned long)MANIOBRA_FRENO_MS) && fabsf(encVelMmS) < 40.0f) {
+          if (millis() - parkFaseMs >= max(parkSPausa - min(parkSPausa, (unsigned long)PARK_PL_PAUSA_SOLAPE_MS), (unsigned long)MANIOBRA_FRENO_MS) && fabsf(encVelMmS) < 40.0f) {
             parkSMov = true; parkFaseMs = millis(); parkSOd0 = odomMmF; parkSThPrev = th; parkSThMs = millis();
             if (parkSDir > 0) motorAdelante(); else motorReversa();
             Serial.print("PARK S tramo "); Serial.print(parkSLeg); Serial.print(parkSDir > 0 ? " ADELANTE " : " REVERSA ");
