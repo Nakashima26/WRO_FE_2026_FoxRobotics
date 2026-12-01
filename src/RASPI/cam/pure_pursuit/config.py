@@ -182,6 +182,11 @@ LOC_TOF_MAX_MM = {"tL": 650.0, "tR": 450.0, "tF": 400.0, "tB": 240.0}  # tF 240-
 # LOC_TOF_EXPECT_MAX_MM[key] (si no está, LOC_TOF_MAX_MM[key]).
 LOC_TOF_EXPECT_GATE = True
 LOC_TOF_EXPECT_MAX_MM = {"tL": 700.0}
+# orillas673 (vuelta 3, S->W): la odometría se fue ~170 mm al este en la recta S y tF a la pared W (369 vs 567)
+# se tiraba por LOC_TOF_MAX_MM["tF"]. Con valor (mm): en carrera (tc 3..11) se acepta tF hasta este rango solo si lo
+# esperado es la pared exterior casi de frente (<=20°) y van 3 lecturas tF seguidas con innovación del mismo signo y
+# dispersión <= LOC_REANCHOR_SPREAD_MM y |nu| <= 300; si el gate de 3σ la tiraría, reancla (abre P). None = apagado.
+LOC_TF_WALL_MAX_MM = None
 # 2026-11-23 tL 480 -> 650: banco recta 3, real 620 mm lee 560-646 (media ~600, ±40). Con 480 el izquierdo no veía la
 # pared exterior en rectas con señales a la derecha (N/T1-T4 verdes tapan el derecho) y la deriva llegaba entera a la
 # recta 3 (orillas157: tR -84/-112 mm, golpe de volante). Más allá de LOC_TOF_FAR_FROM_MM la sigma crece por mm.
