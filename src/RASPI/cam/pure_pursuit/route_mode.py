@@ -878,7 +878,8 @@ class RouteMode:
             if (delta is None and d_f is not None and d_f <= 100.0 and len(self._line_d) >= 8
                     and float(np.max(self._line_d) - np.min(self._line_d)) <= 40.0
                     and self.fix.estimate(float(getattr(C, "ROUTE_FIX_WIN_MM", 20.0)))[1] < 0.5
-                and self._line_ok(self._line_median())):
+                    and self._line_ok(self._line_median())
+                    and not self._cw_line_overshoot(dm, self._line_median())):
                 # Recta corta: dF ya < 100 y el sonar sigue plano, así que el tope 105
                 # se come el tramo (n3 s23). Si el pico ya pesa, se espera al sonar
                 # (n3 s24: la línea a n=8 iba 32 mm corrida).
@@ -899,15 +900,7 @@ class RouteMode:
             n_dec = getattr(C, "ROUTE_FIX_LINE_DECIDE_N", None)
             if (delta is None and n_dec is not None and getattr(C, "ROUTE_FIX_LINE", None)
                     and len(self._line_d) >= int(n_dec)):
-                # La cinta ya votó varias veces y cuadra: decide sin esperar al final de la recta.
-                last = self._line_d[-int(n_dec):]
-                q1, q3 = np.percentile(last, [25, 75])
-                # Votos que derivan (gemelo s33: -369..-465 en 5 frames, verdad -568) pasan el IQR: también el rango.
-                span = getattr(C, "ROUTE_FIX_LINE_DECIDE_SPAN_MM", None)
-                if (q3 - q1 <= float(getattr(C, "ROUTE_FIX_LINE_DECIDE_IQR_MM", 60.0))
-                        and (span is None or max(last) - min(last) <= float(span))
-                        and self._line_ok(float(np.median(last)))):
-                    delta = self._line_median(last=int(n_dec))
+                delta = self._stable_line_delta(dm, int(n_dec))
             seat_delta = None
             if (delta is None and getattr(C, "ROUTE_FIX_UNIQUE_PREFIX_SEAT", False)
                     and dm.direction == "CCW" and ack_est == "S" and tc == 0
@@ -1914,6 +1907,26 @@ class RouteMode:
                 return float(np.median(pix))
         return float(np.median(d))
 
+    def _cw_line_overshoot(self, dm, delta: float) -> bool:
+        # En CW, pix y recta pueden repetir la misma asociación naranja errónea
+        # (orillas586/593). Si adelanta más que el cajón máximo, esperar a la
+        # azul, que tiene su propia geometría y su decisión de tres votos.
+        return (dm.direction == "CW" and getattr(C, "ROUTE_FIX_BLUE", False)
+                and self.fix.w0_guess + delta > PARK_W_MAX)
+
+    def _stable_line_delta(self, dm, n: int) -> float | None:
+        last = self._line_d[-n:]
+        q1, q3 = np.percentile(last, [25, 75])
+        # El IQR solo no detecta deriva (gemelo s33: -369..-465).
+        span = getattr(C, "ROUTE_FIX_LINE_DECIDE_SPAN_MM", None)
+        delta = self._line_median(last=n)
+        if (q3 - q1 <= float(getattr(C, "ROUTE_FIX_LINE_DECIDE_IQR_MM", 60.0))
+                and (span is None or max(last) - min(last) <= float(span))
+                and self._line_ok(float(np.median(last)))
+                and not self._cw_line_overshoot(dm, delta)):
+            return delta
+        return None
+
     def _recta_vote_span(self) -> float:
         srcs = self._line_vote_src
         rv = [self._line_d[i] for i, s in enumerate(srcs) if s == "recta"]
@@ -2382,6 +2395,10 @@ class RouteMode:
         # cinta votando +38..+102; la isla corregía 137-175 mm en la esquina 1 en las 6 runs del 2026-11-23).
         pm = getattr(C, "ROUTE_FIX_POSE_MARGIN_MM", None)
         delta_pose = delta if pm is None else float(min(max(delta_raw, lo - float(pm)), hi + float(pm)))
+        if forced and self._cw_line_overshoot(dm, delta_raw):
+            # Fin de recta sin confirmación azul: arranca desde el extremo
+            # físico. Una azul tardía aún puede corregir la pose con _post_blue.
+            delta_pose = delta
         ax, ay = self.axis
         dx, dy = delta_pose * ax, delta_pose * ay
         mass = self.fix.estimate(float(getattr(C, "ROUTE_FIX_WIN_MM", 20.0)))[1]
