@@ -1973,6 +1973,7 @@ ROUTE_L23_ENTRY_REPLAN_FRAMES = None  # si se indica, aplica el tope solo al lle
 # Final sin U: la ruta pega el carro a la pared del cajon (route_mode: hug). Defaults = los getattr de route_mode.
 ROUTE_BARRIER_EXTRA_MM = 30.0  # margen extra (mm) de la ruta a las maderas del cajón en las vueltas (orillas364/367: al salir de la esquina rozaba la punta)
 ROUTE_FINAL_BARRIER_EXTRA_MM = 0.0  # margen a las maderas en el plan final (hug); 0 = el de las vueltas (orillas404/406: rozaba la 1a madera al salir de la esquina)
+ROUTE_BARRIER_EXIT_EXTRA_MM = None  # margen (mm) a las maderas en los primeros 500 mm de la recta (salida de esquina); None = bar_extra
 ROUTE_FINAL_D_MM = 640.0       # distancia objetivo a la isla (mm); mas = mas pegado a la pared (640 -> 700: h de llegada al escaneo ~310, el ToF ve mejor las maderas)
 ROUTE_FINAL_LEAD_MM = 1300.0
 ROUTE_FINAL_PWM = None   # tope de rv desde tc >= ROUTE_FINAL_TC (recta del cajón al final); None = sin tope
@@ -1982,6 +1983,7 @@ ROUTE_PARK_NEAR_PKA_MAX = 100.0
 ROUTE_LAP2_PROFILE_TC_MAX = 8   # perfil de pursuit (curvatura vista desde el lookahead) para 4 <= tc < esto; 8 = solo la vuelta 2
 ROUTE_FINAL_AFTER_INSIDE = False  # busca la banda exterior tras la última señal que obliga a pasar por dentro
 ROUTE_FINAL_W = 20.0
+ROUTE_FINAL_HUG_SKIP_WALLSIGN = False  # sin hug final si la señal de entrada de la recta del cajón ya obliga el lado de la pared (orillas640)
 
 LOC_L23_PAIR_TOL_MM = None  # opt-in: descarta lecturas ToF laterales opuestas que no suman el ancho (tc3..11)
 

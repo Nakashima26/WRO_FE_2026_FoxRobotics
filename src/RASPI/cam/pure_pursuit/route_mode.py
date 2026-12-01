@@ -1147,7 +1147,11 @@ class RouteMode:
             if entry is not None:
                 first, color = entry
                 inside = "Red" if dm.direction == "CW" else "Green"
-                if C.ROUTE_FINAL_AFTER_INSIDE and color == inside and pk - 280.0 - first >= 400.0:
+                if color == wall and getattr(C, "ROUTE_FINAL_HUG_SKIP_WALLSIGN", False):
+                    # orillas640: la señal de entrada ya obliga el lado de la pared; el hug encima lo cargaba a la
+                    # 1a madera. Sin hug va a la altura de las vueltas normales (donde CW sí estacionaba).
+                    hug = None
+                elif C.ROUTE_FINAL_AFTER_INSIDE and color == inside and pk - 280.0 - first >= 400.0:
                     # 280 mm reservados para detectar la madera y armar el escaneo.
                     # La DP conserva la restricción de lado y la holgura de la entrada.
                     hug = (750.0, first + 100.0, pk, 80.0)
