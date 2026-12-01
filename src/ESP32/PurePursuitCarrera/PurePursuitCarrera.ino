@@ -2098,11 +2098,18 @@ PARK_AJ float PARK_R_ESCALA    = 1.0f;    // REPLAY: multiplica los mm de cada t
 PARK_AJ float PARK_R_SEGURO_MM = 25.0f;   // REPLAY: corta el tramo si el ToF de ese lado lee esto o menos
 PARK_AJ float PARK_R_RECTA_MAX_MM = 230.0f;  // reversa recta: corta por ToF trasero <= PARK_S_RECTA_TB_MM; esto es el tope (445: 140 mm)
 // 11-30 (591/597/599-601): tramos 70/1 y 70/2 iban a 83-88 mm/s con ToF >=121 lateral y >=146 atras; frenan en 3-5 mm.
-// Rapido (100 -> ~140 mm/s) solo lejos del corte; el corte sigue a la velocidad de hoy (mismo frenado medido).
-const int   PARK_R_PWM_LIBRE       = 100;    // mando en lazo cerrado (vMando REV: 3.61*(100-61) = 141 mm/s)
-const float PARK_R_RECTA_LENTO_MM  = 50.0f;  // vuelve al mando base antes de Y0, X MIN o el tope de recorrido
-const int   PARK_R_RECTA_TB_LIBRE  = 180;    // eco trasero fresco y margen sobre el guard de 100 mm
-const float PARK_R_T1_LENTO_DEG    = 15.0f;  // tramo 1: base desde T1 - esto (~38 mm a R 145; 141->88 mm/s se baja en <10 mm)
+// Rapido solo lejos del corte; el corte sigue a la velocidad de hoy (mismo frenado medido).
+// Ronda 2 (orillas602 con PWM 100): corte igual (T1 59.1, Y0 a 1 mm, frenado 4.3/3.6 mm), pero el lazo solo baja
+// ~160 mm/s2 (149->97 en 39 mm) y en 70/1 el ToF trasero no tiene eco los primeros 66-92 mm (6/6 corridas, 1a lectura 412-896).
+const int   PARK_R_PWM_LIBRE       = 120;    // mando en lazo cerrado (vMando REV: 3.61*(120-61) = 213 mm/s)
+const float PARK_LIBRE_DECEL       = 700.0f; // mm/s2 para la zona de frenado; real sin motor: ~820 desde 200, ~1100 desde 90
+const float PARK_LIBRE_MARGEN_MM   = 15.0f;  // + a la zona: llega a la rapidez de hoy antes del corte
+const float PARK_LIBRE_LAT_S       = 0.06f;  // ciclo PL ~40 ms + latencia del BNO/encoder
+const int   PARK_R_RECTA_TB_LIBRE  = 180;    // 70/2: eco trasero fresco >= esto (guard 100)
+const float PARK_R_T1_DEG_MM       = 0.34f;  // 70/1 real: grados de yaw por mm a tope (40->80 mm)
+const float PARK_S2_TB_POR_MM      = 0.75f;  // 52/2 real: el ToF trasero baja ~0.75 mm por mm (145->47 en 140)
+const float PARK_S2_TH_POR_MM      = 0.33f;  // 52/2 real: grados por mm (46 en 140)
+int parkMandoLibre(int base, float rem, int dir, int tramo);
 PARK_AJ float PARK_R_T0_RODADA_MM = -10.0f;  // tramo 0 = 139 + 10 mm (antes 139 - 10). 473-488: la reversa contraria arranca 36-47 mm atras y queda a 20-30 grados; las buenas (476/481/486) arrancaron 10-35 mm atras
 PARK_AJ float PARK_R_T1_ANT_DEG = 2.0f;    // tramo 1 (rev a tope hacia la pared) corta a PARK_S_T1 - esto por BNO
 PARK_AJ float PARK_R_T1_MAX_MM  = 230.0f;  // tope del tramo 1
@@ -2813,6 +2820,18 @@ void setMotorTope(int velocidad, int tope) {
 
 void setMotor(int velocidad) {
   setMotorTope(velocidad, MOTOR_MAX);
+}
+
+// Parking: PARK_R_PWM_LIBRE mientras rem (mm al corte) pase la zona de frenado; luego PWM 0 hasta la rapidez de
+// base y base hasta el corte (cortes 591-602 a 82-114 mm/s, frenan 3-5 mm). Una vez en la zona no vuelve a acelerar.
+int parkMandoLibre(int base, float rem, int dir, int tramo) {
+  static int tramoPrev = -1; static bool lento = false, fue = false;
+  if (tramo != tramoPrev) { tramoPrev = tramo; lento = false; fue = false; }
+  const float v = fabsf(encVelMmS), vb = max(vMando((float)base, dir), 0.0f);
+  const float zona = PARK_LIBRE_MARGEN_MM + v * PARK_LIBRE_LAT_S + max(0.0f, v * v - vb * vb) / (2.0f * PARK_LIBRE_DECEL);
+  if (!lento && rem > zona) { fue = true; return max(base, PARK_R_PWM_LIBRE); }
+  lento = true;   // sin dato (rem < 0) tambien baja a base y no vuelve
+  return (fue && v > vb + 20.0f) ? 0 : base;   // tramo que nunca fue rapido: igual que hoy
 }
 
 // Motor en coast (terminales flotando) — para frenar suave y dejar caer la
@@ -8133,12 +8152,14 @@ void loop() {
         const float hecho = fabsf(odomMmF - parkROd0);
         const bool tbOk = tofMm[2] > 0 && millis() - PARK_S_TOFT(2) <= 80UL;
         const float rumbo = (anguloGyro - parkRumboRef) * DEG_TO_RAD;
-        const bool rectaLibre = tbOk && tofMm[2] >= PARK_R_RECTA_TB_LIBRE && (
-          (parkRLeg == 2 && PARK_R_RECTA_MAX_MM - hecho > PARK_R_RECTA_LENTO_MM
-            && parkRY0 - fabsf(parkPY) > PARK_R_RECTA_LENTO_MM
-            && parkPX - PARK_R_X_MIN_MM > PARK_R_RECTA_LENTO_MM * fabsf(cosf(rumbo)))
-          || (parkRLeg == 1 && fabsf(anguloGyro - parkRumboRef) < parkRT1 - PARK_R_T1_LENTO_DEG
-            && PARK_R_T1_MAX_MM - hecho > PARK_R_RECTA_LENTO_MM));
+        // mm que quedan al corte mas cercano; -1 = sin rapido (sin ToF trasero sano)
+        float remLibre = -1.0f;
+        if (parkRLeg == 2 && tbOk && tofMm[2] >= PARK_R_RECTA_TB_LIBRE)
+          remLibre = min(min(PARK_R_RECTA_MAX_MM - hecho, parkRY0 - fabsf(parkPY)),
+                         min((parkPX - PARK_R_X_MIN_MM) / max(fabsf(cosf(rumbo)), 0.1f), (float)tofMm[2] - PARK_R_RECTA_TB_SEG));
+        else if (parkRLeg == 1 && tofEstado[2] == 'o' && millis() - PARK_S_TOFT(2) <= 80UL
+                 && (tofMm[2] <= 0 || tofMm[2] >= PARK_R_RECTA_TB_LIBRE))   // sin eco = nada en rango (602: 1a lectura >= 412)
+          remLibre = min((parkRT1 - fabsf(anguloGyro - parkRumboRef)) / PARK_R_T1_DEG_MM, PARK_R_T1_MAX_MM - hecho);
         {
           static int extra = 0; static float od0 = 0.0f; static unsigned long t0 = 0; static int legPrev = -1;
           if (legPrev != parkRLeg || millis() - parkFaseMs < 30UL) { extra = 0; od0 = odomMmF; t0 = millis(); legPrev = parkRLeg; }
@@ -8150,7 +8171,7 @@ void loop() {
           parkPisoMov = (int)lroundf(PARK_PL_PISO_RECTO + f * (PARK_PL_PISO_LOCK - PARK_PL_PISO_RECTO));
           parkArranquePwm = max(PARK_PL_ARRANQUE_PWM, parkPisoMov);
           const int base = (parkRLeg == 0) ? PARK_G_PWM : ((dir > 0) ? PARK_PL_PWM_FWD : PARK_PL_PWM_REV);
-          const int mando = rectaLibre ? max(base, PARK_R_PWM_LIBRE) : base;
+          const int mando = (parkRLeg == 0) ? base : parkMandoLibre(base, remLibre, dir, 70 * 16 + parkRLeg);
           setMotor(min(mando + extra, 255));
           parkArranquePwm = 0; parkPisoMov = 0;
         }
@@ -9925,7 +9946,13 @@ void loop() {
           const float f = (parkSSrv == centroServo) ? 0.0f : 1.0f;
           parkPisoMov = (int)lroundf(PARK_PL_PISO_RECTO + f * (PARK_PL_PISO_LOCK - PARK_PL_PISO_RECTO));
           parkArranquePwm = max(PARK_PL_ARRANQUE_PWM, parkPisoMov);
-          setMotor(min(((parkSDir > 0) ? PARK_PL_PWM_FWD : PARK_PL_PWM_REV) + extra, 255));
+          const int baseS = (parkSDir > 0) ? PARK_PL_PWM_FWD : PARK_PL_PWM_REV;
+          float remS = -1.0f;
+          if (parkSLeg == 2 && parkSDir < 0 && tbOk)   // 52/2: mismos cortes que abajo (MM, ATRAS, T2)
+            remS = min(min(PARK_S_REV_MAX_MM - fabsf(odomMmF - parkSOd0),
+                           (tb - (PARK_S_ATRAS_MM + PARK_S_ATRAS_K * fabsf(th))) / PARK_S2_TB_POR_MM),
+                       (th - ((parkGSesion && PARK_G_AUTO == 2) ? PARK_R_T2 : PARK_S_T2)) / PARK_S2_TH_POR_MM);
+          setMotor(min(parkMandoLibre(baseS, remS, parkSDir, parkFase * 16 + parkSLeg) + extra, 255));
           parkArranquePwm = 0; parkPisoMov = 0;
         }
         const float mm = fabsf(odomMmF - parkSOd0);
