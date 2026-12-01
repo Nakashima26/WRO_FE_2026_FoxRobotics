@@ -248,7 +248,9 @@ _RED_S_MIN = (110, 110) if PI5_CAMARA else (150, 170)
 # la mitad de abajo, medía ~48 mm y se declaró especial de 50.
 _RED_H_MAX = 7 if PI5_CAMARA else 5
 COLOR_RANGES = {
-    "Red": [(np.array([0, _RED_S_MIN[0], 40]), np.array([_RED_H_MAX, 255, 200])),
+    # orillas633/634: el rojo alto de N/T3 iluminado sale V~200 (p90 225); con tope 200 solo pasaba 30% y no se vio en vuelta 1.
+    # Tope 255 sobre cam.bin 622-636: +146 cuadros con rojo, todos señales reales, 0 perdidos netos.
+    "Red": [(np.array([0, _RED_S_MIN[0], 40]), np.array([_RED_H_MAX, 255, 255])),
             (np.array([168, _RED_S_MIN[1], 40]), np.array([179, 255, 235]))],
     "Green": [(np.array([30, 35, 25]), np.array([85, 255, 255]))],
 }
