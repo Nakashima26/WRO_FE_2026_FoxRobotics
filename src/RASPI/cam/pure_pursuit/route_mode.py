@@ -1248,7 +1248,10 @@ class RouteMode:
             _past = _max_tc is not None and float(getattr(self, "_tc_max", 0) or 0) >= float(_max_tc)
             self.rv = self._speed(speed_unknown, (x - ds * ax, y - ds * ay, hd)) if (lap1 and not _past) else None
             late_pwm = getattr(C, "ROUTE_LATE_CONF_PWM", None)
-            if late_pwm is not None and getattr(self, "_late", None):
+            late = getattr(self, "_late", None)
+            if late and getattr(C, "ROUTE_LATE_CONF_RELEASE", False):
+                late = [k for k in late if not self._late_clear(k)]
+            if late_pwm is not None and late:
                 self.rv = int(late_pwm) if self.rv is None else min(self.rv, int(late_pwm))
         else:
             # Sin el avance: lento. Con el frontal lejos de la pared del fondo
@@ -1362,6 +1365,26 @@ class RouteMode:
                 lo = int(getattr(C, "ROUTE_ISLAND_TOF_PWM", 120))
                 span = max(float(tof_cm) - near, 1.0)
                 t = min(max((float(d_int) - near) / span, 0.0), 1.0)
+                cap = int(round(lo + t * (255 - lo)))
+                self.rv = cap if self.rv is None else min(int(self.rv), cap)
+        # ToF exterior (pared): bajo WALL_PANIC_CM=18 del ESP el empujón fijo pelea con la ruta y zigzaguea;
+        # orillas637 vuelta 3 a PWM 255 con dL 5-11 cm rebotó contra el rojo alto de N/T3. Frenar ahí.
+        wcm = getattr(C, "ROUTE_WALL_TOF_CM", None)
+        if wcm is not None and ack and dm.direction in ("CCW", "CW"):
+            d_ext = _ack_num(ack, "dR" if dm.direction == "CCW" else "dL")
+            ahead = getattr(C, "ROUTE_WALL_TOF_SIGN_MM", None)
+            if ahead is not None and d_ext is not None:
+                # Solo con señal por delante (0..ahead mm, ±400 de lado): en recta libre rozar la pared no cuesta.
+                sx = self._sign_xy(conf, empty) - np.array(pose[:2], dtype=float)
+                h = math.radians(pose[2])
+                fwd = sx[:, 0] * math.cos(h) + sx[:, 1] * math.sin(h)
+                lat = -sx[:, 0] * math.sin(h) + sx[:, 1] * math.cos(h)
+                if not np.any((fwd > 0) & (fwd < float(ahead)) & (np.abs(lat) < 400.0)):
+                    d_ext = None
+            if d_ext is not None and 0.0 < d_ext < float(wcm):
+                near = float(getattr(C, "ROUTE_WALL_TOF_NEAR_CM", 10.0))
+                lo = int(getattr(C, "ROUTE_WALL_TOF_PWM", 150))
+                t = min(max((float(d_ext) - near) / max(float(wcm) - near, 1.0), 0.0), 1.0)
                 cap = int(round(lo + t * (255 - lo)))
                 self.rv = cap if self.rv is None else min(int(self.rv), cap)
         if guard:
@@ -2654,6 +2677,17 @@ class RouteMode:
             sx, sy = section_to_world(k[0], *SEATS[k[1]])
             if k not in conf or (sx - cx) * fx + (sy - cy) * fy < -150.0:
                 self._late.discard(k)
+
+    def _late_clear(self, k) -> bool:
+        """Confirmado tarde ya resuelto: el ESP sigue la ruta nueva y ésta libra la señal con holgura + |cte|.
+        orillas621-638: el tope 100 "hasta pasarlo" duraba 2-3 s (~200 mm/s) aunque la ruta ya la esquivaba."""
+        r = self.route
+        if (r is None or self.follower is None or self.esp_route is not r or self.upload
+                or self._rte_n is not None or not r.report.get("feasible")):
+            return False
+        xy = section_to_world(k[0], *SEATS[k[1]])
+        gap = RR._rect_dist_pose(*xy, r.x, r.y, np.radians(r.heading_deg)).min()
+        return gap > SIGN_MM / math.sqrt(2.0) + float(C.ROUTE_CORNER_EXIT_CLEAR_MM) + abs(self.follower.cte)
 
     def _speed(self, unknown, pose) -> int | None:
         """PWM máximo según lo que falta por ver.

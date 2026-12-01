@@ -1480,6 +1480,7 @@ ROUTE_EXIT_UNSEEN_PWM = None  # recta de salida del cajón (tc=0): tope cerca de
 ROUTE_UNSEEN_PWM = None  # tope cerca de un asiento sin ver (None = ROUTE_SLOW_PWM)
 ROUTE_LATE_CONF_MM = None   # vuelta 1: asiento confirmado (o cambiado) a menos de esto de la cámara = tarde (orillas545)
 ROUTE_LATE_CONF_PWM = None  # tope de PWM hasta pasar un asiento confirmado tarde
+ROUTE_LATE_CONF_RELEASE = False  # suelta ese tope cuando el ESP ya sigue la ruta nueva y libra la señal (holgura + |cte|)
 # Vuelta 1: tope si la ruta pasa por el lado de la pared de un asiento exterior sin ver
 # (dentro de ROUTE_SLOWDOWN_MM). None = apagado.
 ROUTE_UNSEEN_WALL_PWM = None
@@ -1589,6 +1590,11 @@ ROUTE_PROFILE_ISLAND_NEAR_MM = 150.0
 ROUTE_ISLAND_TOF_CM = 12.0
 ROUTE_ISLAND_TOF_NEAR_CM = 8.0
 ROUTE_ISLAND_TOF_PWM = 130
+# Igual para la pared EXTERIOR (CW->dL, CCW->dR): None = apagado. 18 = WALL_PANIC_CM del ESP.
+ROUTE_WALL_TOF_CM = None
+ROUTE_WALL_TOF_NEAR_CM = 10.0
+ROUTE_WALL_TOF_PWM = 150
+ROUTE_WALL_TOF_SIGN_MM = None   # si no es None: el tope de pared solo con señal 0..N mm adelante
 # Perfil: compensación del retraso del motor al frenar (feedforward). None = apagado.
 # Si la velocidad permitida la fija una frenada por delante (no la curva donde está
 # el carro), se pide v_permitida - BRAKE_FF_S * A_BRAKE (el motor sigue la rampa con
