@@ -3624,6 +3624,7 @@ PARK_AJ float PARK_G_CENTRAR_TOL_MM = 8.0f;    // |tF - tB - OFF| que ya cuenta 
 PARK_AJ float PARK_G_CENTRAR_OFF_MM = 0.0f;    // tF - tB objetivo
 PARK_AJ int   PARK_G_CENTRAR_MIN_MM = 25;      // corta si el ToF del lado al que va baja a esto
 PARK_AJ float PARK_G_CENTRAR_TH_MAX = 5.0f;    // mas chueco no centra (el tramo recto se mete de lado)
+PARK_AJ int   PARK_G_CENTRAR_HOLGURA_MM = 30;  // tF y tB ya con esto: paralelo y dentro basta, no centra (624-632: tB 38-61, tF 86-109, centrar costaba 0.5-0.66 s)
 void parkCentrarGuiado(const char *motivo, float th) {
   (void)th;   // el angulo se revisa ya parado, en la fase 62
   if (!PARK_G_CENTRAR) { finalizarPark(motivo); return; }
@@ -9730,7 +9731,8 @@ void loop() {
           if (fabsf(th62) > PARK_G_CENTRAR_TH_MAX) { parkPEv("CENTRAR chueco"); finalizarPark(parkCentrarMotivo); break; }
           const int tf = tofMm[3], tb = tofMm[2];
           const float err = (float)(tf - tb) - PARK_G_CENTRAR_OFF_MM;   // >0: sobra adelante
-          if (tf <= 0 || tb <= 0 || tf > 250 || tb > 250 || fabsf(err) <= PARK_G_CENTRAR_TOL_MM) {
+          if (tf <= 0 || tb <= 0 || tf > 250 || tb > 250 || fabsf(err) <= PARK_G_CENTRAR_TOL_MM
+              || (tf >= PARK_G_CENTRAR_HOLGURA_MM && tb >= PARK_G_CENTRAR_HOLGURA_MM)) {
             parkPEv("CENTRAR ya"); finalizarPark(parkCentrarMotivo); break;
           }
           parkCentrarDir = err > 0.0f ? 1 : -1; parkCentrarMm = fabsf(err) * 0.5f;
