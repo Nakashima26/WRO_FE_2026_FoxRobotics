@@ -376,6 +376,13 @@ class SurpriseInterpreter:
                                     seat = near[0]
                 column = (seat[0], _COL[seat[1]], color) if seat is not None else None
                 height = estimate_height(bev, box, shape)
+                red_gain = getattr(C, "SURPRISE_RED_Z_GAIN", None)
+                if red_gain and color == "Red" and height is not None and foot is not None:
+                    # orillas743-749 (replay de _cam.bin, 1859 cuadros 600-900 mm): el rojo normal mide 88 (63% cae en
+                    # 100±14) y a 900-1200 mide 83 (29%); el verde normal mide 97-103 con la misma cámara, así que no es
+                    # la calibración sino la caja del rojo. S/T2R de 748 midió 81-88 a 670 mm y se confirmó 0.45 s tarde.
+                    g = np.asarray(red_gain, dtype=float)
+                    height *= float(np.interp((C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX, g[:, 0], g[:, 1]))
                 side_small = False   # chico medido con la caja cortada solo de lado (cima y pie enteros)
                 if height is None and (x <= 1 or x+w >= shape[1]-1):
                     partial = estimate_height(bev, box, shape, allow_side_clipped=True)

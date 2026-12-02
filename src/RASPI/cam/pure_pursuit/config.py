@@ -1947,6 +1947,7 @@ SURPRISE_MAGENTA_TOP_TRIM = False  # opt-in: recorta el magenta de arriba de un 
 SURPRISE_SIN_PISO_TOL = 0  # cuadros seguidos sin piso que no borran la racha de votos (0 = como antes; orillas442)
 SURPRISE_RED_NOT_MAGENTA = False  # descarta rojos que son magenta oscuro (pared del cajón) antes de medir la sorpresa
 SURPRISE_HEIGHT_TOL_MM = 18.0
+SURPRISE_RED_Z_GAIN = None   # [(pie mm, ganancia)]: el rojo se mide bajo con la distancia (orillas743-749); interp, constante fuera
 SURPRISE_CONFIRM_FRAMES = 3
 SURPRISE_EDGE_PX = 48   # px: sin señal especial (50/150) tan cerca de la orilla del cuadro (orillas413: rojo a x=8 midió 61 mm)
 SURPRISE_SPECIAL_MAX_MM = 1000.0   # mm del pie: más lejos la altura sale baja (orillas425: normales a 1.3 m = 40-58 mm; orillas429/430: verde normal a 540-590 mm midió 48-57 y se declaró 50). A <=300 mm el normal mide >=68 y el chico real 50-62 (orillas424-428)
