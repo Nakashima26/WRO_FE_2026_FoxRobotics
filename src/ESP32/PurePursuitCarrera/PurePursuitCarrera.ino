@@ -4245,7 +4245,7 @@ PARK_AJ float PARK_M2_PARED_EXT_MAX_CM = 90.0f;   // entrada del avance M2 hasta
 PARK_AJ float PARK_M2_PARED_OBJ_CM     = 30.0f;    // M2 fase 45: se acerca/aleja a esta ext antes de la reversa (orillas688: 20-23 rozó la madera)
 PARK_AJ float PARK_M2_PARED_OBJ_TOL_CM = 4.0f;
 PARK_AJ float PARK_M2_ACERCA_MM       = 900.0f;   // M2 llega lejos (orillas689: rel 434, ext 73): avanza hasta esto más buscando OBJ antes de la reversa
-PARK_AJ long  PARK_M2_ACERCA_MS       = 6000;  // 692: a 4 s cortó en ext36 sin llegar a 30     // |ext - OBJ| para entregar a la reversa
+PARK_AJ long  PARK_M2_ACERCA_MS       = 0;     // 0 = sin tope de tiempo (692: a 4 s cortó en ext36); queda el de distancia     // |ext - OBJ| para entregar a la reversa
 static void parkM2Detener(const char *motivo) {
   parkPEvf("M2 REV sin entrega: %s", motivo);
   Serial.print("PARK M2 REV sin entrega: "); Serial.println(motivo);
@@ -9602,7 +9602,7 @@ void loop() {
         const bool m2Lejos = m2Pared && alongSalidaMm() > rutaPka + PARK_M2_PARED_ANG_REL_MM;   // ya pasó el corte viejo: entrega solo derecho
         const bool alineado = fabsf(errorCm) <= (parkM2ReversaActiva ? PARK_M2_PARED_OBJ_TOL_CM : 10.0f) && fabsf(rumbo) <= (m2Lejos ? PARK_M2_PARED_ANG_DEG : PARK_GEOM_ANG_DEG);
         const bool pasado = alongSalidaMm() >= rutaPka + 120.0f;
-        if (parkM2ReversaActiva && (millis() - parkFaseMs > (unsigned long)(m2Pared ? PARK_M2_PARED_MS : PARK_M2_ACERCA_MS)
+        if (parkM2ReversaActiva && ((m2Pared || PARK_M2_ACERCA_MS > 0) && millis() - parkFaseMs > (unsigned long)(m2Pared ? PARK_M2_PARED_MS : PARK_M2_ACERCA_MS))
                                     || alongSalidaMm() > (m2Pared ? rutaPka + PARK_M2_PARED_MAX_MM : max(rutaPka + 400.0f, parkM2Along0 + PARK_M2_ACERCA_MM))
             || (distF_filtrada > 0 && distF_filtrada <= PARK_UTURN_DF_FORZAR_CM))) {
           // 12-01 barrido: parar aquí dejaba el carro quieto sin ver la 2a madera (sin hug llega lejos de la pared).
