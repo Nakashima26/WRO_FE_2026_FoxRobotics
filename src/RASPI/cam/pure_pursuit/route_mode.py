@@ -2152,6 +2152,15 @@ class RouteMode:
         if res is None:
             return
         d, n, c, pose = res
+        if getattr(C, "ROUTE_FIX_BLUE_AHEAD_ONLY", False):
+            # orillas686/687: saliendo del cajón de frente a la isla vio la azul que queda ATRÁS (y-460 con el
+            # carro en y-300, CW) como la de adelante: δ +1.1 m, cajón en 1696 y la pose se teletransportó.
+            ax, ay = self.axis   # w crece así; en CCW la vuelta va al revés
+            sg = 1.0 if dm.direction == "CW" else -1.0
+            if sg * ((c[0] - pose[0]) * ax + (c[1] - pose[1]) * ay) < 0.0:
+                print(f"[FIXVOTE] azul atrás ignorada d={d:+.0f} c=({c[0]:.0f},{c[1]:.0f}) "
+                      f"pose=({pose[0]:.0f},{pose[1]:.0f},{pose[2]:.1f})", flush=True)
+                return
         self._line_vote_append(d, "azul")
         print(f"[FIXVOTE] azul d={d:+.0f} n={n} c=({c[0]:.0f},{c[1]:.0f}) "
               f"pose=({pose[0]:.0f},{pose[1]:.0f},{pose[2]:.1f})", flush=True)

@@ -1747,6 +1747,7 @@ ROUTE_CTE_SLOW_MM = 40.0
 ROUTE_STOP_MAX_FRAMES = 80
 # Votos de color con los que un asiento sin confirmar ya cuenta como señal provisional.
 ROUTE_PROVISIONAL_VOTES = 2
+ROUTE_FIX_BLUE_AHEAD_ONLY = False  # arranque: voto de cinta azul cuyo centro queda atrás del carro (en el sentido de la vuelta) se ignora (orillas686/687)
 ROUTE_PROV1_AHEAD_MM = None  # vuelta 1 (tc<4): 1 voto de un color y 0 del otro, recta actual o siguiente, a < esto adelante = provisional (orillas680)
 ROUTE_PROV1_HOLD_FRAMES = 5  # ...y ese voto sigue solo al menos estos cuadros (el 2o voto normal llega al cuadro siguiente)
 ROUTE_FIX_RECTA_MAX_DEG = 35.0   # voto 'recta' del arranque solo con el carro a <= esto de la recta (None = siempre)
