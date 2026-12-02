@@ -1019,6 +1019,11 @@ class RouteMode:
             if rc is not None:
                 roi_seats.add(k)
                 prov.setdefault(k, rc)
+            if k not in prov and self._prov1_ok(k, v, pose, dm.direction):
+                prov[k] = "Red" if v.get("Red", 0) else "Green"
+                if k not in self.__dict__.setdefault("_prov1_seen", set()):
+                    self._prov1_seen.add(k)
+                    print(f"[ROUTE] {k[0]}/{k[1]} {prov[k]} provisional con 1 voto (tc<4)", flush=True)
         plan_seats = {**conf, **prov}
         plan_unknown = [k for k in unknown if k not in prov]
         if getattr(C, "ROUTE_PROV_RULES", False) and prov:
@@ -2594,6 +2599,34 @@ class RouteMode:
                 w += sgn * _FENCE_STEP_MM
             self._fence = pts
         return list(self._fence), ("cerca", len(self._fence))
+
+    def _prov1_ok(self, k, v, pose, direction) -> bool:
+        """Vuelta 1: un solo voto (de un color, 0 del otro) en la recta actual o la siguiente y a < ROUTE_PROV1_AHEAD_MM
+        adelante, solo por ROUTE_PROV1_HOLD_FRAMES cuadros, ya es provisional. orillas680: W/T2 roja con 1 voto a 995 mm en S; sin 2 votos la ruta no la esquivó,
+        se confirmó a 481 mm saliendo de la esquina y el cambio de lado ya no cupo."""
+        lim = getattr(C, "ROUTE_PROV1_AHEAD_MM", None)
+        if (lim is None or not v or pose is None or direction is None
+                or float(getattr(self, "_tc_max", 0) or 0) >= 4):
+            return False
+        r, g = v.get("Red", 0), v.get("Green", 0)
+        if (r >= 1) == (g >= 1):
+            return False
+        cur = self._section_at(direction, *pose)
+        if cur is None:
+            return False
+        order = RR._order(direction, cur)
+        if k[0] not in order[:2]:
+            return False
+        sx, sy = section_to_world(k[0], *SEATS[k[1]])
+        hr = math.radians(pose[2])
+        dx, dy = sx - pose[0], sy - pose[1]
+        t0 = self.__dict__.setdefault("_prov1_t0", {})
+        if not (dx * math.sin(hr) + dy * math.cos(hr) > 0.0 and math.hypot(dx, dy) < float(lim)):
+            t0.pop(k, None)
+            return False
+        # Solo si el voto se queda solo: casi siempre el 2o llega al cuadro siguiente (gemelo) y adelantar
+        # un cuadro solo movía los replanes.
+        return self._step_frame - t0.setdefault(k, self._step_frame) >= int(getattr(C, "ROUTE_PROV1_HOLD_FRAMES", 5))
 
     @staticmethod
     def _section_at(direction, x, y, hd):
