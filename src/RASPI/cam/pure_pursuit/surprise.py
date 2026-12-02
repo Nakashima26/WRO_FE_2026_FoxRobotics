@@ -254,6 +254,7 @@ class _Track:
     last: int = 0
     seat: tuple | None = None
     foot0: float | None = None   # distancia de pie al primer voto de la racha actual
+    clean_special_votes: int = 0
     refined_vote: bool = False
     pose: tuple | None = None   # pose del carro en la última observación (odometría para la compuerta)
     sin_piso_run: int = 0      # cuadros seguidos sin piso con la racha ya votada (SURPRISE_SIN_PISO_TOL)
@@ -471,6 +472,7 @@ class SurpriseInterpreter:
                         self.tracks.append(track)
                         used.add(len(self.tracks)-1)
                     previous_seat = track.seat
+                    consecutive = track.last == self.frame - 1
                     track.point, track.last, track.seat, track.pose = point, self.frame, seat, pose_now
                     if (previous_seat in self.refined_seats and previous_seat != seat
                             and track.height == 50):
@@ -491,6 +493,15 @@ class SurpriseInterpreter:
                         # Un 100 limpio y centrado, confirmado en varios cuadros, deshace un especial mal leído.
                         if candidate == 100 and (edge or abs(height-100) > 8):
                             candidate = None
+                    # El pie puede alejarse mientras la cámara termina de girar.
+                    # Solo abre la compuerta con medidas cercanas y dentro de ±4 mm.
+                    if (C.SURPRISE_CLEAN_SPECIAL_EARLY and candidate in (50, 150)
+                            and supported and not edge and foot_mm is not None and 0 < foot_mm <= 500.0
+                            and height is not None and abs(height - candidate) <= 4.0):
+                        same_run = consecutive and candidate == track.candidate and seat == previous_seat
+                        track.clean_special_votes = (track.clean_special_votes + 1) if same_run else 1
+                    else:
+                        track.clean_special_votes = 0
                     if candidate is not None and (supported or track.height in (None, candidate)):
                         track.votes = track.votes+1 if candidate == track.candidate else 1
                         track.sin_piso_run = 0
@@ -508,7 +519,7 @@ class SurpriseInterpreter:
                         # (el normal sube de 48 a 80 al acercarse; el chico se queda en 50-62).
                         approached = (candidate == 100 or track.foot0 is None or foot is None
                                       or track.foot0-(C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX >= approach_mm)
-                        if track.votes >= required and approached:
+                        if track.votes >= required and (approached or track.clean_special_votes >= required):
                             if candidate in (50, 150) and track.height != candidate:
                                 measured = round(height, 1) if height is not None else ">=125"
                                 print(f"[SURPRISE] visible={color} driving={opposite(color)} "
