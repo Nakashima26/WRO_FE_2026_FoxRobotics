@@ -107,9 +107,9 @@ MAX_WHEEL_STEER_DEG  = 40.1   # bici a tope, R 134 mm (CAD decía 44.54 con la i
 # 74° (error 3.2 px; el lente real tiene distorsión de barril). La inclinación sale 25-31° con
 # cualquier FOV supuesto: el 45° de antes NO era el montaje real. Antes: 45° / 97 / 140 (supuestos).
 # En el twin (ruta_perfil, 21 seeds) da 18/21 igual que la cámara vieja, 1.7 s más rápido.
-CAMERA_TILT_DEG      = 22.5     # 2026-11-21 ajuste conjunto: tablero 9x6 en el piso (83/120 mm) + 7 cruces a 40/70/100 cm (±20/±30 cm) con el lente enderezado; cruces a <=10 mm (antes -50 a 100 cm). Yaw -0.7°, roll 0.2°
-CAMERA_HEIGHT_MM     = 78.9
-CAMERA_FWD_MM        = 138.8
+CAMERA_TILT_DEG      = 22.9     # 2026-12-02 bloque rojo de 100 mm a 0.5/1.0/1.5 m de la defensa (fotos limpias en la pista): ajuste a <=0.25°, alturas 97-101. Lo anterior (24.54/77.2/154.1 del dashboard) medía 89/76/65 y la distancia 500/850/1069. Lente a 21 mm detrás de la defensa, yaw -1.2°
+CAMERA_HEIGHT_MM     = 71.6
+CAMERA_FWD_MM        = 133.0
 CAMERA_HFOV_DEG      = 83.0     # pinhole de la imagen ENDEREZADA (newK de lens_calib.npz, alpha 0.25: fx 365); el twin lo usa en CameraParams
 CAMERA_RIGHT_MM      = 0.0      # supuesto: centrada
 # Montajes de sensores: (right_mm, fwd_mm, dir_deg), en la CARA que mide (GLB del CAD v2).
