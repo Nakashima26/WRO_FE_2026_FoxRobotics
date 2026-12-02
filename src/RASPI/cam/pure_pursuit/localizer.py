@@ -256,6 +256,57 @@ class Localizer:
                   f"pose=({self.x[0]:.0f},{self.x[1]:.0f},{math.degrees(self.x[2]):.0f}) tc={_ack_num(ack, 'tc')}",
                   flush=True)
 
+    def cam_update(self, feet, confirmed: dict, apply: bool, ack: str = "") -> None:
+        """Conos del mapa vistos por la cámara -> corrección de pose (x, y, rumbo).
+        2026-12-02: con la cámara recalibrada (52d214f4) el pie de un cono a 250-900 mm cae a ~50-60 mm de su
+        asiento. Los ToF solo ven paredes/isla de lado y la deriva a lo largo de la recta llegaba a 100-150 mm en la
+        vuelta 3 (760/763/765/767 rozaron W/T1 verde yendo al cajón; el frontal lo vio a 134 mm).
+        apply=False: solo log [CAMLOC] (sombra) para medir sesgo/latencia antes de corregir."""
+        if not feet or not confirmed or self.odom is None:
+            return
+        from .digital_map import feet_world
+        rate = getattr(C, "LOC_TURN_RATE_DPS", None)
+        if rate is not None and self._yaw_rate > float(rate):
+            return
+        x, y, h = float(self.x[0]), float(self.x[1]), float(self.x[2])
+        seats = [(section_to_world(sec, *SEATS[st]), col) for (sec, st), col in confirmed.items() if st in SEATS]
+        if not seats:
+            return
+        fmin = float(getattr(C, "LOC_CAM_FWD_MIN_MM", 250.0)); fmax = float(getattr(C, "LOC_CAM_FWD_MAX_MM", 900.0))
+        b0 = float(getattr(C, "LOC_CAM_FWD_BIAS_MM", 0.0)); b1 = float(getattr(C, "LOC_CAM_FWD_BIAS_K", 0.0))
+        sh, ch = math.sin(h), math.cos(h)
+        for wx, wy, color, fwd, lat in feet_world(feet, (x, y), math.degrees(h)):
+            if not (fmin <= fwd <= fmax) or abs(lat) > 600.0:
+                continue
+            d = sorted((math.hypot(sx - wx, sy - wy), c, sx, sy) for (sx, sy), c in seats)
+            d1, c1, sx, sy = d[0]
+            d2 = d[1][0] if len(d) > 1 else 1e9
+            if c1 != color or d1 > float(getattr(C, "LOC_CAM_ASSOC_MM", 200.0)) or d2 < d1 + 150.0:
+                continue
+            ex, ey = sx - x, sy - y
+            fe, le = ex * sh + ey * ch, ex * ch - ey * sh          # esperado en el marco del carro
+            fm = fwd - (b0 + b1 * fwd)   # 764/765/767 vuelta 1: nu_fwd = -70 + 0.062*fwd (pie de cerca sale corto)
+            nu = np.array([fm - fe, lat - le])
+            if apply:
+                Hm = np.array([[-sh, -ch, le], [-ch, sh, -fe]])
+                sf = 60.0 + 0.08 * fwd; sl = 50.0 + 0.05 * fwd   # ~40 cuadros/s correlacionados: holgado
+                S = Hm @ self.P @ Hm.T + np.diag([sf * sf, sl * sl])
+                if float(nu @ np.linalg.solve(S, nu)) > 9.21:
+                    self.n_rej += 1
+                    continue
+                K = self.P @ Hm.T @ np.linalg.inv(S)
+                dx = K @ nu
+                self.x = self.x + dx
+                self.P = (np.eye(3) - K @ Hm) @ self.P
+                self.n_used += 1
+                x, y, h = float(self.x[0]), float(self.x[1]), float(self.x[2])
+                sh, ch = math.sin(h), math.cos(h)
+            self._camlog = getattr(self, "_camlog", 0) + 1
+            if self._camlog % 5 == 1 or (apply and math.hypot(dx[0], dx[1]) >= 15.0):
+                print(f"[CAMLOC] {color[0]} f={fwd:.0f} l={lat:+.0f} esp=({fe:.0f},{le:+.0f}) nu=({nu[0]:+.0f},{nu[1]:+.0f}) "
+                      f"d1={d1:.0f} d2={d2:.0f} vel={_ack_num(ack, 'vel')} tc={_ack_num(ack, 'tc')}"
+                      + (f" -> dx={dx[0]:+.0f} dy={dx[1]:+.0f} dh={math.degrees(dx[2]):+.2f}" if apply else ""), flush=True)
+
     def shift(self, dx: float, dy: float) -> None:
         """Cambio de marco (arranque ciego resuelto): la pose se corre (dx, dy)."""
         self.x[0] += dx

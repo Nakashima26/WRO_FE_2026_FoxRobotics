@@ -603,6 +603,7 @@ class PPRuntime:
         if C.ROUTE_PARK_LANDMARK_REF:
             self._rmode.park_feet = feet
         self._rmode.orange = orange
+        self._rmode.cam_feet = feet   # LOC_CAM_MODE: conos del mapa vistos -> pose
         self._rmode.bev_hsv = getattr(self, "_bev_hsv_route", None)
         self._bev_hsv_route = None
         return self._rmode.step(self.digital, self._prev_estado, getattr(self, "_prev_ack", None), armed)

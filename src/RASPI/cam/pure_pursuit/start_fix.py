@@ -167,6 +167,7 @@ class StartFix:
         """Señales vistas por la cámara en el marco supuesto (se mueven con el carro)."""
         h = SIGN_MM / 2.0
         rects = []
+        self._car_sign_pts = [(float(x), float(y)) for x, y in pts]
         for x, y in pts:
             rects += _rect_segments(x - h, y - h, x + h, y + h, _SIGN)
         self._car = _segs(self._barrier_rects(self.w0_guess) + rects)
@@ -265,6 +266,11 @@ class StartFix:
                 # Sin lectura tampoco es evidencia: el ToF no tiene el timeout de 119 cm.
                 continue
             z = None if (raw <= 0 or z >= _US_MAX_MM) else z
+            if key == "dF" and z is not None and getattr(C, "ROUTE_FIX_FRONT_SKIP_SIGN", False)                     and self._front_sign_ahead(pose, C.SENSOR_MOUNTS[mname], z):
+                # orillas758/761/764: el ToF frontal leía el rojo de la salida (~45 cm) y el modelo lo tomaba
+                # por otro asiento/pared: cajón 476-678 mm corrido con masa 0.92-0.99 y choque o roce.
+                self.n_front_skip = getattr(self, "n_front_skip", 0) + 1
+                continue
             cal = (getattr(C, "ROUTE_FIX_TOF_CAL", None) or {}).get(key)
             if cal is not None and z is not None:
                 z = float(np.interp(z, cal[0], cal[1]))   # (leído, real) medidos: el Long lee ~+20 % de 60 a 150 cm
@@ -285,6 +291,25 @@ class StartFix:
                 self.n_inform += 1
             self.logp += w * np.log(lik)
         self.logp -= self.logp.max()
+
+    def _front_sign_ahead(self, pose, mount, z) -> bool:
+        """La cámara ve una señal enfrente (set_car_signs) dentro del cono del ToF frontal y no más lejos
+        que la lectura + margen: entonces el eco es (o puede ser) esa señal, no evidencia del cajón."""
+        near = getattr(C, "ROUTE_FIX_FRONT_MIN_MM", None)
+        if near is not None and z < float(near):
+            return True   # a media recta de salida nada legal queda tan cerca de frente salvo una señal
+        pts = getattr(self, "_car_sign_pts", None)
+        if not pts:
+            return False
+        o, axis_deg = self._sensor(pose, mount)
+        for x, y in pts:
+            rx, ry = x - o[0], y - o[1]
+            r = math.hypot(rx, ry)
+            off = abs((math.degrees(math.atan2(rx, ry)) - axis_deg + 180.0) % 360.0 - 180.0)
+            half_w = math.degrees(math.asin(min(1.0, (SIGN_MM / math.sqrt(2.0)) / max(r, 1.0))))
+            if off <= 20.0 + half_w and r - SIGN_MM / 2.0 <= z + 400.0:
+                return True
+        return False
 
     def posterior(self) -> np.ndarray:
         p = np.exp(self.logp - self.logp.max())

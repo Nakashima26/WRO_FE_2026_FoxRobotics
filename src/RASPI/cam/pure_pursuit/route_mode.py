@@ -851,6 +851,14 @@ class RouteMode:
             self.loc.set_anchors(dm.confirmed)   # solo lo que el mapa confirmó: los fantasmas de fila no anclan
         self.loc.update(ack, correct=(est in ("S", "C", "R") and ack_est in ("S", "C", "R") and not quieto),
                         shifts=shifts)
+        cam_mode = getattr(C, "LOC_CAM_MODE", None)   # None / "sombra" / "on"
+        if (cam_mode and self.fixed and armed and self.loc.odom is not None and ack_est == "S"
+                and getattr(self, "cam_feet", None)):
+            try:
+                self.loc.cam_update(self.cam_feet, dm.confirmed, apply=(cam_mode == "on"), ack=ack or "")
+            except Exception as e:
+                print(f"[CAMLOC] error {e}", flush=True)
+        self.cam_feet = None
         pose = self.loc.pose() if self.loc.odom is not None else (dm.pose_xy[0], dm.pose_xy[1], float(dm.heading))
         if self.loc.odom is not None:
             self._sync_map(dm, ack, pose)
@@ -2628,6 +2636,7 @@ class RouteMode:
                 self._update_views(conf, empty, (px + dx, py + dy, ph))
         self._pre_poses = []
         how = f"FORZADO masa {mass:.2f}" if forced else f"masa {mass:.2f}"
+        how += f" frontal ignorado {getattr(self.fix, 'n_front_skip', 0)}"
         if getattr(C, "ROUTE_FIX_LINE", None):
             how += f" línea n={len(self._line_d)}"
         print(f"[ROUTE] arranque: cajón en w0={self.park_w:.0f} (δ={delta:+.0f} mm, crudo {delta_raw:+.0f}, pose {delta_pose:+.0f}, ajuste {adj:+.0f}, {how}) tras "

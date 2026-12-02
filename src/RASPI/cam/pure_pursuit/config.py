@@ -2037,3 +2037,13 @@ LOC_L23_PAIR_TOL_MM = None  # opt-in: descarta lecturas ToF laterales opuestas q
 # N20: freno selectivo en curva de vuelta 1 junto a una señal. Opt-in.
 # selective: conservar el freno cerca del cajon o de la fila X al salir de curva; fuera rigen other_mm y other_pwm.
 ROUTE_L1_CORNER_SIGN = None   # {pwm, mm, radius_mm, unk_only}: tope en curvas cerradas cerca de señales (unk_only: solo asientos sin resolver)
+
+# Corrección de pose con conos confirmados vistos por la cámara (localizer.cam_update, 2026-12-02).
+LOC_CAM_MODE = None            # None = apagado, "sombra" = solo log [CAMLOC], "on" = corrige
+LOC_CAM_FWD_MIN_MM = 250.0
+LOC_CAM_FWD_MAX_MM = 900.0
+LOC_CAM_FWD_BIAS_MM = 0.0      # sesgo del pie a lo largo: b0 + K*fwd (764/765/767: -70 + 0.062*fwd)
+LOC_CAM_FWD_BIAS_K = 0.0
+LOC_CAM_ASSOC_MM = 200.0
+ROUTE_FIX_FRONT_SKIP_SIGN = False   # arranque: no usar el ToF frontal mientras la cámara ve una señal enfrente (758/761/764)
+ROUTE_FIX_FRONT_MIN_MM = None      # arranque: frontal más corto que esto se ignora aunque la cámara no haya ubicado la señal
