@@ -380,8 +380,12 @@ class SerialLink:
 			for raw in lines:
 				rx = raw.decode("utf-8", errors="ignore").strip()
 				if rx:
-					self._last_rx = rx
 					self.recent.append((time.monotonic(), rx))
+					if rx.startswith("RL,"):
+						# Log de volante del ESP (25 Hz): solo a la telemetría ("esp" del _tele.jsonl).
+						# No pisa _last_rx (taparía el ACK) ni llena el journal.
+						continue
+					self._last_rx = rx
 					print(f"[SERIAL] RX: {rx}", flush=True)
 
 	def open(self, timeout: float = 5.0) -> bool:

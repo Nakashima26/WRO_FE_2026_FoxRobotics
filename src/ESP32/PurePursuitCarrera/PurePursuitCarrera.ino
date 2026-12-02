@@ -5531,6 +5531,44 @@ float rutaLookAdapt(float base) {
   return L;
 }
 
+// ── Log de diagnóstico del volante en modo RUTA (2026-12-01, rama ruta-seguimiento) ──
+// Solo registra, no cambia el manejo. Línea "RL" a la Pi (va al _tele.jsonl en "esp"):
+//   RL,ms,modo,tc,x,y,h10,cte,look,i,pp10,isla10,refl10,rueda10,panic,srv,v,w10,tL,tR,perdidas
+//   modo  : E = pure pursuit del ESP, P = rueda que mandó la Pi (ruta nueva subiendo)
+//   x,y   : pose del tapete que usa el ESP (mm, eje trasero, ya con el ancla a la pared), h10 = rumbo°x10
+//   cte   : error lateral con signo (mm, + = carro a la IZQUIERDA de la ruta), look = lookahead (mm)
+//   pp10  : rueda del pure pursuit (°x10, + = derecha); isla10 / refl10: lo que suman el amortiguador de
+//           isla y el reflejo ToF; rueda10 = rueda final; panic = wallPanic (unidades de servo); srv = servo escrito
+//   v = encoder (mm/s), w10 = gyroRate (°/s x10), tL/tR = ToF laterales (mm)
+const bool RUTA_LOG_DIAG = true;
+const unsigned long RUTA_LOG_MS = 40;   // 25 Hz (~2 kB/s en el UART)
+struct RutaDbg { float x, y, h, pp, isla, refl; int look; };
+RutaDbg rutaDbg = {0, 0, 0, 0, 0, 0, 0};
+unsigned long rutaLogPerd = 0;
+void rutaLogDiag(char modo, float rueda, float panic, int servo) {
+  if (!RUTA_LOG_DIAG || rutaN < 2) return;
+  static unsigned long last = 0;
+  const unsigned long now = millis();
+  if (now - last < RUTA_LOG_MS) return;
+  last = now;
+  float cte = 0.0f;
+  if (modo == 'E') {
+    const int a = ((rutaI % rutaN) + rutaN) % rutaN, b = (a + 1) % rutaN;
+    const float sx = rutaX[b] - rutaX[a], sy = rutaY[b] - rutaY[a];
+    const float cr = sx * (rutaDbg.y - rutaY[a]) - sy * (rutaDbg.x - rutaX[a]);
+    cte = rutaCteMm(rutaDbg.x, rutaDbg.y) * (cr >= 0.0f ? 1.0f : -1.0f);
+  }
+  char b[200];
+  const int n = snprintf(b, sizeof(b), "RL,%lu,%c,%d,%ld,%ld,%ld,%ld,%d,%d,%ld,%ld,%ld,%ld,%d,%d,%d,%ld,%d,%d,%lu\n",
+    now, modo, turnsCompleted, lroundf(rutaDbg.x), lroundf(rutaDbg.y), lroundf(rutaDbg.h * 10.0f), lroundf(cte),
+    rutaDbg.look, rutaI, lroundf(rutaDbg.pp * 10.0f), lroundf(rutaDbg.isla * 10.0f), lroundf(rutaDbg.refl * 10.0f),
+    lroundf(rueda * 10.0f), (int)panic, servo, (int)lroundf(encVelMmS), lroundf(gyroRate * 10.0f),
+    tofMm[0], tofMm[1], rutaLogPerd);
+#if !defined(FOX_SIL)   // el shim SIL del gemelo no tiene Serial2.write/availableForWrite
+  if (n > 0 && n < (int)sizeof(b) && Serial2.availableForWrite() > n) Serial2.write((const uint8_t *)b, n); else rutaLogPerd++;
+#endif
+}
+
 // Pure pursuit sobre la ruta (modo RUTA) con la pose del eje trasero.
 // Devuelve false si no aplica. ruedaDeg: + = derecha.
 bool rutaSteer(float &ruedaDeg) {
@@ -5572,6 +5610,7 @@ bool rutaSteer(float &ruedaDeg) {
   if (RUTA_SALIDA_ANCLA_PARED) rutaAnclaParedSalida(x, y, h);
 #endif
   const float x0 = x, y0 = y;
+  rutaDbg.x = x; rutaDbg.y = y; rutaDbg.h = h * RAD_TO_DEG;   // log RL: pose antes de la predicción del retraso
   if (RUTA_LAG_S > 0.0f) {
     // La rueda tarda RUTA_LAG_S en seguir al servo (medido 0.10 s): se apunta desde la pose donde el
     // carro estará cuando el comando haga efecto (velocidad y giro filtrados, arco a rumbo medio).
@@ -5659,6 +5698,7 @@ bool rutaSteer(float &ruedaDeg) {
       ruedaDeg -= constrain(RUTA_AMORT_K * (ruedaReal - ruedaRuta), -RUTA_AMORT_MAX_DEG, RUTA_AMORT_MAX_DEG);
     }
   }
+  rutaDbg.pp = ruedaDeg; rutaDbg.look = (int)lroundf(lookMm); rutaDbg.isla = 0.0f; rutaDbg.refl = 0.0f;
 #if FOX_TOF
   if (turnsCompleted > 0 && turnsCompleted < 4 && estado == SIGUIENDO) {
     // Al recuperar una recta, amortiguar el giro que ya acerca el carro a la isla.
@@ -5671,6 +5711,7 @@ bool rutaSteer(float &ruedaDeg) {
         tx * ux + ty * uy > 0.94f * hypotf(tx, ty) * hypotf(ux, uy)) {
       const float damp = min((spin - 25.0f) * 0.12f, 9.0f);
       ruedaDeg += direccionIzquierda ? damp : -damp;
+      rutaDbg.isla = direccionIzquierda ? damp : -damp;
     }
   }
   if (RUTA_REFLEJO_MM > 0.0f && estado != INICIO && estado != ESTACIONANDO && fabsf(encVelMmS) > 150.0f) {
@@ -5678,7 +5719,8 @@ bool rutaSteer(float &ruedaDeg) {
     float c = 0.0f;
     if (l > 0 && l < RUTA_REFLEJO_MM) c += (RUTA_REFLEJO_MM - l) * RUTA_REFLEJO_K;   // algo a la izquierda: a la derecha (+)
     if (r > 0 && r < RUTA_REFLEJO_MM) c -= (RUTA_REFLEJO_MM - r) * RUTA_REFLEJO_K;
-    ruedaDeg += constrain(c, -RUTA_REFLEJO_MAX_DEG, RUTA_REFLEJO_MAX_DEG);
+    rutaDbg.refl = constrain(c, -RUTA_REFLEJO_MAX_DEG, RUTA_REFLEJO_MAX_DEG);
+    ruedaDeg += rutaDbg.refl;
   }
 #endif
   rutaSubWheelDeg = constrain(ruedaDeg, -RUEDA_TOPE_DEG, RUEDA_TOPE_DEG);
@@ -6434,6 +6476,7 @@ void controlPID(long distL, long distR) {
       // ps=1 (ruta nueva subiendo): rueda que calculó la Pi con la ruta nueva, mismo mapeo que la ruta.
       int servoAngle = constrain(rutaServo(piWheelDeg) + (int)wallPanic, SERVO_MIN_DEG, SERVO_MAX_DEG);
       escribirServo(servoAngle);
+      rutaLogDiag('P', piWheelDeg, wallPanic, servoAngle);
       if (RUTA_PWM_MAX > 0 && rutaVel >= 0 && velocidadMotor >= MOTOR_MAX) {
         setMotorTope(rutaVel, min(RUTA_PWM_MAX, 255));
       } else {
@@ -6445,6 +6488,7 @@ void controlPID(long distL, long distR) {
     if (rutaSteer(ruedaDeg)) {
       int servoAngle = constrain(rutaServo(ruedaDeg) + (int)wallPanic, SERVO_MIN_DEG, SERVO_MAX_DEG);
       escribirServo(servoAngle);
+      rutaLogDiag('E', ruedaDeg, wallPanic, servoAngle);
       // Tope extra de la RUTA solo si la velocidad base no está reducida a propósito
       // (velocidadMotor >= MOTOR_MAX), también en la última sección: con TERMINANDO_MS = 0
       // el carro se para al cruzar la meta. Si no, igual que antes: min(rutaVel, velocidadMotor).
