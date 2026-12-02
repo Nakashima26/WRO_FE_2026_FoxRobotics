@@ -362,6 +362,17 @@ class Vision:
     # cuantización a V~28 sale H~30 S>70 y pasa por Green. 0 = apagado; el runtime lo pone
     # desde config.VISION_GREEN_V_MIN_MED.
     GREEN_V_MIN_MED = 0
+    # 2026-12-01: maderas/paredes magenta del cajón como Red. RED_BR_MAX 0.70 (Pi 5) ya no las tira
+    # (madera B/R 0.55-0.70) y el B/R solo no separa (lata real hasta 0.61 en 668). Lo que separa es el
+    # tono: mediana de H envuelta (H>=90 -> H-180) de los px del blob. Auditado a ojo por track sobre
+    # 34.5k blobs Red de 75 cam.bin (orillas468-680): lata real H med -5..+7, madera -12..+1.
+    # RED_PINK_H_MED: H med <= esto es madera siempre. Entre ése y RED_PINK_H_MID la lata brillante
+    # (665-670) se mezcla con madera en sombra; ahí además se pide B/R >= RED_PINK_BR_MID.
+    # False = comportamiento anterior; el runtime lo pone desde config.VISION_RED_REJECT_PINK.
+    RED_REJECT_PINK = False
+    RED_PINK_H_MED = -6
+    RED_PINK_H_MID = -1
+    RED_PINK_BR_MID = 0.573  # las latas auditadas en este tramo llegan a 0.572
 
     def process_color(self, frame, mask, color_name, bgr=None, hsv=None):
         """Encuentra contornos y devuelve posiciones.
@@ -415,12 +426,18 @@ class Vision:
                 bgr_r = bgr[y:y + h, x:x + w]
                 b_px = bgr_r[..., 0][sel].astype(np.float32)
                 r_px = bgr_r[..., 2][sel].astype(np.float32)
-                if float(np.median(b_px / np.maximum(r_px, 1.0))) > self.RED_BR_MAX:
+                br = float(np.median(b_px / np.maximum(r_px, 1.0)))
+                if br > self.RED_BR_MAX:
                     continue
                 g_px = bgr_r[..., 1][sel_m].astype(np.float32)
                 r_m = np.maximum(bgr_r[..., 2][sel_m].astype(np.float32), 1.0)
                 if g_px.size and float(np.median(g_px / r_m)) > self.RED_GR_MAX:
                     continue   # cinta naranja (ver RED_GR_MAX)
+                if self.RED_REJECT_PINK and hsv is not None and sel_m.any():
+                    hue = hsv[y:y + h, x:x + w, 0][sel_m].astype(np.int16)
+                    h_med = float(np.median(np.where(hue >= 90, hue - 180, hue)))
+                    if h_med <= self.RED_PINK_H_MED or (h_med <= self.RED_PINK_H_MID and br >= self.RED_PINK_BR_MID):
+                        continue   # madera magenta del cajón (ver RED_REJECT_PINK)
 
             if color_name == "Green" and hsv is not None:
                 if sel_m.any() and float(np.median(hsv[y:y + h, x:x + w, 1][sel_m])) < self.GREEN_S_MIN_MED:

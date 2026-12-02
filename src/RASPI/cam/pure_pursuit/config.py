@@ -1034,6 +1034,9 @@ VISION_LUT = True
 # Un blob Green con V mediana < este valor se descarta. 0 = apagado (comportamiento anterior).
 # El cono verde real tiene V>=100; sombra fuerte ~60.
 VISION_GREEN_V_MIN_MED = 0
+# 2026-12-01: blob Red con tono de madera magenta del cajón (H med envuelta <= Vision.RED_PINK_H_MED, o
+# <= RED_PINK_H_MID con B/R alto) se descarta. Ver Vision.RED_REJECT_PINK. False = comportamiento anterior.
+VISION_RED_REJECT_PINK = False
 
 LINE_ORANGE_HSV = [(np.array([7, 85, 140]), np.array([18, 200, 255]))]
 LINE_BLUE_HSV   = [(np.array([120, 30, 5]), np.array([150, 200, 100]))]   # sin usar por ahora
