@@ -9602,7 +9602,7 @@ void loop() {
         const bool m2Lejos = m2Pared && alongSalidaMm() > rutaPka + PARK_M2_PARED_ANG_REL_MM;   // ya pasó el corte viejo: entrega solo derecho
         const bool alineado = fabsf(errorCm) <= (parkM2ReversaActiva ? PARK_M2_PARED_OBJ_TOL_CM : 10.0f) && fabsf(rumbo) <= (m2Lejos ? PARK_M2_PARED_ANG_DEG : PARK_GEOM_ANG_DEG);
         const bool pasado = alongSalidaMm() >= rutaPka + 120.0f;
-        if (parkM2ReversaActiva && ((m2Pared || PARK_M2_ACERCA_MS > 0) && millis() - parkFaseMs > (unsigned long)(m2Pared ? PARK_M2_PARED_MS : PARK_M2_ACERCA_MS))
+        if (parkM2ReversaActiva && (((m2Pared || PARK_M2_ACERCA_MS > 0) && millis() - parkFaseMs > (unsigned long)(m2Pared ? PARK_M2_PARED_MS : PARK_M2_ACERCA_MS))
                                     || alongSalidaMm() > (m2Pared ? rutaPka + PARK_M2_PARED_MAX_MM : max(rutaPka + 400.0f, parkM2Along0 + PARK_M2_ACERCA_MM))
             || (distF_filtrada > 0 && distF_filtrada <= PARK_UTURN_DF_FORZAR_CM))) {
           // 12-01 barrido: parar aquí dejaba el carro quieto sin ver la 2a madera (sin hug llega lejos de la pared).
