@@ -2918,6 +2918,12 @@ class RouteMode:
         if (r is None or self.follower is None or self.esp_route is not r or self.upload
                 or self._rte_n is not None or not r.report.get("feasible")):
             return False
+        cte_ok = getattr(C, "ROUTE_LATE_CONF_RELEASE_CTE_MM", None)
+        if cte_ok is not None and abs(self.follower.cte) < float(cte_ok):
+            # orillas748/749: el tope "hasta pasarlo" duraba 2.2-3.6 s a ~0.3 m/s (749: 4 veces en la vuelta 1, ~11 s).
+            # La ruta nueva ya trae la señal con su lado; con el carro encima, el perfil (curvatura, señales) manda, y si
+            # se separa de la ruta lo agarra ROUTE_FAR_MM.
+            return True
         xy = section_to_world(k[0], *SEATS[k[1]])
         gap = RR._rect_dist_pose(*xy, r.x, r.y, np.radians(r.heading_deg)).min()
         return gap > SIGN_MM / math.sqrt(2.0) + float(C.ROUTE_CORNER_EXIT_CLEAR_MM) + abs(self.follower.cte)
