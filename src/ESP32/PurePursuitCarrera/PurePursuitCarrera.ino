@@ -2801,6 +2801,24 @@ int antiAtasco(int pedido, int salida) {
   return min(salida + atascoExtra, 255);
 }
 
+// Corte por choque (2026-12-01, orillas680: contra la roja 4.5 s a pw 255 con el encoder quieto; el antiatasco
+// se rinde pero el lazo seguía subiendo). PWM >= CHOQUE_PWM_MIN sin moverse (|v| < ATASCO_V_MMS) por
+// CHOQUE_MS => motor a 0 e integrador vacío, hasta que cambie el sentido o pidan PWM 0 (la recuperación sí sale).
+const int           CHOQUE_PWM_MIN = 90;
+const unsigned long CHOQUE_MS      = 1200;
+bool choqueCortado = false;
+int corteChoque(int velocidad) {
+  static unsigned long t0 = 0; static int dirPrev = 0;
+  const unsigned long now = millis();
+  if (velocidad <= 0 || motorDirActual != dirPrev) { dirPrev = motorDirActual; t0 = now; choqueCortado = false; return velocidad; }
+  if (choqueCortado) { lazoI = 0.0f; return 0; }
+  if (velocidad < CHOQUE_PWM_MIN || fabsf(encVelMmS) >= ATASCO_V_MMS) { t0 = now; return velocidad; }
+  if (now - t0 < CHOQUE_MS) return velocidad;
+  choqueCortado = true; lazoI = 0.0f;
+  Serial.println("[CHOQUE] motor cortado: PWM alto sin moverse");
+  return 0;
+}
+
 void setMotorTope(int velocidad, int tope) {
   velocidad = constrain(velocidad, 0, tope);
   if (motorDirActual == -1 && MOTOR_REV_RAMPA_MS > 0 && velocidad > MOTOR_REV_RAMPA_MIN) {
@@ -2829,6 +2847,7 @@ void setMotorTope(int velocidad, int tope) {
     }
     velocidad = antiAtasco(pedido, velocidad);
     if (parkArranquePwm > 0 && parkDespInicio) parkDespPico = max(parkDespPico, velocidad);
+    velocidad = corteChoque(velocidad);
   }
 #endif
 #ifdef FOX_BANCO_SIN_MOTOR
