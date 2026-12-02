@@ -1501,6 +1501,9 @@ ROUTE_LATE_CONF_MM = None   # vuelta 1: asiento confirmado (o cambiado) a menos 
 ROUTE_LATE_CONF_PWM = None  # tope de PWM hasta pasar un asiento confirmado tarde
 ROUTE_PARK_EXIT_SIGN_PWM = 170  # tc 0: tope hasta pasar la señal de la recta del cajón (739-747 la esquivaba a 0.8-1.0 m/s, 47-99 mm). None = sin tope
 ROUTE_LATE_CONF_RELEASE = False  # suelta ese tope cuando el ESP ya sigue la ruta nueva y libra la señal (holgura + |cte|)
+ROUTE_FAR_MM = None        # carro a más de esto de la ruta vigente (Pi) = lejos: tope ROUTE_FAR_PWM hasta bajar de ROUTE_FAR_RELEASE_MM (orillas748)
+ROUTE_FAR_RELEASE_MM = 100.0
+ROUTE_FAR_PWM = None
 # Vuelta 1: tope si la ruta pasa por el lado de la pared de un asiento exterior sin ver
 # (dentro de ROUTE_SLOWDOWN_MM). None = apagado.
 ROUTE_UNSEEN_WALL_PWM = None

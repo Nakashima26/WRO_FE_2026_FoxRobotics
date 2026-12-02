@@ -1316,6 +1316,7 @@ class RouteMode:
                     if (sx - cx) * fx + (sy - cy) * fy > -100.0:
                         self.rv = int(exit_pwm) if self.rv is None else min(self.rv, int(exit_pwm))
                         break
+            self._far_route_cap(x, y, ack_est)
         else:
             # Sin el avance: lento. Con el frontal lejos de la pared del fondo
             # (dF >= 100 cm, sin eco = 200) el perfil manda; al verla, tope ciego.
@@ -2878,6 +2879,32 @@ class RouteMode:
             sx, sy = section_to_world(k[0], *SEATS[k[1]])
             if k not in conf or (sx - cx) * fx + (sy - cy) * fy < -150.0:
                 self._late.discard(k)
+
+    def _far_route_cap(self, x, y, est) -> None:
+        """Carro lejos de la ruta vigente: tope de PWM hasta alcanzarla.
+        orillas748: S/T2R se confirmó a 711 mm saliendo de la esquina por el carril de adentro; la ruta nueva quedó
+        570-660 mm a un lado, se soltó el tope de "sin ver" y el carro aceleró (pw 227) cruzando hacia ella: rozó
+        el rojo a 17 mm. 730-742 tienen 1-3 episodios así por corrida (cte 220-630 mm, 0.3-4 s), casi todos en tc 1."""
+        far_mm = getattr(C, "ROUTE_FAR_MM", None)
+        r = self.route
+        if far_mm is None or r is None or est != "S":
+            self._far_on = None
+            return
+        d = float(np.min(np.hypot(r.x - x, r.y - y)))
+        on = getattr(self, "_far_on", None)
+        now = time.monotonic()
+        if on is None and d > float(far_mm):
+            self._far_on = on = [now, d, d]
+            print(f"[ROUTE] lejos de la ruta: {d:.0f} mm en tc {getattr(self, '_tc_max', 0)}, "
+                  f"tope {getattr(C, 'ROUTE_FAR_PWM', None)} hasta alcanzarla", flush=True)
+        elif on is not None:
+            on[2] = max(on[2], d)
+            if d < float(getattr(C, "ROUTE_FAR_RELEASE_MM", 100.0)):
+                print(f"[ROUTE] alcanzó la ruta: {now - on[0]:.2f} s, máx {on[2]:.0f} mm", flush=True)
+                self._far_on = on = None
+        pwm = getattr(C, "ROUTE_FAR_PWM", None)
+        if on is not None and pwm is not None:
+            self.rv = int(pwm) if self.rv is None else min(self.rv, int(pwm))
 
     def _late_clear(self, k) -> bool:
         """Confirmado tarde ya resuelto: el ESP sigue la ruta nueva y ésta libra la señal con holgura + |cte|.
