@@ -218,7 +218,7 @@ unsigned int  rerefCount  = 0;   // diagnóstico: veces que el re-referenciado S
 int velocidadMotor = 160;
 int centroServo    = 81;   // 2026-12-01 servo nuevo: recto ~80-82 (orillas686: 72-77 curveaba +24°/m a la derecha). Antes 75, recto medido 2026-10-24 (rectas a PWM 150 llegando desde 55 y desde 95; SeguirRuta va derecho con 75). El 78 era la mitad de 1..156
 const int SERVO_MIN_DEG = 1;    // tope derecho medido 2026-10-22
-const int SERVO_MAX_DEG = 156;  // tope izquierdo medido 2026-10-22 (antes se trababa en 154)
+const int SERVO_MAX_DEG = 173;  // tope izquierdo mecánico del servo nuevo (usuario 2026-12-01: de ahí en adelante zumba). Antes 156 (servo viejo, medido 2026-10-22)
 // Dirección medida 2026-10-22 en el tapete (twin/calib/medidas_20261022): grados de rueda
 // equivalente (bicicleta, atan(113/R)) por tick de servo desde el centro, uno por lado.
 // Der lineal hasta el tope (servo 1 -> R 123 mm); izq lineal hasta 144 y de 148 a 156 se
