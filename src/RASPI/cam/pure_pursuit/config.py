@@ -1506,6 +1506,9 @@ ROUTE_LATE_CONF_RELEASE = False  # suelta ese tope cuando el ESP ya sigue la rut
 ROUTE_FAR_MM = None        # carro a más de esto de la ruta vigente (Pi) = lejos: tope ROUTE_FAR_PWM hasta bajar de ROUTE_FAR_RELEASE_MM (orillas748)
 ROUTE_FAR_RELEASE_MM = 100.0
 ROUTE_FAR_PWM = None
+ROUTE_TF_RAMP_MM_S = None   # correcciones de pose al ESP en rampa (mm/s); None = de golpe (orillas750-757 recta N vuelta 3)
+ROUTE_TF_RAMP_DEG_S = 10.0
+ROUTE_TF_RAMP_MAX_MM = 400.0
 ROUTE_LOCK_FALLBACK_ANCHOR = False  # lock infactible: replanear desde la pose del carro antes que una ruta libre (orillas748)
 # Vuelta 1: tope si la ruta pasa por el lado de la pared de un asiento exterior sin ver
 # (dentro de ROUTE_SLOWDOWN_MM). None = apagado.

@@ -3025,11 +3025,51 @@ class RouteMode:
             return wcap(int(round(min(max(v / K + pwm0, unseen), top))))
         return wcap(open_cap)
 
+    def _tf_ramp(self, tx, ty, th):
+        """Correcciones de pose al ESP en rampa, no de golpe.
+        orillas750-757: en TODAS las corridas, en la recta N de la vuelta 3 (tc 10-11) el primer ToF bueno a la pared
+        exterior corrige la pose 60-124 mm de un jalón (odometría acumula ~100 mm de derrape hacia afuera). El ESP veía
+        el carro brincar 100 mm, el PP volteaba 40° (757: +42° a la derecha a 1 m/s; 754: hasta la pared y el rojo
+        N/T2). Aquí la posición que ve el ESP se acerca a la del localizador a ROUTE_TF_RAMP_MM_S y el rumbo a
+        ROUTE_TF_RAMP_DEG_S."""
+        rate = getattr(C, "ROUTE_TF_RAMP_MM_S", None)
+        odom = self.loc.odom if self.loc is not None else None
+        now = time.monotonic()
+        prev = getattr(self, "_tf_prev", None)
+        if (rate is None or odom is None or not self.fixed or prev is None or now - prev[3] > 0.5
+                or getattr(self, "_far_est", None) not in ("S",)):
+            self._tf_prev = (tx, ty, th, now)
+            return tx, ty, th
+        px, py, _yaw = odom
+        def place(t_x, t_y, t_h):
+            r = math.radians(t_h)
+            fx, fy, lx, ly = math.sin(r), math.cos(r), -math.cos(r), math.sin(r)
+            return t_x + px * fx + py * lx, t_y + px * fy + py * ly
+        xt, yt = place(tx, ty, th)                      # donde el localizador dice que está
+        xp, yp = place(prev[0], prev[1], prev[2])       # donde lo ve el ESP con la transformación anterior
+        dt = now - prev[3]
+        d = math.hypot(xt - xp, yt - yp)
+        if d > float(getattr(C, "ROUTE_TF_RAMP_MAX_MM", 400.0)):
+            self._tf_prev = (tx, ty, th, now)           # re-ancla grande: de una
+            return tx, ty, th
+        step = float(rate) * dt
+        if d > step:
+            k = step / d
+            xt, yt = xp + (xt - xp) * k, yp + (yt - yp) * k
+        dh = (th - prev[2] + 180.0) % 360.0 - 180.0
+        hstep = float(getattr(C, "ROUTE_TF_RAMP_DEG_S", 10.0)) * dt
+        th_n = prev[2] + max(-hstep, min(hstep, dh))
+        r = math.radians(th_n)
+        fx, fy, lx, ly = math.sin(r), math.cos(r), -math.cos(r), math.sin(r)
+        tx_n, ty_n = xt - (px * fx + py * lx), yt - (px * fy + py * ly)
+        self._tf_prev = (tx_n, ty_n, th_n, now)
+        return tx_n, ty_n, th_n
+
     def _suffix(self) -> str:
         tf = self.loc.transform() if self.loc is not None else None
         if tf is None:
             return ""
-        tx, ty, th = tf
+        tx, ty, th = self._tf_ramp(*tf)
         # La ruta activa del ESP puede estar en el marco anterior al arranque
         # ciego resuelto: se le da la transformación de ESE marco.
         ds = self.shift - self.esp_shift
