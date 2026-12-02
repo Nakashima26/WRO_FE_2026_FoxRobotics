@@ -335,7 +335,7 @@ def plan(*a, **k) -> "Route":
 def _plan(direction: str, seats: dict, parking: str | None = None,
          prm: RouteParams | None = None, start_section: str | None = None,
          laps: int = 3, unknown=None, anchor=None, lock=None,
-         park_w: float | None = None, extra=None, hug=None) -> Route:
+         park_w: float | None = None, extra=None, hug=None, fallback_anchor=None) -> Route:
     """seats: {(sección, asiento): "Red"|"Green"} en el marco del tapete.
 
     park_w: w0 del cajón en su recta (None = el del programa oficial).
@@ -355,6 +355,8 @@ def _plan(direction: str, seats: dict, parking: str | None = None,
     lock: {estación: d} de la ruta anterior delante del carro: la ruta nueva
     empata EXACTO ahí (posición y rumbo) y solo cambia después; mientras sube
     la ruta nueva al ESP el carro sigue por ese tramo de todos modos.
+    fallback_anchor: (x, y, rumbo) del carro para cuando el lock no cabe ni acortado: en vez de una ruta libre
+    que ignora al carro (orillas748: 570 mm a un lado, del lado ilegal del rojo), una que sale de donde está.
 
     Devuelve UNA vuelta cerrada (la vuelta del medio de una DP de `laps` vueltas
     desenrolladas, para que el empalme del cierre sea el régimen permanente).
@@ -559,7 +561,7 @@ def _plan(direction: str, seats: dict, parking: str | None = None,
             if a0 <= a <= a1:
                 pen[k] += row
     return _solve(direction, seats, parking, prm, start_section, laps, unknown, anchor, lock, park_w, extra, hug,
-                  t0, n, m, D, P, O, V, pen, bonus, bad, side_rules, pillars)
+                  t0, n, m, D, P, O, V, pen, bonus, bad, side_rules, pillars, fallback_anchor=fallback_anchor)
 
 
 def _shorter(lock: dict, n: int) -> dict:
@@ -569,7 +571,7 @@ def _shorter(lock: dict, n: int) -> dict:
 
 
 def _solve(direction, seats, parking, prm, start_section, laps, unknown, anchor, lock, park_w, extra, hug,
-           t0, n, m, D, P, O, V, pen, bonus, bad, side_rules, pillars) -> Route:
+           t0, n, m, D, P, O, V, pen, bonus, bad, side_rules, pillars, fallback_anchor=None) -> Route:
     """Reglas de lado, ancla, lock y la DP sobre lo ya preparado por _plan (holguras, castigos): los reintentos
     por lock/ancla infactibles repiten solo esto, no el cálculo de holguras."""
     allowed_d = np.ones((n, m), dtype=bool)
@@ -584,8 +586,11 @@ def _solve(direction, seats, parking, prm, start_section, laps, unknown, anchor,
                 if not (row.any() and (~bad[int(k) % n][:, row]).any()):
                     return True
             return False
+        had_lock = bool(lock)
         while lock and dead(lock):
             lock = _shorter(lock, n) or None
+        if had_lock and not lock and anchor is None and fallback_anchor is not None:
+            anchor, fallback_anchor = fallback_anchor, None
     if anchor is not None:
         dist = np.hypot(P[..., 0] - anchor[0], P[..., 1] - anchor[1])     # (n, m)
         ka, ja = np.unravel_index(int(np.argmin(dist)), dist.shape)
@@ -692,8 +697,12 @@ def _solve(direction, seats, parking, prm, start_section, laps, unknown, anchor,
     # Los reintentos van antes de armar la ruta: la de un intento infactible se descartaba.
     if not feasible and lock:
         # El tramo fijo ya no cabe con lo nuevo: se acorta (la mitad) y se reintenta.
-        return _solve(direction, seats, parking, prm, start_section, laps, unknown, anchor, _shorter(lock, n) or None, park_w, extra, hug,
-                      t0, n, m, D, P, O, V, pen, bonus, bad, side_rules, pillars)
+        shorter = _shorter(lock, n) or None
+        if shorter is None and anchor is None and fallback_anchor is not None:
+            return _solve(direction, seats, parking, prm, start_section, laps, unknown, fallback_anchor, None, park_w,
+                          extra, hug, t0, n, m, D, P, O, V, pen, bonus, bad, side_rules, pillars)
+        return _solve(direction, seats, parking, prm, start_section, laps, unknown, anchor, shorter, park_w, extra, hug,
+                      t0, n, m, D, P, O, V, pen, bonus, bad, side_rules, pillars, fallback_anchor=fallback_anchor)
     if not feasible and anchor is not None:
         # El ancla cae donde no cabe (p. ej. el carro pegado a algo): sin ancla.
         return _solve(direction, seats, parking, prm, start_section, laps, unknown, None, None, park_w, extra, hug,
@@ -714,6 +723,7 @@ def _solve(direction, seats, parking, prm, start_section, laps, unknown, anchor,
     route = _resample(xy, prm.step_mm, direction)
     route.report = check(route, pillars, parking, park_w)
     route.report["feasible"] = bool(feasible)
+    route.report["continuidad"] = "lock" if lock else ("ancla" if anchor is not None else "libre")
     route.report["junction_dd"] = float(abs(D[di[2 * n]] - D[di[n]])) if laps >= 3 else 0.0
     route.report["solve_ms"] = (time.perf_counter() - t0) * 1000.0
     route.d_stations = d_lap

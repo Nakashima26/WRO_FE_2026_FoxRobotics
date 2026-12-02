@@ -1238,6 +1238,10 @@ class RouteMode:
                     if (pose[0] - sx) * fx + (pose[1] - sy) * fy > 100:
                         stale.add((sec, seat))
             plan_kwargs = {"fb": self._ghost_fb, "tc": getattr(self, "_tc_max", 0), "stale": stale}
+            if lock is not None and getattr(C, "ROUTE_LOCK_FALLBACK_ANCHOR", False):
+                # orillas748: S/T2R confirmado con el carro en el carril de adentro; el lock no cabía (el carro iba del
+                # lado ilegal), la DP soltó todo y la ruta salió 570 mm a un lado: el PP cruzó en diagonal frente al rojo.
+                plan_kwargs["fallback"] = (pose[0], pose[1], pose[2])
             hold = anchor_replan and self.route is not None
             if getattr(C, "ROUTE_PLAN_ASYNC", False):
                 # Carro real: la DP tarda ~1-2 s en la Pi; corre aparte y el
@@ -2793,10 +2797,10 @@ class RouteMode:
         self._job_out, self._job_conf, self._job_unknown = self._solve_plan(*args, **kwargs)
 
     @staticmethod
-    def _solve_plan(direction, conf, parking, unknown, anchor, lock, park_w, extra, hug, *, fb, tc, stale=()):
+    def _solve_plan(direction, conf, parking, unknown, anchor, lock, park_w, extra, hug, *, fb, tc, stale=(), fallback=None):
         for seats, unk in ((conf, unknown), fb) if fb is not None and getattr(C, "ROUTE_GHOST_FALLBACK", False) else ((conf, unknown),):
             route = RR.plan(direction, seats, parking, prm=_prm_for(unk, tc), unknown=unk, anchor=anchor,
-                            lock=lock, park_w=park_w, extra=extra, hug=hug)
+                            lock=lock, park_w=park_w, extra=extra, hug=hug, fallback_anchor=fallback)
             if route.report.get("feasible"):
                 break   # con fantasmas infactible (dos filas de la misma columna pegadas): se planea sin ellos
         stale_seats = stale.intersection(seats) if stale else set()
@@ -2805,7 +2809,8 @@ class RouteMode:
             # prioridad a las señales vigentes si esto recupera una solución.
             seen = {k: v for k, v in seats.items() if k not in stale_seats}
             alternate = RR.plan(direction, seen, parking, prm=_prm_for(unk, tc),
-                                unknown=unk, anchor=anchor, lock=lock, park_w=park_w, extra=extra, hug=hug)
+                                unknown=unk, anchor=anchor, lock=lock, park_w=park_w, extra=extra, hug=hug,
+                                fallback_anchor=fallback)
             if alternate.report.get("feasible"):
                 return alternate, seen, unk
         return route, seats, unk
@@ -2842,7 +2847,7 @@ class RouteMode:
               f"vacios={len(empty)} desconocidos={len(unknown)} feasible={rep.get('feasible')} "
               f"sign={rep.get('sign_mm', 0):.0f} wall={rep.get('wall_mm', 0):.0f} "
               f"isla={rep.get('island_mm', 0):.0f} Rmin={rep.get('r_min_mm', 0):.0f} "
-              f"L={route.length_mm:.0f} {rep.get('solve_ms', 0):.0f}ms "
+              f"L={route.length_mm:.0f} {rep.get('solve_ms', 0):.0f}ms cont={rep.get('continuidad', '?')} "
               f"señales=[{' '.join(f'{sc}/{sd}{str(col)[0]}' for (sc, sd), col in sorted(conf.items()))}]", flush=True)
 
     def _track_late_conf(self, conf, pose, lap1, parking=None) -> None:
