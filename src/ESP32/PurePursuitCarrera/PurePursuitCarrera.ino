@@ -216,7 +216,7 @@ unsigned int  rerefCount  = 0;   // diagnóstico: veces que el re-referenciado S
 
 // ── Control ───────────────────────────────────────────────────────────────────
 int velocidadMotor = 160;
-int centroServo    = 75;   // recto medido 2026-10-24 (rectas a PWM 150 llegando desde 55 y desde 95; SeguirRuta va derecho con 75). El 78 era la mitad de 1..156
+int centroServo    = 81;   // 2026-12-01 servo nuevo: recto ~80-82 (orillas686: 72-77 curveaba +24°/m a la derecha). Antes 75, recto medido 2026-10-24 (rectas a PWM 150 llegando desde 55 y desde 95; SeguirRuta va derecho con 75). El 78 era la mitad de 1..156
 const int SERVO_MIN_DEG = 1;    // tope derecho medido 2026-10-22
 const int SERVO_MAX_DEG = 156;  // tope izquierdo medido 2026-10-22 (antes se trababa en 154)
 // Dirección medida 2026-10-22 en el tapete (twin/calib/medidas_20261022): grados de rueda
@@ -228,7 +228,7 @@ const float RUEDA_POR_TICK_IZQ = 0.588f;
 // Tope simétrico por si acaso (usuario 2026-10-22): R 134 mm a los dos lados = atan(113/134).
 // Debe coincidir con config.MAX_WHEEL_STEER_DEG y KAPPA_MAX de route_planner.py.
 const float RUEDA_TOPE_DEG     = 53.0f;
-const float RUTA_CENTRO_SERVO  = 74.5f;   // centro del ajuste a 5 vueltas (twin steering.servo_center_deg)
+const float RUTA_CENTRO_SERVO  = 80.5f;   // 2026-12-01 servo nuevo (+6 como centroServo 75->81). Antes 74.5: centro del ajuste a 5 vueltas (twin steering.servo_center_deg)
 
 // ── Integración Pi → ESP32 ───────────────────────────────────────────────────
 float obsBiasNorm  = 0.0;     // obs  [-1, 1] del mensaje V2
