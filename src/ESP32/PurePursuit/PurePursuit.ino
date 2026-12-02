@@ -4204,6 +4204,14 @@ static void parkIniciarGeom(float errorCarril, bool acercar) {
 }
 
 const float PARK_M2_FORZADA_EXT_MAX_CM = 100.0f;   // sin entrada al carril: reversa forzada solo si la pared exterior está a <= esto
+// orillas680 (CW W@1000, llega a ext 59): el corte a pka+400 entregaba la reversa a 41 cm y 34° -> vio la madera a r393 y estacionó lejos.
+// Con esto la fase 45 de M2 sigue cerrando a la pared pasado pka+400 hasta ext y rumbo de reversa (675/644: ~30 cm, <10°), con topes.
+PARK_AJ bool  PARK_M2_PARED_AVANZA    = true;     // false = como antes (corte pka+400 / 3 s, entrada ext<=60)
+PARK_AJ float PARK_M2_PARED_MAX_MM    = 1000.0f;  // tope del avance: rel (along - pka)
+PARK_AJ long  PARK_M2_PARED_MS        = 4000;     // tope de tiempo de la fase 45 de M2
+PARK_AJ float PARK_M2_PARED_ANG_DEG   = 12.0f;    // |rumbo| para entregar a la reversa pasado pka+400
+PARK_AJ float PARK_M2_PARED_ANG_REL_MM = 400.0f;  // ...desde rel > esto (antes, PARK_GEOM_ANG_DEG como siempre)
+PARK_AJ float PARK_M2_PARED_EXT_MAX_CM = 90.0f;   // entrada del avance M2 hasta esta ext (antes 60)
 static void parkM2Detener(const char *motivo) {
   parkPEvf("M2 REV sin entrega: %s", motivo);
   Serial.print("PARK M2 REV sin entrega: "); Serial.println(motivo);
@@ -4341,13 +4349,14 @@ void vigilarUturn(long distL, long distR, long distF) {
       const float ext = rutaExtTapeteCm(), err = rutaErrCarrilDeg();
       const bool senal = isfinite(rutaPgn) && rutaPgn > along && rutaPgn < rutaPka + 300.0f;
       if (rel >= -80.0f && along >= -350.0f && !senal
-          && ext >= PARK_PARED_CM - 10.0f && ext <= 60.0f && fabsf(err) <= 40.0f
+          && ext >= PARK_PARED_CM - 10.0f && ext <= (PARK_M2_PARED_AVANZA ? PARK_M2_PARED_EXT_MAX_CM : 60.0f) && fabsf(err) <= 40.0f
           && distF > PARK_UTURN_DF_FORZAR_CM) {
         parkIniciarGeom(err, true);
         parkM2ReversaActiva = true;
         parkPEvf("M2 REV avance rel%d ext%.0f err%.1f", (int)rel, ext, err);
       } else if (fondoR || rel > 425.0f) {
-        parkIniciarGeom(err, false);   // fase 44: frena y busca la madera en reversa (antes: se paraba, fase 8)
+        // fase 44: frena y busca la madera en reversa (antes: se paraba, fase 8); lejos de la pared, primero se acerca (fase 45)
+        parkIniciarGeom(err, PARK_M2_PARED_AVANZA && ext > PARK_PARED_CM + PARK_GEOM_TOL_CM && ext <= PARK_M2_FORZADA_EXT_MAX_CM);
         // barrido 12-01: con ext <= 87 la reversa vio la 2a madera 7/7; con ext >= 125 (pose del lado de la isla) chocó la isla 6/6
         if (ext > PARK_M2_FORZADA_EXT_MAX_CM) { parkM2Detener("sin entrada al carril"); return; }
         parkM2ReversaActiva = true;
@@ -9533,9 +9542,12 @@ void loop() {
       if (parkFase == 45) {
         const float errorCm = rutaExtTapeteCm() - PARK_PARED_CM;
         const float rumbo = rutaErrCarrilDeg();
-        const bool alineado = fabsf(errorCm) <= 10.0f && fabsf(rumbo) <= PARK_GEOM_ANG_DEG;
+        const bool m2Pared = PARK_M2_PARED_AVANZA && parkM2ReversaActiva;
+        const bool m2Lejos = m2Pared && alongSalidaMm() > rutaPka + PARK_M2_PARED_ANG_REL_MM;   // ya pasó el corte viejo: entrega solo derecho
+        const bool alineado = fabsf(errorCm) <= 10.0f && fabsf(rumbo) <= (m2Lejos ? PARK_M2_PARED_ANG_DEG : PARK_GEOM_ANG_DEG);
         const bool pasado = alongSalidaMm() >= rutaPka + 120.0f;
-        if (parkM2ReversaActiva && (millis() - parkFaseMs > 3000UL || alongSalidaMm() > rutaPka + 400.0f
+        if (parkM2ReversaActiva && (millis() - parkFaseMs > (m2Pared ? (unsigned long)PARK_M2_PARED_MS : 3000UL)
+                                    || alongSalidaMm() > rutaPka + (m2Pared ? PARK_M2_PARED_MAX_MM : 400.0f)
             || (distF_filtrada > 0 && distF_filtrada <= PARK_UTURN_DF_FORZAR_CM))) {
           // 12-01 barrido: parar aquí dejaba el carro quieto sin ver la 2a madera (sin hug llega lejos de la pared).
           // Fallback: frena y busca la madera en reversa desde donde esté (la fase 42 se endereza al carril).
