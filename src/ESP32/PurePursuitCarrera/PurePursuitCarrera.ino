@@ -4244,8 +4244,8 @@ PARK_AJ float PARK_M2_PARED_ANG_REL_MM = 400.0f;  // ...desde rel > esto (antes,
 PARK_AJ float PARK_M2_PARED_EXT_MAX_CM = 90.0f;   // entrada del avance M2 hasta esta ext (antes 60)
 PARK_AJ float PARK_M2_PARED_OBJ_CM     = 30.0f;    // M2 fase 45: se acerca/aleja a esta ext antes de la reversa (orillas688: 20-23 rozó la madera)
 PARK_AJ float PARK_M2_PARED_OBJ_TOL_CM = 4.0f;
-PARK_AJ float PARK_M2_ACERCA_MM       = 700.0f;   // M2 llega lejos (orillas689: rel 434, ext 73): avanza hasta esto más buscando OBJ antes de la reversa
-PARK_AJ long  PARK_M2_ACERCA_MS       = 4000;     // |ext - OBJ| para entregar a la reversa
+PARK_AJ float PARK_M2_ACERCA_MM       = 900.0f;   // M2 llega lejos (orillas689: rel 434, ext 73): avanza hasta esto más buscando OBJ antes de la reversa
+PARK_AJ long  PARK_M2_ACERCA_MS       = 6000;  // 692: a 4 s cortó en ext36 sin llegar a 30     // |ext - OBJ| para entregar a la reversa
 static void parkM2Detener(const char *motivo) {
   parkPEvf("M2 REV sin entrega: %s", motivo);
   Serial.print("PARK M2 REV sin entrega: "); Serial.println(motivo);
