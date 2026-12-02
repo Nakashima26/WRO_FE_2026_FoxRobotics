@@ -4233,6 +4233,7 @@ static void parkIniciarGeom(float errorCarril, bool acercar) {
   parkM2Along0 = alongSalidaMm();
 }
 
+const float PARK_M2_AVANCE_REL_MM = -450.0f;   // 698-701: arrancando en rel-50 se pegaba a la pared hasta rel+550..+690 y reversaba 830-1120 mm; antes -80
 const float PARK_M2_FORZADA_EXT_MAX_CM = 100.0f;   // sin entrada al carril: reversa forzada solo si la pared exterior está a <= esto
 // orillas680 (CW W@1000, llega a ext 59): el corte a pka+400 entregaba la reversa a 41 cm y 34° -> vio la madera a r393 y estacionó lejos.
 // Con esto la fase 45 de M2 sigue cerrando a la pared pasado pka+400 hasta ext y rumbo de reversa (675/644: ~30 cm, <10°), con topes.
@@ -4382,7 +4383,7 @@ void vigilarUturn(long distL, long distR, long distF) {
       const float rel = along - rutaPka;
       const float ext = rutaExtTapeteCm(), err = rutaErrCarrilDeg();
       const bool senal = isfinite(rutaPgn) && rutaPgn > along && rutaPgn < rutaPka + 300.0f;
-      if (rel >= -80.0f && along >= -350.0f && !senal
+      if (rel >= PARK_M2_AVANCE_REL_MM && along >= -350.0f && !senal
           && ext >= PARK_PARED_CM - 10.0f && ext <= (PARK_M2_PARED_AVANZA ? PARK_M2_PARED_EXT_MAX_CM : PARK_M2_FORZADA_EXT_MAX_CM) && fabsf(err) <= 40.0f
           && distF > PARK_UTURN_DF_FORZAR_CM) {
         parkIniciarGeom(err, true);
