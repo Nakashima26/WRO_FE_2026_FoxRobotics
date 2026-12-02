@@ -863,6 +863,14 @@ class RouteMode:
             if not (stuck_cm is not None and d_fx is not None and 0.0 < d_fx <= float(stuck_cm)):
                 self.fix.update(ack, pose)
                 if getattr(C, "ROUTE_FIX_LINE", None): self._line_vote(dm, pose)
+                # orillas758/761: el arranque puso el cajón 476-622 mm mal (masa 0.92) y no había con qué ver por qué.
+                try:
+                    _pk, _ms = self.fix.estimate(float(getattr(C, "ROUTE_FIX_WIN_MM", 20.0)))
+                    print("[FIXLOG] n=%d inf=%d pose=(%.0f,%.0f,%.1f) tL=%s tR=%s tF=%s tB=%s dF=%s pico=%s masa=%.2f" % (
+                    self.fix.n_frames, self.fix.n_inform, pose[0], pose[1], pose[2],
+                        *(_ack_num(ack or "", k) for k in ("tL", "tR", "tF", "tB", "dF")), _pk, _ms), flush=True)
+                except Exception as e:
+                    print(f"[FIXLOG] error {e}", flush=True)
             delta = self.fix.converged()
             tol = getattr(C, "ROUTE_FIX_LINE_TOL_MM", None)
             if (delta is not None and tol is not None and getattr(C, "ROUTE_FIX_LINE", None)
