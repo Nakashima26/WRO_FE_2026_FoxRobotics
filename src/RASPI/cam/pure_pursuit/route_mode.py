@@ -1780,6 +1780,34 @@ class RouteMode:
         v_c = np.where(kmax < 1e-9, v_max,
                        np.clip(np.sqrt(a_c / np.maximum(kmax, 1e-12)), v_min, v_max))
         v_c_curve = v_c
+        inside_t1 = np.zeros(j.size, dtype=bool)
+        if l23:
+            # En la salida hacia T1 interior, el subviraje se come la reserva
+            # lateral. Anticipar con el perfil de frenado y permitir bajar del
+            # piso normal mientras el giro todavía exige aceleración lateral.
+            lookahead = float(C.ROUTE_LOOKAHEAD_MM)
+            reach = lookahead + C.ROBOT_LENGTH_MM
+            seats = conf or {}
+            order = RR._order(r.direction)
+            inside, outside = ("Red", "Green") if r.direction == "CW" else ("Green", "Red")
+            entry, exit_ = ("T2", "T1") if r.direction == "CW" else ("T1", "T2")
+            for i_sec, sec in enumerate(order):
+                # Dos señales de la fila interior en rectas consecutivas
+                # obligan a pasar de fuera a dentro al salir de la esquina.
+                if seats.get((sec, entry)) != inside or seats.get((order[i_sec - 1], exit_)) != outside:
+                    continue
+                sx, sy = section_to_world(sec, *SEATS[entry])
+                section = RR._sec(sec, r.direction)
+                along, _ = section.frame(sx, sy)
+                if not 1000.0 <= along <= 1500.0:
+                    continue
+                dx, dy = r.x[j] - sx, r.y[j] - sy
+                before = dx * section.f[0] + dy * section.f[1]
+                inside_t1 |= (before <= 0.0) & (np.hypot(dx, dy) < reach)
+            v_exit = np.sqrt(float(C.ROUTE_PROFILE_A_LAT_TIGHT_MM_S2)
+                             / np.maximum(kmax, 1e-12))
+            inside_t1 &= v_exit < v_c
+            v_c = np.where(inside_t1, v_exit, v_c)
         if signs is not None and len(signs):
             # Cerca de una señal: velocidad base (la frenada de arriba llega a ella a base).
             sign_mm = float(getattr(C, "ROUTE_PROFILE_SIGN_MM", 300.0))
@@ -1908,7 +1936,7 @@ class RouteMode:
         if clear_ok:
             red = red_s * v_max
             d_red = np.maximum(dist - max(lead - red, 0.0), 0.0)
-            curve_dom = v_c_curve <= (v_c + 1.0)   # señal/isla no aprietan el techo local
+            curve_dom = (v_c_curve <= v_c + 1.0) & ~inside_t1
             allowed_curve = np.sqrt(v_c_curve ** 2 + 2.0 * a_brk * d_red)
             allowed = np.where(curve_dom, allowed_curve, allowed)
         inside = np.nonzero(dist <= span)[0]
@@ -1924,6 +1952,8 @@ class RouteMode:
             lo = min(floor, int(getattr(C, "ROUTE_PROFILE_BRAKE_FLOOR_PWM", 60)))
         if tight_on:
             lo = min(lo, int(getattr(C, "ROUTE_PROFILE_SIGN_TIGHT_PWM", 110)))
+        if inside_t1[k_min]:
+            lo = min(lo, int(C.ROUTE_PROFILE_BRAKE_FLOOR_PWM))
         pwm = v_allow / K + pwm0
         return int(round(min(max(pwm, lo), top)))
 
