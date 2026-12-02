@@ -2892,6 +2892,9 @@ class RouteMode:
         el rojo a 17 mm. 730-742 tienen 1-3 episodios así por corrida (cte 220-630 mm, 0.3-4 s), casi todos en tc 1."""
         far_mm = getattr(C, "ROUTE_FAR_MM", None)
         r = self.route
+        if est is None:
+            est = getattr(self, "_far_est", None)   # cuadro sin ACK: el último estado (orillas755: el tope parpadeaba)
+        self._far_est = est
         if far_mm is None or r is None or est != "S":
             self._far_on = None
             return
