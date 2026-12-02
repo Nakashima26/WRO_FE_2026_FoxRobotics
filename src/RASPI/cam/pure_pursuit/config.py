@@ -1037,6 +1037,7 @@ VISION_GREEN_V_MIN_MED = 0
 # 2026-12-01: blob Red con tono de madera magenta del cajón (H med envuelta <= Vision.RED_PINK_H_MED, o
 # <= RED_PINK_H_MID con B/R alto) se descarta. Ver Vision.RED_REJECT_PINK. False = comportamiento anterior.
 VISION_RED_REJECT_PINK = False
+VISION_RED_REJECT_DARK = False
 
 LINE_ORANGE_HSV = [(np.array([7, 85, 140]), np.array([18, 200, 255]))]
 LINE_BLUE_HSV   = [(np.array([120, 30, 5]), np.array([150, 200, 100]))]   # sin usar por ahora
@@ -1944,6 +1945,7 @@ SURPRISE_FAR_NORMAL_MAX_MM = 0.0   # opt-in: pie más lejos que SPECIAL_MAX con 
 SURPRISE_FAR_TRACK_FRAC = 0.0   # opt-in: normal lejano: la compuerta de track crece a esta fracción del pie (orillas653: a 1.2-1.6 m el pie brinca 150-370 mm entre cuadros y la racha de 3 no se juntaba); 0 = 140 fijos
 VISION_SMALL_FAR_NORMAL = False   # opt-in (con SURPRISE_FAR_NORMAL_MAX_MM): blob < 1000 px con pie > SPECIAL_MAX y altura de normal también pasa (orillas656: el verde de E/T3 a 1.3-1.6 m, 96-116 mm, se tiraba por chico 0.5 s)
 SURPRISE_LOG_WAIT = False   # [SURPRISE] espera: lata vista a <= 2.2 m que el intérprete todavía no suelta, con altura y votos
+SURPRISE_DEFER_AMBIGUOUS_TALL = False
 SURPRISE_TALL_NEAR_MM = 800.0   # pie: más cerca, una lata leída 125-150 es la de 150 (cima subestimada de cerca, orillas604); más lejos ±tolerancia
 SURPRISE_START_APPROACH_MM = 0.0   # acercamiento exigido en el arranque
 SURPRISE_SIDE_CLIP_SMALL = False   # opt-in: caja cortada solo de lado (cima y pie enteros) que mide 50 cuenta como chico y publica su pie (orillas558/561/562)

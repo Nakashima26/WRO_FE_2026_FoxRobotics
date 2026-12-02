@@ -36,3 +36,14 @@ def test_madera_rejected_only_when_enabled_lata_kept():
     assert not vis.detect_on(madera)[1]["Red"]
     assert vis.detect_on(lata)[1]["Red"]
     assert vis.detect_on(lata_brillante)[1]["Red"]
+
+
+def test_dark_brown_wall_rejected_only_when_enabled():
+    vis = _vision_pi5()
+    vis.RED_REJECT_PINK = True
+    wall = _frame(5, 187, 43)
+    red = _frame(5, 187, 70)
+    assert vis.detect_on(wall)[1]["Red"]
+    vis.RED_REJECT_DARK = True
+    assert not vis.detect_on(wall)[1]["Red"]
+    assert vis.detect_on(red)[1]["Red"]

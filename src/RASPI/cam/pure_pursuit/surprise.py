@@ -409,6 +409,11 @@ class SurpriseInterpreter:
                                   and 100-float(C.SURPRISE_HEIGHT_TOL_MM) <= height <= C.SURPRISE_FAR_NORMAL_MAX_MM)
                 if far_normal:
                     candidate = 100
+                if (C.SURPRISE_DEFER_AMBIGUOUS_TALL and candidate == 150
+                        and foot_mm is not None and foot_mm > 750
+                        and height is not None and height < 132):
+                    # orillas689: un normal midió 126-127 mm a ~790 mm. Esperar otra vista.
+                    candidate = None
                 supported = image is None or ground_visible(image, box)
                 sin_piso = candidate in (50, 150) and not supported
                 if sin_piso:

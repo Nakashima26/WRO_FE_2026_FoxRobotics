@@ -362,6 +362,7 @@ class Vision:
     # cuantización a V~28 sale H~30 S>70 y pasa por Green. 0 = apagado; el runtime lo pone
     # desde config.VISION_GREEN_V_MIN_MED.
     GREEN_V_MIN_MED = 0
+    RED_REJECT_DARK = False
     # 2026-12-01: maderas/paredes magenta del cajón como Red. RED_BR_MAX 0.70 (Pi 5) ya no las tira
     # (madera B/R 0.55-0.70) y el B/R solo no separa (lata real hasta 0.61 en 668). Lo que separa es el
     # tono: mediana de H envuelta (H>=90 -> H-180) de los px del blob. Auditado a ojo por track sobre
@@ -433,6 +434,9 @@ class Vision:
                 r_m = np.maximum(bgr_r[..., 2][sel_m].astype(np.float32), 1.0)
                 if g_px.size and float(np.median(g_px / r_m)) > self.RED_GR_MAX:
                     continue   # cinta naranja (ver RED_GR_MAX)
+                if (self.RED_REJECT_DARK and hsv is not None and sel_m.any()
+                        and np.median(hsv[y:y + h, x:x + w, 2][sel_m]) < 50):
+                    continue   # orillas689: madera café, V mediana 43
                 if self.RED_REJECT_PINK and hsv is not None and sel_m.any():
                     hue = hsv[y:y + h, x:x + w, 0][sel_m].astype(np.int16)
                     h_med = float(np.median(np.where(hue >= 90, hue - 180, hue)))

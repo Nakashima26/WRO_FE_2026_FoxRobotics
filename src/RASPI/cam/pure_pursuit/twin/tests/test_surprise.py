@@ -476,12 +476,14 @@ def _scene_n_t3_dm():
     return bev, image, dm, positions
 
 
-def test_orillas604_tall_read_short_near_still_confirms_150(monkeypatch):
+@pytest.mark.parametrize("defer_ambiguous", [False, True])
+def test_orillas604_tall_read_short_near_still_confirms_150(monkeypatch, defer_ambiguous):
     """orillas604: el rojo 150 de N/T3 midió 128-141 a ~600 mm (orilla izquierda tras un giro cerrado); con la
     tolerancia ±14 nunca juntó 3 votos, N/X1R siguió en el plan y el carro pegado a la isla la tocó (5.35 s)."""
     import pure_pursuit.surprise as S
     bev, image, dm, positions = _scene_n_t3_dm()
     heights = iter([129.0, 134.0, 129.0, 131.0, 128.0, 129.0])
+    monkeypatch.setattr(C, 'SURPRISE_DEFER_AMBIGUOUS_TALL', defer_ambiguous)
     monkeypatch.setattr(C, 'SURPRISE_HEIGHT_TOL_MM', 14.0)
     monkeypatch.setattr(S, 'estimate_height', lambda *a, **k: next(heights))
     interpreter = SurpriseInterpreter()
@@ -505,3 +507,25 @@ def test_normal_red_read_high_stays_normal(monkeypatch):
         out = interpreter.interpret(positions, bev, image.shape, dm)
     assert not out['Green'] and not interpreter.special_columns
     assert all(o['confirmed_mm'] != 150 for o in interpreter.observations)
+
+
+def test_orillas689_defers_ambiguous_tall_at_790_mm(monkeypatch):
+    import pure_pursuit.surprise as S
+
+    bev, image, dm, positions = _scene_n_t3_dm()
+    box, = positions["Red"]
+    positions = {"Red": [], "Green": [box]}
+    monkeypatch.setattr(C, "SURPRISE_HEIGHT_TOL_MM", 14.0)
+    monkeypatch.setattr(C, "SURPRISE_APPROACH_MM", 0.0)
+    px, _ = bev.cam_to_bev(box[0] + (box[2]-1)/2, box[1] + box[3]-1)
+    monkeypatch.setattr(bev, "cam_to_bev", lambda *args: (px, C.ROBOT_BEV_Y - 790/C.MM_PER_PX))
+    monkeypatch.setattr(S, "estimate_height", lambda *args, **kwargs: 126.0)
+
+    for enabled in (False, True):
+        monkeypatch.setattr(C, "SURPRISE_DEFER_AMBIGUOUS_TALL", enabled)
+        interpreter = SurpriseInterpreter()
+        for _ in range(C.SURPRISE_CONFIRM_FRAMES):
+            out = interpreter.interpret(positions, bev, image.shape, dm)
+        observation, = interpreter.observations
+        assert observation["confirmed_mm"] == (None if enabled else 150)
+        assert bool(out["Red"]) is (not enabled)
