@@ -175,6 +175,12 @@ LOC_SIGN_CORNER_NO_YAW = None       # True: K[2]=0 en esquina/giro (no corregir 
 LOC_SIGN_CORNER_YAW_NU_MIN = None   # con NO_YAW: solo anula rumbo si |nu| supera este mm (None = siempre)
 LOC_SIGN_CORNER_KEYS = None         # p. ej. ("tL",): gate solo en esos ToF; None = todos los sign/bloque
 LOC_SIGN_TURN_YAW_DEG = None        # |Δyaw| por ACK que cuenta como giro (típ. 0.5–1°)
+# orillas723/724 (12-01): en giro rápido el ToF lateral (pared/isla/bloque) leía 90-130 mm de más/menos y la
+# corrección movía la pose 80-110 mm a media esquina -> el PP volteaba el volante a la pared. 725 (limpia): ninguna
+# corrección > 47 mm en giro. Con |Δyaw| > LOC_TURN_YAW_DEG por ACK (10 Hz) se tiran las de |nu| > LOC_TURN_MAX_INNOV_MM.
+LOC_TURN_YAW_DEG = 8.0
+LOC_TURN_MAX_INNOV_MM = 60.0
+LOC_SIGN_MAX_INNOV_MM = 150.0   # eco de bloque: más que esto es otro objeto (724: z=42 esperado 262 -> pose +197)
 LOC_TOF_MAX_MM = {"tL": 650.0, "tR": 450.0, "tF": 400.0, "tB": 240.0}  # tF 240->400 (orillas404: tF 341 a la pared W = pose 11 cm atrás, descartado; giró tarde y pegó en la 1a madera)
 # orillas159 (tL 650): con la pared a >700 el izquierdo se satura y lee 600-645 (esperado 768/793/733 -> 645/622/607),
 # salto falso de 121 mm. orillas160 (tL 600 y esperado <= 600): sin esos saltos pero la recta 3 (pared a 573-690)

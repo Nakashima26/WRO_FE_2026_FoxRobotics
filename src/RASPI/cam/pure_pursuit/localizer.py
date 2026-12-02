@@ -131,6 +131,7 @@ class Localizer:
         self.n_tf_wall = 0
         self._prev_z = {}
         self._prev_ack_yaw = None
+        self._dyaw = 0.0                 # |Δyaw| (°) entre este ACK y el anterior (giro rápido)
         self.anchor_segs = None          # señales reales (DigitalMap.confirmed) como referencia del ToF lateral
         self._anchor_key = None
         self.n_sign = 0
@@ -179,14 +180,32 @@ class Localizer:
         ystep = getattr(C, "LOC_SIGN_TURN_YAW_DEG", None)
         yaw = _ack_num(ack, "yaw")
         fast = False
-        if ystep is not None and yaw is not None and self._prev_ack_yaw is not None:
-            fast = abs(yaw - self._prev_ack_yaw) > float(ystep)
+        if ystep is not None and yaw is not None:
+            fast = self._dyaw > float(ystep)   # antes comparaba contra el yaw de este mismo ACK (siempre 0)
         return corner or fast
+
+    def _turn_reject(self, nu: float) -> bool:
+        """orillas723/724: en giro rápido (~15°/ACK) el ToF lateral a la pared/isla/bloque lee 90-130 mm
+        distinto de lo esperado (eco oblicuo + retraso de la lectura) y la corrección movía la pose 80-110 mm
+        a media esquina: el PP volteaba el volante y se iba a la pared. La corrida limpia (725) no tuvo
+        ninguna corrección > 47 mm en giro rápido."""
+        ystep = getattr(C, "LOC_TURN_YAW_DEG", None)
+        cap = getattr(C, "LOC_TURN_MAX_INNOV_MM", None)
+        if ystep is None or cap is None or self._dyaw <= float(ystep) or abs(nu) <= float(cap):
+            return False
+        self.n_rej += 1
+        return True
 
     def _sign_update(self, key, mount, z, zs, ack) -> None:
         """Corrección EKF con el eco de una señal conocida (orillas162: 369 ecos cortos con señal en el cono,
         residuo mediano 11 mm; donde la pose decía 267 mm al bloque el ToF lo tenía a 30)."""
         nu = z - zs
+        smax = getattr(C, "LOC_SIGN_MAX_INNOV_MM", None)
+        if smax is not None and abs(nu) > float(smax):
+            self.n_rej += 1   # orillas724: tL z=42 contra bloque esperado a 262 -> pose +197 mm
+            return
+        if self._turn_reject(nu):
+            return
         if self._sign_corner_active(ack):
             cap = getattr(C, "LOC_SIGN_CORNER_MAX_INNOV_MM", None)
             if cap is not None and abs(nu) > float(cap):
@@ -411,8 +430,8 @@ class Localizer:
         if self.odom is not None and (px, py, yaw) == self.odom:
             return                      # ACK repetido: nada nuevo
         self._predict(px, py, yaw)
-        if yaw is not None:
-            self._prev_ack_yaw = yaw
+        self._dyaw = abs(yaw - self._prev_ack_yaw) if self._prev_ack_yaw is not None else 0.0
+        self._prev_ack_yaw = yaw
         if not correct:
             return
         sin_us = getattr(C, "US_DESDE_TOF", False)
@@ -520,6 +539,9 @@ class Localizer:
                 sig += float(getattr(C, "LOC_TOF_FAR_SIGMA_PER_MM", 0.0)) * (z - float(far0))
             R = sig * sig
             nu = z - zh
+            if kind == "tof" and self._turn_reject(nu):
+                self._rej.pop(key, None)
+                continue
             obl_deg = getattr(C, "LOC_TOF_OBLIQUE_DEG", None)
             obl_nu = getattr(C, "LOC_TOF_OBLIQUE_MAX_NU_MM", None)
             if (kind == "tof" and obl_deg is not None and obl_nu is not None
