@@ -1391,6 +1391,16 @@ class RouteMode:
             prof = min(prof, int(C.ROUTE_L23_ENTRY_PWM))   # primer tramo de la vuelta 2 (tc=4): el carro aún llega desviado de la vuelta 1
         if prof is not None:
             self.rv = prof if self.rv is None else min(self.rv, prof)
+        if tcf is not None and tcf >= int(getattr(C, "ROUTE_FINAL_TC", 11)) and self.fixed:
+            entry_seat, entry_color = ("T1", "Green") if dm.direction == "CCW" else ("T2", "Red")
+            if conf.get((dm.parking, entry_seat)) == entry_color:
+                sx, sy = section_to_world(dm.parking, *SEATS[entry_seat])
+                section = RR._sec(dm.parking, dm.direction)
+                ahead = (sx - x) * section.f[0] + (sy - y) * section.f[1]
+                # El perfil de vueltas ya no manda al entrar al cajón.
+                # Frenar antes del ápice y mantener el tope hasta liberar la lata.
+                if -C.ROBOT_LENGTH_MM <= ahead <= 500.0 and math.hypot(sx - x, sy - y) <= 600.0:
+                    self.rv = 125 if self.rv is None else min(self.rv, 125)
         # ToF interior (isla): el perfil mira la ruta, no el cte. orillas219 iba a PWM 255
         # con dL=15 cm y rozó a 9 cm. Capar por el lateral del lado de la isla.
         tof_cm = getattr(C, "ROUTE_ISLAND_TOF_CM", None)

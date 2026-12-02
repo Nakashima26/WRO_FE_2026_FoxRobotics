@@ -5660,6 +5660,19 @@ bool rutaSteer(float &ruedaDeg) {
     }
   }
 #if FOX_TOF
+  if (turnsCompleted > 0 && turnsCompleted < 4 && estado == SIGUIENDO) {
+    // Al recuperar una recta, amortiguar el giro que ya acerca el carro a la isla.
+    const int inside = tofMm[direccionIzquierda ? 0 : 1];
+    const float spin = direccionIzquierda ? gyroRate : -gyroRate;
+    const int ahead = (j + 1) % rutaN, next = (rutaI + 1) % rutaN;
+    const float tx = rutaX[next] - rutaX[rutaI], ty = rutaY[next] - rutaY[rutaI];
+    const float ux = rutaX[ahead] - rutaX[j], uy = rutaY[ahead] - rutaY[j];
+    if (inside > 0 && inside < 400 && spin > 25.0f &&
+        tx * ux + ty * uy > 0.94f * hypotf(tx, ty) * hypotf(ux, uy)) {
+      const float damp = min((spin - 25.0f) * 0.12f, 9.0f);
+      ruedaDeg += direccionIzquierda ? damp : -damp;
+    }
+  }
   if (RUTA_REFLEJO_MM > 0.0f && estado != INICIO && estado != ESTACIONANDO && fabsf(encVelMmS) > 150.0f) {
     const int l = tofMm[0], r = tofMm[1];
     float c = 0.0f;
