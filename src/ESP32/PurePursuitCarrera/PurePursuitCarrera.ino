@@ -4238,6 +4238,8 @@ PARK_AJ long  PARK_M2_PARED_MS        = 4000;     // tope de tiempo de la fase 4
 PARK_AJ float PARK_M2_PARED_ANG_DEG   = 12.0f;    // |rumbo| para entregar a la reversa pasado pka+400
 PARK_AJ float PARK_M2_PARED_ANG_REL_MM = 400.0f;  // ...desde rel > esto (antes, PARK_GEOM_ANG_DEG como siempre)
 PARK_AJ float PARK_M2_PARED_EXT_MAX_CM = 90.0f;   // entrada del avance M2 hasta esta ext (antes 60)
+PARK_AJ float PARK_M2_PARED_OBJ_CM     = 30.0f;    // M2 fase 45: se acerca/aleja a esta ext antes de la reversa (orillas688: 20-23 rozó la madera)
+PARK_AJ float PARK_M2_PARED_OBJ_TOL_CM = 4.0f;     // |ext - OBJ| para entregar a la reversa
 static void parkM2Detener(const char *motivo) {
   parkPEvf("M2 REV sin entrega: %s", motivo);
   Serial.print("PARK M2 REV sin entrega: "); Serial.println(motivo);
@@ -9588,23 +9590,23 @@ void loop() {
 
       // Fase 45: acerca hacia la pared exterior y vuelve al rumbo del carril.
       if (parkFase == 45) {
-        const float errorCm = rutaExtTapeteCm() - PARK_PARED_CM;
+        const float errorCm = rutaExtTapeteCm() - (parkM2ReversaActiva ? PARK_M2_PARED_OBJ_CM : PARK_PARED_CM);
         const float rumbo = rutaErrCarrilDeg();
         const bool m2Pared = PARK_M2_PARED_AVANZA && parkM2ReversaActiva;
         const bool m2Lejos = m2Pared && alongSalidaMm() > rutaPka + PARK_M2_PARED_ANG_REL_MM;   // ya pasó el corte viejo: entrega solo derecho
-        const bool alineado = fabsf(errorCm) <= 10.0f && fabsf(rumbo) <= (m2Lejos ? PARK_M2_PARED_ANG_DEG : PARK_GEOM_ANG_DEG);
+        const bool alineado = fabsf(errorCm) <= (parkM2ReversaActiva ? PARK_M2_PARED_OBJ_TOL_CM : 10.0f) && fabsf(rumbo) <= (m2Lejos ? PARK_M2_PARED_ANG_DEG : PARK_GEOM_ANG_DEG);
         const bool pasado = alongSalidaMm() >= rutaPka + 120.0f;
         if (parkM2ReversaActiva && (millis() - parkFaseMs > (m2Pared ? (unsigned long)PARK_M2_PARED_MS : 3000UL)
                                     || alongSalidaMm() > rutaPka + (m2Pared ? PARK_M2_PARED_MAX_MM : 400.0f)
             || (distF_filtrada > 0 && distF_filtrada <= PARK_UTURN_DF_FORZAR_CM))) {
           // 12-01 barrido: parar aquí dejaba el carro quieto sin ver la 2a madera (sin hug llega lejos de la pared).
           // Fallback: frena y busca la madera en reversa desde donde esté (la fase 42 se endereza al carril).
-          parkPEvf("M2 REV entrega forzada ext%.0f err%.1f", errorCm + PARK_PARED_CM, rumbo);
+          parkPEvf("M2 REV entrega forzada ext%.0f err%.1f", rutaExtTapeteCm(), rumbo);
           Serial.println("PARK M2 REV: sin alinear -> frena y busca la madera en reversa");
           parkFase = 44; parkFaseMs = millis(); parkOdom0 = odomMm;
         } else if (alineado && (!parkM2ReversaActiva || pasado)) {
           parkFase = 44; parkFaseMs = millis(); parkOdom0 = odomMm;
-          Serial.print("PARK GEOM ROJO: alineado, ext="); Serial.println(errorCm + PARK_PARED_CM, 1);
+          Serial.print("PARK GEOM ROJO: alineado, ext="); Serial.println(rutaExtTapeteCm(), 1);
         } else if (millis() - parkFaseMs > 3000UL || alongSalidaMm() > 1100.0f
                    || (distF_filtrada > 0 && distF_filtrada <= PARK_UTURN_DF_FORZAR_CM)) {
           parkGeomModo = false;
