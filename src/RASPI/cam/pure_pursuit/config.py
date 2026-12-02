@@ -1499,6 +1499,7 @@ ROUTE_EXIT_UNSEEN_PWM = None  # recta de salida del cajón (tc=0): tope cerca de
 ROUTE_UNSEEN_PWM = None  # tope cerca de un asiento sin ver (None = ROUTE_SLOW_PWM)
 ROUTE_LATE_CONF_MM = None   # vuelta 1: asiento confirmado (o cambiado) a menos de esto de la cámara = tarde (orillas545)
 ROUTE_LATE_CONF_PWM = None  # tope de PWM hasta pasar un asiento confirmado tarde
+ROUTE_PARK_EXIT_SIGN_PWM = 170  # tc 0: tope hasta pasar la señal de la recta del cajón (739-747 la esquivaba a 0.8-1.0 m/s, 47-99 mm). None = sin tope
 ROUTE_LATE_CONF_RELEASE = False  # suelta ese tope cuando el ESP ya sigue la ruta nueva y libra la señal (holgura + |cte|)
 # Vuelta 1: tope si la ruta pasa por el lado de la pared de un asiento exterior sin ver
 # (dentro de ROUTE_SLOWDOWN_MM). None = apagado.

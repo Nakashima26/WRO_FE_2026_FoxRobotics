@@ -1300,6 +1300,22 @@ class RouteMode:
                 late = [k for k in late if not self._late_clear(k)]
             if late_pwm is not None and late:
                 self.rv = int(late_pwm) if self.rv is None else min(self.rv, int(late_pwm))
+            exit_pwm = getattr(C, "ROUTE_PARK_EXIT_SIGN_PWM", None)
+            if exit_pwm is not None and float(getattr(self, "_tc_max", 0) or 0) < 1:
+                # orillas739-747: la señal de la recta del cajón se ve desde 0.5 s pero entra a la ruta al fijar el
+                # cajón (2.2-4.0 s), ~1 s antes de pasarla; ya suelto el tope ciego el carro llegaba a 0.8-1.0 m/s
+                # y la esquivaba a 47-99 mm. Tope hasta que la cámara la deja atrás.
+                hr = math.radians(hd)
+                fx, fy = math.sin(hr), math.cos(hr)
+                cam = float(getattr(C, "CAMERA_FWD_MM", 140.0))
+                cx, cy = x + fx * cam, y + fy * cam
+                for (sec, seat), _col in conf.items():
+                    if sec != dm.parking:
+                        continue
+                    sx, sy = section_to_world(sec, *SEATS[seat])
+                    if (sx - cx) * fx + (sy - cy) * fy > -100.0:
+                        self.rv = int(exit_pwm) if self.rv is None else min(self.rv, int(exit_pwm))
+                        break
         else:
             # Sin el avance: lento. Con el frontal lejos de la pared del fondo
             # (dF >= 100 cm, sin eco = 200) el perfil manda; al verla, tope ciego.
