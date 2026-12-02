@@ -13,7 +13,7 @@
  *   a / d -> -1 / +1 grado
  *   z / c -> -5 / +5 grados
  *
- * Arranca en 90. Para ver si está recto: mira las llantas desde arriba contra
+ * Arranca en 81 (centroServo actual). Para ver si está recto: mira las llantas desde arriba contra
  * una regla o una línea del piso, o empuja el carro 1-2 m y fíjate si se va
  * de lado.
  */
@@ -26,7 +26,7 @@ const int PWMA = 23;
 const int A1   = 18;
 const int A2   = 19;
 
-int angulo = 90;
+int angulo = 81;   // centro actual (servo nuevo 2026-12-01)
 
 void escribirServo(int a) {
   a = constrain(a, 0, 180);
