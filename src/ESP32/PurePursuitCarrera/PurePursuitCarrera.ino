@@ -5571,6 +5571,27 @@ void rutaLogDiag(char modo, float rueda, float panic, int servo) {
 
 // Pure pursuit sobre la ruta (modo RUTA) con la pose del eje trasero.
 // Devuelve false si no aplica. ruedaDeg: + = derecha.
+// Cambio de quién gira (P = rueda de la Pi con la ruta nueva subiendo, E = pure pursuit del ESP). orillas723-728
+// (log RL): 14-16 cambios por corrida y cada uno saltaba el servo 60-80 unidades de golpe (728 t=4.4: 62->122,
+// t=6.9: 83->17). Al cambiar de modo, la diferencia de rueda se reparte linealmente en RUTA_MODO_MEZCLA_MS.
+const unsigned long RUTA_MODO_MEZCLA_MS = 150;   // 0 = salto directo (como antes)
+float rutaMezclaModo(char modo, float rueda) {
+  static char modoAnt = 0;
+  static float salidaAnt = 0.0f, offset = 0.0f;
+  static unsigned long tAnt = 0, t0 = 0;
+  const unsigned long ahora = millis();
+  if (RUTA_MODO_MEZCLA_MS == 0) return rueda;
+  if (modoAnt != 0 && modo != modoAnt && ahora - tAnt < 200) {   // cambio en marcha (no al reanudar la ruta)
+    offset = salidaAnt - rueda;
+    t0 = ahora;
+  }
+  const unsigned long dt = ahora - t0;
+  const float k = dt < RUTA_MODO_MEZCLA_MS ? 1.0f - (float)dt / RUTA_MODO_MEZCLA_MS : 0.0f;
+  const float out = rueda + offset * k;
+  modoAnt = modo; salidaAnt = out; tAnt = ahora;
+  return out;
+}
+
 bool rutaSteer(float &ruedaDeg) {
   if (!piRuta || rutaN < 10 || !rutaTfOk) return false;
   float x, y;
@@ -6476,9 +6497,10 @@ void controlPID(long distL, long distR) {
     float ruedaDeg;
     if (piSteerPi && piRuta && !rutaSola) {
       // ps=1 (ruta nueva subiendo): rueda que calculó la Pi con la ruta nueva, mismo mapeo que la ruta.
-      int servoAngle = constrain(rutaServo(piWheelDeg) + (int)wallPanic, SERVO_MIN_DEG, SERVO_MAX_DEG);
+      const float ruedaPi = rutaMezclaModo('P', piWheelDeg);
+      int servoAngle = constrain(rutaServo(ruedaPi) + (int)wallPanic, SERVO_MIN_DEG, SERVO_MAX_DEG);
       escribirServo(servoAngle);
-      rutaLogDiag('P', piWheelDeg, wallPanic, servoAngle);
+      rutaLogDiag('P', ruedaPi, wallPanic, servoAngle);
       if (RUTA_PWM_MAX > 0 && rutaVel >= 0 && velocidadMotor >= MOTOR_MAX) {
         setMotorTope(rutaVel, min(RUTA_PWM_MAX, 255));
       } else {
@@ -6488,6 +6510,7 @@ void controlPID(long distL, long distR) {
       return;
     }
     if (rutaSteer(ruedaDeg)) {
+      ruedaDeg = rutaMezclaModo('E', ruedaDeg);
       int servoAngle = constrain(rutaServo(ruedaDeg) + (int)wallPanic, SERVO_MIN_DEG, SERVO_MAX_DEG);
       escribirServo(servoAngle);
       rutaLogDiag('E', ruedaDeg, wallPanic, servoAngle);
