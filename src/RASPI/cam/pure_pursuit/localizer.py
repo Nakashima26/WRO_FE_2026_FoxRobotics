@@ -184,7 +184,7 @@ class Localizer:
             fast = self._dyaw > float(ystep)   # antes comparaba contra el yaw de este mismo ACK (siempre 0)
         return corner or fast
 
-    def _turn_reject(self, nu: float) -> bool:
+    def _turn_reject(self, nu: float, cosi: float | None = None) -> bool:
         """orillas723/724: en giro rápido (~15°/ACK) el ToF lateral a la pared/isla/bloque lee 90-130 mm
         distinto de lo esperado (eco oblicuo + retraso de la lectura) y la corrección movía la pose 80-110 mm
         a media esquina: el PP volteaba el volante y se iba a la pared. La corrida limpia (725) no tuvo
@@ -192,6 +192,11 @@ class Localizer:
         ystep = getattr(C, "LOC_TURN_YAW_DEG", None)
         cap = getattr(C, "LOC_TURN_MAX_INNOV_MM", None)
         if ystep is None or cap is None or self._dyaw <= float(ystep) or abs(nu) <= float(cap):
+            return False
+        # orillas728-732: saliendo de la esquina el ToF casi perpendicular a la isla (cos >= 0.97) decía la verdad
+        # (carro ~90 mm más afuera, hacia el verde T1) y llegaba tarde. Las malas de 723/724 eran oblicuas (cos <= 0.96).
+        cos_ok = getattr(C, "LOC_TURN_COS_OK", None)
+        if cosi is not None and cos_ok is not None and cosi >= float(cos_ok):
             return False
         self.n_rej += 1
         return True
@@ -539,7 +544,7 @@ class Localizer:
                 sig += float(getattr(C, "LOC_TOF_FAR_SIGMA_PER_MM", 0.0)) * (z - float(far0))
             R = sig * sig
             nu = z - zh
-            if kind == "tof" and self._turn_reject(nu):
+            if kind == "tof" and self._turn_reject(nu, cosi):
                 self._rej.pop(key, None)
                 continue
             obl_deg = getattr(C, "LOC_TOF_OBLIQUE_DEG", None)
