@@ -2191,9 +2191,9 @@ void parkPEvf(const char *fmt, ...);   // PEV con motivo formateado (definido ju
 // Margen longitudinal del eco respecto a la segunda madera al recuperar sin M1.
 PARK_AJ float PARK_CT_M2_ECO_ANTES_MM = 145.0f;
 // Busqueda M2 en reversa (fase 42): orillas565/566 la madera 2 real caia ~170-200 mm detras de rutaPka; con 145/300 se paraba encima de ella.
-PARK_AJ float PARK_M2_REV_ECO_ANTES_MM = 300.0f;   // eco aceptado hasta esto detras de rutaPka
-PARK_AJ float PARK_M2_REV_LIMITE_MM   = 450.0f;   // corta la busqueda a rel < -esto
-PARK_AJ float PARK_M2_REV_MAPA_MM     = 420.0f;   // (692: con 200 entró en rel-211 sin ver la madera, que estaba más atrás) sin eco hasta rel < -esto: estaciona con la madera del mapa (pka), como el parking normal (orillas688); 0 = apagado
+PARK_AJ float PARK_M2_REV_ECO_ANTES_MM = 550.0f;  // 698 CW la vio en rel-333 (eco-210), 699 CCW en rel~-430 (eco~-315): antes 300   // eco aceptado hasta esto detras de rutaPka
+PARK_AJ float PARK_M2_REV_LIMITE_MM   = 650.0f;   // corta la busqueda a rel < -esto
+PARK_AJ float PARK_M2_REV_MAPA_MM     = 600.0f;   // (692: con 200 entró en rel-211 sin ver la madera, que estaba más atrás) sin eco hasta rel < -esto: estaciona con la madera del mapa (pka), como el parking normal (orillas688); 0 = apagado
 PARK_AJ float PARK_M2_REV_MAPA_DET_MM = -143.0f;  // rel donde el ToF ve la madera en reversa (gemelo p30: mediana -143, rango -187..-86)
 bool parkGMaderas(float r, float od, bool paralelo, float rel, float paredRef, float err, bool paredIzquierda) {
   static float odRech = -1e9f;
