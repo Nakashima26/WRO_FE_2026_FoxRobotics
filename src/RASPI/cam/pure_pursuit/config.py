@@ -1947,6 +1947,7 @@ VISION_SMALL_FAR_NORMAL = False   # opt-in (con SURPRISE_FAR_NORMAL_MAX_MM): blo
 SURPRISE_LOG_WAIT = False   # [SURPRISE] espera: lata vista a <= 2.2 m que el intérprete todavía no suelta, con altura y votos
 SURPRISE_DEFER_AMBIGUOUS_TALL = False
 SURPRISE_TALL_NEAR_MM = 800.0   # pie: más cerca, una lata leída 125-150 es la de 150 (cima subestimada de cerca, orillas604); más lejos ±tolerancia
+SURPRISE_CLEAN_SPECIAL_EARLY = False   # confirma especiales cercanos con una racha limpia, aunque el pie se aleje
 SURPRISE_START_APPROACH_MM = 0.0   # acercamiento exigido en el arranque
 SURPRISE_SIDE_CLIP_SMALL = False   # opt-in: caja cortada solo de lado (cima y pie enteros) que mide 50 cuenta como chico y publica su pie (orillas558/561/562)
 SURPRISE_SMALL_HW_MAX = 1.3   # alto/ancho del bbox: el chico (50) ~0.8-1.1 en la orilla y de frente; el normal (100) >=1.4

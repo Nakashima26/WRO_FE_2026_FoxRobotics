@@ -382,6 +382,34 @@ def test_sin_piso_frames_keep_vote_run_when_tolerated(monkeypatch, tol, confirme
 
 
 
+@pytest.mark.parametrize("enabled,height,feet,support,expected", [
+    (False, 50, [453, 462, 472], [True, True, True], None),
+    (True, 50, [453, 462, 472], [True, True, True], 50),
+    (True, 150, [453, 462, 472], [True, True, True], 150),
+    (True, 50, [453, 462, 472, 478], [True, True, False, True], None),
+    (True, 50, [540, 545, 550], [True, True, True], None),
+    (True, 57, [453, 462, 472], [True, True, True], None),
+])
+def test_clean_special_votes_can_confirm_before_approach(monkeypatch, enabled, height, feet, support, expected):
+    from types import SimpleNamespace
+
+    from pure_pursuit import surprise
+    monkeypatch.setattr(C, "SURPRISE_CLEAN_SPECIAL_EARLY", enabled)
+    monkeypatch.setattr(C, "SURPRISE_CONFIRM_FRAMES", 3)
+    monkeypatch.setattr(C, "SURPRISE_SIN_PISO_TOL", 2)
+    monkeypatch.setattr(surprise, "estimate_height", lambda *a, **k: height)
+    bev = SimpleNamespace(cam_to_bev=lambda x, y: (x, foot_y))
+    image = np.zeros((480, 640, 3), dtype=np.uint8)
+    interpreter = SurpriseInterpreter()
+    support = iter(support)
+    monkeypatch.setattr(surprise, "ground_visible", lambda image, box: next(support))
+    for foot in feet:
+        foot_y = C.ROBOT_BEV_Y - foot / C.MM_PER_PX
+        logical = interpreter.interpret({"Green": [(300, 300, 40, 40)]}, bev, image.shape, image=image)
+    assert interpreter.observations[-1]["confirmed_mm"] == expected
+    assert bool(logical.get("Red")) == (expected is not None)
+
+
 def test_track_gate_is_bounded_by_car_motion():
     # orillas442: la compuerta abierta crece solo hasta lo que se movió el carro + holgura, nunca 400 mm fijos.
     from pure_pursuit.surprise import _track_gate
