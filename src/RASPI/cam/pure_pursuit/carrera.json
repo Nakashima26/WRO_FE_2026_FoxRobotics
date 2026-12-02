@@ -232,5 +232,12 @@
  "_preset": "ruta_perfil",
  "ROUTE_FIX_SEAT_ODO_OVER_MM": 500,
  "ROUTE_FIX_BLUE_RANGE_MARGIN_MM": 600,
- "SURPRISE_HEIGHT_TOL_MM": 14.0
+ "SURPRISE_HEIGHT_TOL_MM": 14.0,
+ "ROUTE_L23_CORNER_SIGN": {
+  "pwm": 180,
+  "mm": 240.0,
+  "radius_mm": 340.0,
+  "inside_exit_only": true,
+  "exit_mm": 500.0
+ }
 }
