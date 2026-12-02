@@ -2047,3 +2047,10 @@ LOC_CAM_FWD_BIAS_K = 0.0
 LOC_CAM_ASSOC_MM = 200.0
 ROUTE_FIX_FRONT_SKIP_SIGN = False   # arranque: no usar el ToF frontal mientras la cámara ve una señal enfrente (758/761/764)
 ROUTE_FIX_FRONT_MIN_MM = None      # arranque: frontal más corto que esto se ignora aunque la cámara no haya ubicado la señal
+# Patinaje (localizer._slip_scale): avance con el volante girado sin que el rumbo cambie no cuenta (769/771).
+LOC_SLIP_ESTS = None           # estados del ESP donde se vigila, p. ej. ("I",); None = apagado
+LOC_SLIP_SERVO_CENTER = 85.0
+LOC_SLIP_WIN_MM = 80.0
+LOC_SLIP_MIN_EXP_DEG = 15.0
+LOC_SLIP_RATIO = 0.35
+LOC_SLIP_SETTLE_MM = 60.0     # tras un cambio grande de servo, no vigilar estos mm

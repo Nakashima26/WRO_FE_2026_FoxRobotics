@@ -337,12 +337,66 @@ class Localizer:
                         (th - yaw) % 360.0)
         return float(self.x[0]), float(self.x[1]), math.degrees(self.x[2]) % 360.0
 
+    def _slip_scale(self, ds: float, dyaw: float) -> float:
+        """Llantas patinando: con el volante girado el rumbo TIENE que cambiar al avanzar (a tope R 134 mm:
+        ~0.43°/mm). orillas769/771: atorado contra la madera al salir del cajón, el odómetro sumó 418 mm con el
+        rumbo fijo (14°) y el frontal en 11 cm; el carro se creyó 42 cm adelante, giró antes y chocó.
+        Ventana de ~LOC_SLIP_WIN_MM: si el giro medido es < LOC_SLIP_RATIO del esperado, el avance no cuenta."""
+        ests = getattr(C, "LOC_SLIP_ESTS", None)
+        ack = getattr(self, "_slip_ack", "") or ""
+        m = re.search(r"(?:^|,)est=([A-Z])", ack)
+        if not ests or not m or m.group(1) not in ests or ds <= 0.0:
+            self._slip_win = []
+            return 1.0
+        srv = _ack_num(ack, "srv")
+        if srv is None:
+            return 1.0
+        # El srv es el mando: las llantas tardan ~0.1 s en llegar de tope a tope (770: 2.0-2.1 s parecía patinaje).
+        prev_srv = getattr(self, "_slip_srv", None)
+        self._slip_srv = srv
+        if prev_srv is not None and abs(srv - prev_srv) > 20.0:
+            self._slip_win = []
+            self._slip_settle = float(getattr(C, "LOC_SLIP_SETTLE_MM", 60.0))
+        settle = getattr(self, "_slip_settle", 0.0)
+        if settle > 0.0:
+            self._slip_settle = settle - ds
+            return 1.0
+        center = float(getattr(C, "LOC_SLIP_SERVO_CENTER", 85.0))
+        wheel = max(-1.0, min(1.0, (srv - center) / float(C.SERVO_FULL_LOCK_CMD_DEG))) * float(C.MAX_WHEEL_STEER_DEG)
+        exp = math.degrees(ds * math.tan(math.radians(abs(wheel))) / float(C.WHEELBASE_MM))
+        win = getattr(self, "_slip_win", [])
+        win.append((ds, dyaw, exp))
+        tot = 0.0
+        for i in range(len(win) - 1, -1, -1):
+            tot += win[i][0]
+            if tot >= float(getattr(C, "LOC_SLIP_WIN_MM", 80.0)):
+                win = win[i:]
+                break
+        self._slip_win = win
+        se = sum(w[2] for w in win)
+        so = sum(w[1] for w in win)
+        if se < float(getattr(C, "LOC_SLIP_MIN_EXP_DEG", 15.0)):
+            return 1.0
+        ratio = so / se
+        if ratio >= float(getattr(C, "LOC_SLIP_RATIO", 0.35)):
+            return 1.0
+        self.slip_mm = getattr(self, "slip_mm", 0.0) + ds * (1.0 - ratio)
+        n = getattr(self, "_slip_n", 0) + 1
+        self._slip_n = n
+        if n % 10 == 1:
+            print(f"[SLIP] patinando: giro {so:.1f}° de {se:.1f}° esperados en {tot:.0f} mm (srv {srv:.0f}); "
+                  f"descontados {self.slip_mm:.0f} mm", flush=True)
+        return max(0.0, ratio)
+
     def _predict(self, px, py, yaw):
         if self.odom is None:
             self.odom = (px, py, yaw)
             return
         p0x, p0y, y0 = self.odom
         dpx, dpy = px - p0x, py - p0y
+        k = self._slip_scale(math.hypot(dpx, dpy), abs((yaw - y0 + 180.0) % 360.0 - 180.0))
+        if k < 1.0:
+            dpx, dpy = dpx * k, dpy * k
         # incremento de odometría al tapete con la transformación actual
         th = self.x[2] + math.radians(y0)
         fx, fy = math.sin(th), math.cos(th)
@@ -491,6 +545,7 @@ class Localizer:
             return
         if self.odom is not None and (px, py, yaw) == self.odom:
             return                      # ACK repetido: nada nuevo
+        self._slip_ack = ack
         self._predict(px, py, yaw)
         self._dyaw = abs(yaw - self._prev_ack_yaw) if self._prev_ack_yaw is not None else 0.0
         self._prev_ack_yaw = yaw
