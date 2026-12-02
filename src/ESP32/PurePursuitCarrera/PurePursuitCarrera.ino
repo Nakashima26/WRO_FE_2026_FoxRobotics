@@ -2193,6 +2193,8 @@ PARK_AJ float PARK_CT_M2_ECO_ANTES_MM = 145.0f;
 // Busqueda M2 en reversa (fase 42): orillas565/566 la madera 2 real caia ~170-200 mm detras de rutaPka; con 145/300 se paraba encima de ella.
 PARK_AJ float PARK_M2_REV_ECO_ANTES_MM = 300.0f;   // eco aceptado hasta esto detras de rutaPka
 PARK_AJ float PARK_M2_REV_LIMITE_MM   = 450.0f;   // corta la busqueda a rel < -esto
+PARK_AJ float PARK_M2_REV_MAPA_MM     = 200.0f;   // sin eco hasta rel < -esto: estaciona con la madera del mapa (pka), como el parking normal (orillas688); 0 = apagado
+PARK_AJ float PARK_M2_REV_MAPA_DET_MM = -143.0f;  // rel donde el ToF ve la madera en reversa (gemelo p30: mediana -143, rango -187..-86)
 bool parkGMaderas(float r, float od, bool paralelo, float rel, float paredRef, float err, bool paredIzquierda) {
   static float odRech = -1e9f;
   if (!paralelo) {
@@ -9715,6 +9717,16 @@ void loop() {
           const float rel = alongSalidaMm() - rutaPka;
           const int side = parkParedEsIzquierda ? 0 : 1;
           const unsigned long muestra = PARK_S_TOFT(side);
+          if (PARK_M2_REV_MAPA_MM > 0.0f && rel < -PARK_M2_REV_MAPA_MM && fabsf(rutaErrCarrilDeg()) <= 25.0f) {
+            // Sin eco: la madera está donde dice el mapa. Arranca el replay como si la hubiera visto en DET_MM,
+            // con los mm ya retrocedidos de más (D) para que fase 70 los integre igual que tras una detección.
+            const float D = PARK_M2_REV_MAPA_DET_MM - rel;
+            Serial.print("PARK M2 REV madera por mapa rel="); Serial.println(rel, 0);
+            parkPEvf("M2 mapa reversa rel%d", (int)rel);
+            parkM2ReversaActiva = false;
+            iniciarParkGuiadoEnMadera2();
+            parkPOd = odomMmF + D; parkROd0 = odomMmF + D - PARK_G_REV_EDGE_MM; parkPX = PARK_G_REV_EDGE_MM;
+          } else
           if (rel < -PARK_M2_REV_LIMITE_MM || millis() - parkFaseMs > (unsigned long)PARK_GEOM_BUSCA_MS
               || (tofMm[2] > 0 && tofMm[2] <= PARK_R_SEGURO_MM && millis() - PARK_S_TOFT(2) <= 80UL)) {
             parkM2Detener("limite de busqueda");
