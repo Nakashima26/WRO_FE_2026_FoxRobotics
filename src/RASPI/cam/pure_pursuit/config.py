@@ -180,6 +180,7 @@ LOC_SIGN_TURN_YAW_DEG = None        # |Δyaw| por ACK que cuenta como giro (típ
 # corrección > 47 mm en giro. Con |Δyaw| > LOC_TURN_YAW_DEG por ACK (10 Hz) se tiran las de |nu| > LOC_TURN_MAX_INNOV_MM.
 LOC_TURN_YAW_DEG = 8.0
 LOC_TURN_MAX_INNOV_MM = 60.0
+LOC_TURN_RATE_DPS = None   # giro rápido por tasa (°/s, ventanas de 0.1 s) en vez de LOC_TURN_YAW_DEG por ACK (~60 ACK/s: 8°/ACK nunca pasaba)
 LOC_TURN_COS_OK = 0.97          # pared/isla casi de frente: la corrección sí entra en giro (salida de esquina hacia el verde T1)
 LOC_SIGN_MAX_INNOV_MM = 150.0   # eco de bloque: más que esto es otro objeto (724: z=42 esperado 262 -> pose +197)
 LOC_TOF_MAX_MM = {"tL": 650.0, "tR": 450.0, "tF": 400.0, "tB": 240.0}  # tF 240->400 (orillas404: tF 341 a la pared W = pose 11 cm atrás, descartado; giró tarde y pegó en la 1a madera)

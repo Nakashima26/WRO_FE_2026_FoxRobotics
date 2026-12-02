@@ -23,6 +23,7 @@ import functools
 import math
 import os
 import re
+import time
 
 import numpy as np
 
@@ -132,6 +133,8 @@ class Localizer:
         self._prev_z = {}
         self._prev_ack_yaw = None
         self._dyaw = 0.0                 # |Δyaw| (°) entre este ACK y el anterior (giro rápido)
+        self._yaw_rate = 0.0             # |°/s| medido en ventanas de >= 0.1 s (LOC_TURN_RATE_DPS)
+        self._rate_ref = None            # (t, yaw) del inicio de la ventana
         self.anchor_segs = None          # señales reales (DigitalMap.confirmed) como referencia del ToF lateral
         self._anchor_key = None
         self.n_sign = 0
@@ -181,7 +184,8 @@ class Localizer:
         yaw = _ack_num(ack, "yaw")
         fast = False
         if ystep is not None and yaw is not None:
-            fast = self._dyaw > float(ystep)   # antes comparaba contra el yaw de este mismo ACK (siempre 0)
+            rate = getattr(C, "LOC_TURN_RATE_DPS", None)
+            fast = self._yaw_rate > float(rate) if rate is not None else self._dyaw > float(ystep)
         return corner or fast
 
     def _turn_reject(self, nu: float, cosi: float | None = None) -> bool:
@@ -191,7 +195,9 @@ class Localizer:
         ninguna corrección > 47 mm en giro rápido."""
         ystep = getattr(C, "LOC_TURN_YAW_DEG", None)
         cap = getattr(C, "LOC_TURN_MAX_INNOV_MM", None)
-        if ystep is None or cap is None or self._dyaw <= float(ystep) or abs(nu) <= float(cap):
+        rate = getattr(C, "LOC_TURN_RATE_DPS", None)
+        turning = self._yaw_rate > float(rate) if rate is not None else (ystep is not None and self._dyaw > float(ystep))
+        if cap is None or not turning or abs(nu) <= float(cap):
             return False
         # orillas728-732: saliendo de la esquina el ToF casi perpendicular a la isla (cos >= 0.97) decía la verdad
         # (carro ~90 mm más afuera, hacia el verde T1) y llegaba tarde. Las malas de 723/724 eran oblicuas (cos <= 0.96).
@@ -437,6 +443,15 @@ class Localizer:
         self._predict(px, py, yaw)
         self._dyaw = abs(yaw - self._prev_ack_yaw) if self._prev_ack_yaw is not None else 0.0
         self._prev_ack_yaw = yaw
+        # orillas756: llegan ~60 ACK/s, a 120 °/s son 2° por ACK y la compuerta de 8°/ACK nunca se abrió (corrección de
+        # 88 mm a media esquina E->N, el PP volteó a la derecha y se fue a la pared). Tasa por tiempo, no por ACK.
+        now = time.monotonic()
+        if self._rate_ref is None:
+            self._rate_ref = (now, yaw)
+        elif now - self._rate_ref[0] >= 0.1:
+            d = abs((yaw - self._rate_ref[1] + 180.0) % 360.0 - 180.0)
+            self._yaw_rate = d / (now - self._rate_ref[0]) if now - self._rate_ref[0] < 0.5 else 0.0
+            self._rate_ref = (now, yaw)
         if not correct:
             return
         sin_us = getattr(C, "US_DESDE_TOF", False)
