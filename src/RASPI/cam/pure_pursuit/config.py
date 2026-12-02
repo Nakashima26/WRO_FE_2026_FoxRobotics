@@ -1506,6 +1506,14 @@ ROUTE_LATE_CONF_RELEASE = False  # suelta ese tope cuando el ESP ya sigue la rut
 ROUTE_FAR_MM = None        # carro a más de esto de la ruta vigente (Pi) = lejos: tope ROUTE_FAR_PWM hasta bajar de ROUTE_FAR_RELEASE_MM (orillas748)
 ROUTE_FAR_RELEASE_MM = 100.0
 ROUTE_FAR_PWM = None
+# Corrección fuerte: la rueda de la Pi se aparta de la que pide la curvatura de la ruta (rumbo/cte por un replan o
+# un salto de pose) más de ROUTE_CORR_EXCESS_DEG -> tope ROUTE_CORR_PWM; se suelta ROUTE_CORR_HOLD_S después.
+# orillas774: N/T2R confirmado a ~900 mm con el carro ya doblando a la izquierda (ruta vieja); ruta nueva recta por
+# fuera, la rueda pidió +23..+31° con el tope de "sin ver" ya suelto, aceleró 0.76->0.94 m/s, derrapó 0.3 s
+# (volante a tope y siguió girando a la izquierda), agarró de golpe y se fue a la pared N a 1.07 m/s.
+ROUTE_CORR_EXCESS_DEG = None
+ROUTE_CORR_PWM = 150
+ROUTE_CORR_HOLD_S = 0.6
 ROUTE_TF_RAMP_MM_S = None   # correcciones de pose al ESP en rampa (mm/s); None = de golpe (orillas750-757 recta N vuelta 3)
 ROUTE_TF_RAMP_DEG_S = 10.0
 ROUTE_TF_RAMP_MAX_MM = 400.0

@@ -1337,6 +1337,7 @@ class RouteMode:
                         self.rv = int(exit_pwm) if self.rv is None else min(self.rv, int(exit_pwm))
                         break
             self._far_route_cap(x, y, ack_est)
+            self._corr_cap(x - ds * ax, y - ds * ay, hd, wheel, ack_est, tcf)
         else:
             # Sin el avance: lento. Con el frontal lejos de la pared del fondo
             # (dF >= 100 cm, sin eco = 200) el perfil manda; al verla, tope ciego.
@@ -2928,6 +2929,36 @@ class RouteMode:
                 print(f"[ROUTE] alcanzó la ruta: {now - on[0]:.2f} s, máx {on[2]:.0f} mm", flush=True)
                 self._far_on = on = None
         pwm = getattr(C, "ROUTE_FAR_PWM", None)
+        if on is not None and pwm is not None:
+            self.rv = int(pwm) if self.rv is None else min(self.rv, int(pwm))
+
+    def _corr_cap(self, x, y, hd, wheel, est, tc) -> None:
+        """Tope mientras la rueda corrige fuerte: |rueda - rueda de la curvatura de la ruta| > ROUTE_CORR_EXCESS_DEG.
+        La curvatura se promedia entre el punto más cercano y el de mira. Se sostiene ROUTE_CORR_HOLD_S (orillas774)."""
+        exc = getattr(C, "ROUTE_CORR_EXCESS_DEG", None)
+        r = self.route
+        if exc is None or r is None or self.follower is None or est != "S" or tc is None or float(tc) < 1.0:
+            self._corr_on = None
+            return
+        n = len(r.x)
+        step = r.length_mm / n
+        i = max(self.follower.i, 0)
+        idx = (i + np.arange(int(round(self.follower.L / step)) + 1)) % n
+        w_route = math.degrees(math.atan(float(C.WHEELBASE_MM) * float(np.mean(r.kappa[idx]))))
+        e = abs(float(wheel) - w_route)
+        now = time.monotonic()
+        on = getattr(self, "_corr_on", None)
+        if e > float(exc):
+            if on is None:
+                print(f"[ROUTE] corrección fuerte: rueda {wheel:+.0f}° vs ruta {w_route:+.0f}° (cte {self.follower.cte:+.0f}) "
+                      f"en tc {tc:.0f}, tope {getattr(C, 'ROUTE_CORR_PWM', None)}", flush=True)
+                on = self._corr_on = [now, now, e]
+            on[1] = now
+            on[2] = max(on[2], e)
+        elif on is not None and now - on[1] > float(getattr(C, "ROUTE_CORR_HOLD_S", 0.6)):
+            print(f"[ROUTE] corrección terminada: {now - on[0]:.2f} s, máx {on[2]:.0f}°", flush=True)
+            self._corr_on = on = None
+        pwm = getattr(C, "ROUTE_CORR_PWM", None)
         if on is not None and pwm is not None:
             self.rv = int(pwm) if self.rv is None else min(self.rv, int(pwm))
 
