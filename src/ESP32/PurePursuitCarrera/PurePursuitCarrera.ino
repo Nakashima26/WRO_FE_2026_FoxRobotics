@@ -228,7 +228,7 @@ const float RUEDA_POR_TICK_IZQ = 0.588f;
 // Tope simétrico por si acaso (usuario 2026-10-22): R 134 mm a los dos lados = atan(113/134).
 // Debe coincidir con config.MAX_WHEEL_STEER_DEG y KAPPA_MAX de route_planner.py.
 const float RUEDA_TOPE_DEG     = 53.0f;
-const float RUTA_CENTRO_SERVO  = 86.0f;   // 2026-12-02: 83.5 -> 86. Giro 0 (rumbo en ventanas de 1 s vs servo con 120 ms de retraso) en 748-753: 88.4/86.7/87.9/86.6/85.6, todas 86.9; Jesse estimaba 85. 2026-12-01 servo nuevo: 80.5 -> 83.5. Ajuste comando vs giro BNO/odometría en ruta (688-702 vs 560-680, misma dirección): el nuevo traía ~3 unidades más de sesgo a la derecha; retraso y ganancia iguales al viejo. Antes 80.5 (+6 como centroServo 75->81). Antes 74.5: centro del ajuste a 5 vueltas (twin steering.servo_center_deg)
+const float RUTA_CENTRO_SERVO  = 85.0f;   // 2026-12-02: 86 -> 85 (754 con 86 midió 84; 748-754 dan 84-88, combinado ~85 = lo de Jesse). Antes 83.5 -> 86. Giro 0 (rumbo en ventanas de 1 s vs servo con 120 ms de retraso) en 748-753: 88.4/86.7/87.9/86.6/85.6, todas 86.9; Jesse estimaba 85. 2026-12-01 servo nuevo: 80.5 -> 83.5. Ajuste comando vs giro BNO/odometría en ruta (688-702 vs 560-680, misma dirección): el nuevo traía ~3 unidades más de sesgo a la derecha; retraso y ganancia iguales al viejo. Antes 80.5 (+6 como centroServo 75->81). Antes 74.5: centro del ajuste a 5 vueltas (twin steering.servo_center_deg)
 
 // ── Integración Pi → ESP32 ───────────────────────────────────────────────────
 float obsBiasNorm  = 0.0;     // obs  [-1, 1] del mensaje V2
