@@ -1194,7 +1194,18 @@ class RouteMode:
                    and self._row_ghost_outward(self._conf_prev, conf, pose))
         key = (dm.direction, dm.parking, self.park_w, self.shift,
                tuple(sorted(plan_seats.items())), tuple(sorted(plan_unknown)), extra_key, hug)
+        old = self.key
+        if (getattr(C, "ROUTE_SKIP_UNKNOWN_SHRINK", False) and old is not None and self.fixed
+                and self.route is not None and key != old and key[:4] == old[:4] and key[4] == old[4]
+                and key[6:] == old[6:] and set(key[5]) < set(old[5])):
+            # orillas738/739: plan#6, #7, #10 salían con las mismas señales; solo cambiaba que un asiento desconocido
+            # se vio vacío. La ruta vigente ya lo rodeaba (más conservadora): no se recalcula ni se pasa el volante a la Pi.
+            key = old
         if key != self.key and key != self._job_key and key != getattr(self, "_rejected_key", None):
+            if old is not None and len(old) == len(key):
+                parts = ("dir", "park", "park_w", "shift", "señales", "desconocidos", "extra", "hug")
+                why = [p for p, a, b in zip(parts, old, key) if a != b]
+                print(f"[ROUTE] replan por: {' '.join(why)}", flush=True)
             # Continuidad: la ruta nueva empata EXACTO con la anterior en las
             # estaciones de adelante del carro (por ahí va mientras sube al
             # ESP); el primer plan sale de la pose del carro con su rumbo. Con

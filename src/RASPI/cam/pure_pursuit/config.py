@@ -1514,6 +1514,7 @@ ROUTE_PROV_RULES = False
 ROUTE_HALF_SEEN = True
 SALIDA_UN_ASIENTO = False  # salida_cajon: un solo bin por lado en la ventana (orillas513)
 ROUTE_REPLAN_STALE_MAP = False  # reintento con asientos congelados contradictorios y tope al interrumpir una carga estrecha
+ROUTE_SKIP_UNKNOWN_SHRINK = True  # no recalcula si lo único nuevo es un asiento desconocido visto vacío (738/739: mismas señales, plan nuevo)
 ROUTE_CONF_GHOST_TC = 4   # vuelta 1 (tc < esto): la señal confirmada también esquiva la otra fila de su columna si la mediana lateral cae a <= ROUTE_CONF_GHOST_TOL_MM; None = apagado
 ROUTE_CONF_GHOST_TOL_MM = 150.0
 ROUTE_COLUMN_CONFLICT = False   # provisional/fantasma que contradice el color de la confirmada de su columna toma ese color (run 182)
