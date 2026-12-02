@@ -9613,8 +9613,8 @@ void loop() {
         } else if (alineado && (!parkM2ReversaActiva || pasado)) {
           parkFase = 44; parkFaseMs = millis(); parkOdom0 = odomMm;
           Serial.print("PARK GEOM ROJO: alineado, ext="); Serial.println(rutaExtTapeteCm(), 1);
-        } else if (millis() - parkFaseMs > 3000UL || alongSalidaMm() > 1100.0f
-                   || (distF_filtrada > 0 && distF_filtrada <= PARK_UTURN_DF_FORZAR_CM)) {
+        } else if (!parkM2ReversaActiva && (millis() - parkFaseMs > 3000UL || alongSalidaMm() > 1100.0f
+                   || (distF_filtrada > 0 && distF_filtrada <= PARK_UTURN_DF_FORZAR_CM))) {   // M2 tiene sus topes arriba
           parkGeomModo = false;
           parkRevCaeAU("acercamiento GEOM fuera de margen");
         } else {
