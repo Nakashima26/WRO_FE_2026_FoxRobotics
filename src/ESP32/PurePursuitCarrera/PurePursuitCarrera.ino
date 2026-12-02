@@ -5574,7 +5574,7 @@ void rutaLogDiag(char modo, float rueda, float panic, int servo) {
 // Cambio de quién gira (P = rueda de la Pi con la ruta nueva subiendo, E = pure pursuit del ESP). orillas723-728
 // (log RL): 14-16 cambios por corrida y cada uno saltaba el servo 60-80 unidades de golpe (728 t=4.4: 62->122,
 // t=6.9: 83->17). Al cambiar de modo, la diferencia de rueda se reparte linealmente en RUTA_MODO_MEZCLA_MS.
-const unsigned long RUTA_MODO_MEZCLA_MS = 150;   // 0 = salto directo (como antes)
+const unsigned long RUTA_MODO_MEZCLA_MS = 60;    // 0 = salto directo. 150 en 738 sostuvo +12° a la derecha 80 ms cuando el ESP ya pedía -22° y pegó en la pared N
 float rutaMezclaModo(char modo, float rueda) {
   static char modoAnt = 0;
   static float salidaAnt = 0.0f, offset = 0.0f;
