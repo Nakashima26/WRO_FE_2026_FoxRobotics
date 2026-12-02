@@ -2118,7 +2118,7 @@ const float PARK_S2_TH_POR_MM      = 0.33f;  // 52/2 real: grados por mm (46 en 
 int parkMandoLibre(int base, float rem, int dir, int tramo);
 PARK_AJ float PARK_R_T0_RODADA_MM = -10.0f;  // tramo 0 = 139 + 10 mm (antes 139 - 10). 473-488: la reversa contraria arranca 36-47 mm atras y queda a 20-30 grados; las buenas (476/481/486) arrancaron 10-35 mm atras
 PARK_AJ float PARK_R_T1_ANT_DEG = 2.0f;    // tramo 1 (rev a tope hacia la pared) corta a PARK_S_T1 - esto por BNO
-PARK_AJ float PARK_R_T1_MAX_MM  = 230.0f;  // tope del tramo 1
+PARK_AJ float PARK_R_T1_MAX_MM  = 330.0f;  // tope del tramo 1 (700 loseta: 230 mm solo giró 41° por patinaje; que corte el BNO, ToF ATRAS protege)
 PARK_AJ float PARK_R_RECTA_TB_MM = 170.0f;  // reversa recta hasta ToF trasero (inclinado ~65-70 apunta a la pared de AFUERA): 472 a 109 quedo tan hondo que al girar a la izq la llanta pego con la pared de afuera; 447 corto a 177 y fue la mejor
 // Separacion de la pared exterior al reversear (ToF lateral despues de la madera 2) -> compensacion.
 // 472-481: buena zona tR 276-325; 347-371 queda atras y roza enfrente; ~400 pega atras; ~260 pega afuera.
