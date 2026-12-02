@@ -4232,7 +4232,7 @@ static void parkIniciarGeom(float errorCarril, bool acercar) {
 const float PARK_M2_FORZADA_EXT_MAX_CM = 100.0f;   // sin entrada al carril: reversa forzada solo si la pared exterior está a <= esto
 // orillas680 (CW W@1000, llega a ext 59): el corte a pka+400 entregaba la reversa a 41 cm y 34° -> vio la madera a r393 y estacionó lejos.
 // Con esto la fase 45 de M2 sigue cerrando a la pared pasado pka+400 hasta ext y rumbo de reversa (675/644: ~30 cm, <10°), con topes.
-PARK_AJ bool  PARK_M2_PARED_AVANZA    = true;     // false = como antes (corte pka+400 / 3 s, entrada ext<=60)
+PARK_AJ bool  PARK_M2_PARED_AVANZA    = false;    // false = como antes (corte pka+400 / 3 s, entrada ext<=60)
 PARK_AJ float PARK_M2_PARED_MAX_MM    = 1000.0f;  // tope del avance: rel (along - pka)
 PARK_AJ long  PARK_M2_PARED_MS        = 4000;     // tope de tiempo de la fase 45 de M2
 PARK_AJ float PARK_M2_PARED_ANG_DEG   = 12.0f;    // |rumbo| para entregar a la reversa pasado pka+400
