@@ -16,6 +16,7 @@ _BUILD = _PKG / "_build"
 _REPO = Path(__file__).resolve().parents[6]
 _INO = Path(__file__).resolve().parents[5] / "ESP32" / "PurePursuit" / "PurePursuit.ino"
 _INO_GIT = "src/ESP32/PurePursuit/PurePursuit.ino"
+_INO_CARRERA = Path(__file__).resolve().parents[5] / "ESP32" / "PurePursuitCarrera" / "PurePursuitCarrera.ino"
 
 _SHIM_SOURCES = (
     _SIL / "sil_core.cpp",
@@ -50,6 +51,10 @@ def _apply_overrides(text: str, overrides: dict[str, str]) -> str:
 
 def load_ino_text(source: str = "worktree") -> str:
     """head = firmware en HEAD del repo; worktree = archivo local."""
+    if os.environ.get("TWIN_INO") == "carrera":
+        # El .ino que flashea el carro; su cabecera fija FOX_*/baudios que chocarían con los -D del gemelo.
+        text = _INO_CARRERA.read_text(encoding="utf-8")
+        return re.sub(r"(?m)^#define (?:FOX_ENCODER|FOX_TOF|PI_BAUD|USB_BAUD) .*\n", "", text, count=4)
     if source == "worktree":
         return _INO.read_text(encoding="utf-8")
     if source == "head":

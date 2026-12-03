@@ -27,7 +27,9 @@ def _prov(key: str, kind: Literal["medido", "supuesto"], note: str) -> None:
 
 @dataclass
 class VehicleParams:
-    length_mm: float = C.ROBOT_LENGTH_MM
+    # Largo solo del cuerpo del gemelo (huella/choques); la Pi sigue planeando con config.ROBOT_LENGTH_MM.
+    # TWIN_PARK_REAL=1: 180 mm (medido por el equipo 12-02); TWIN_BODY_LENGTH_MM lo sobreescribe.
+    length_mm: float = float(os.environ.get("TWIN_BODY_LENGTH_MM") or (180.0 if os.environ.get("TWIN_PARK_REAL") == "1" else C.ROBOT_LENGTH_MM))
     width_mm: float = C.ROBOT_WIDTH_MM
     wheelbase_mm: float = C.WHEELBASE_MM
     rear_overhang_mm: float = C.REAR_OVERHANG_MM
@@ -76,6 +78,9 @@ class SteeringParams:
     # Juego mecánico servo->ruedas (unidades de servo a cada lado): las llantas se quedan
     # atrás del cuerno del servo hasta que el juego se cierra (histéresis).
     backlash_deg: float = 1.5
+    # TWIN_REV_BACKLASH_DEG: juego (unidades de servo) en reversa/coast; la 70/2 real sigue girando 0.05 °/mm (antihorario,
+    # servo nuevo) / 0.025 (horario) tras el tope con el volante al centro, el twin 0.016/0.028 (1.5 de juego).
+    backlash_rev_deg: float = float(os.environ.get("TWIN_REV_BACKLASH_DEG") or 1.5)
     # Retraso de primer orden de las ruedas detrás del servo (s); 0 = sin retraso.
     # 2026-10-24: ajustado repitiendo los comandos de las 3 vueltas de referencia (rms del giro
     # por ventana de 0.5 s: 8° sin retraso -> 1.4° con 0.10 s; 0.06 o 0.14 dan ~3.4°).
@@ -292,6 +297,7 @@ class EncoderParams:
     slip_c_acc: float = 2e-5
     slip_c_acc_cap: float = 0.05
     slip_c_scrub: float = 0.02
+    slip_c_speed: float = 0.0  # multiplicador por velocidad absoluta de la rueda (mm/s)
 
     def __post_init__(self) -> None:
         _prov("encoder.counts_per_mm", "medido", "calib 2026-10-19 enc_runs (CalibFox x4): 5.45 cuentas/mm")
@@ -366,6 +372,11 @@ class ToFMount:
 class ToFParams:
     # ROI 8x8 en los 4 (firmware 0e8f889): cono ~13-14° total (NOTAS_TOF.md). Con ROI 16 eran 13.5.
     half_fov_deg: float = 7.0
+    # TWIN_TOF_ROI=1: semicampo según el ROI que fija el .ino (frontal 16, trasero 8, laterales 8 y 16 desde que
+    # empieza el parking, tofLatConoPark). ROI n -> atan(n/16 * tan(roi16_half_deg)); AN5191: 27° con ROI 16.
+    roi_fov: bool = os.environ.get("TWIN_TOF_ROI") == "1"
+    roi16_half_deg: float = float(os.environ.get("TWIN_TOF_ROI16_HALF_DEG") or 13.5)
+    park_roi_ids: tuple[int, ...] = (0, 1)
     ray_step_deg: float = 1.5
     # Pared negra visible a 80 cm en Short y a 150 cm en Long (calib 2026-10-21 tof); 250 era del VL53L0X.
     black_wall_max_mm: float = 1500.0
@@ -515,6 +526,25 @@ class TwinParams:
     tof: ToFParams = field(default_factory=ToFParams)
     camera: CameraParams = field(default_factory=CameraParams)
     timing: TimingParams = field(default_factory=TimingParams)
+
+    def __post_init__(self) -> None:
+        if os.environ.get("TWIN_CAL_1202") != "1":
+            return
+        from pathlib import Path
+        import json
+
+        profile = json.loads(Path(__file__).with_name("cal_1202.json").read_text())
+        # Ablación: TWIN_CAL_1202_ONLY / _SKIP = subcadenas de clave separadas por coma.
+        only = [x for x in os.environ.get("TWIN_CAL_1202_ONLY", "").split(",") if x]
+        skip = [x for x in os.environ.get("TWIN_CAL_1202_SKIP", "").split(",") if x]
+        for key, value in profile.items():
+            if (only and not any(x in key for x in only)) or any(x in key for x in skip):
+                continue
+            group, name = key.split(".")
+            if isinstance(value, list):
+                value = tuple(tuple(item) if isinstance(item, list) else item for item in value)
+            setattr(getattr(self, group), name, value)
+            _prov(key, "medido", "TWIN_CAL_1202=1: identificación en lazo abierto, servo nuevo sobre loseta")
 
     def describe(self) -> list[str]:
         """Líneas para imprimir al arrancar el twin (estilo INVENTED)."""

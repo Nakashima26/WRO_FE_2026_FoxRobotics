@@ -219,6 +219,11 @@ def _park_pink(frame_bgr):
         m   = cur if m is None else (m | cur)
     if m is None:
         return 0.0, None
+    return pink_ratio_mask(m, h, w, y0)
+
+
+def pink_ratio_mask(m, h, w, y0):
+    """(ratio, máscara del cuadro) desde la máscara magenta del ROI (m = filas y0:)."""
     ratio = float(np.count_nonzero(m)) / float(m.size)
     # La pared cubre todo el ancho; un signo rojo cercano no.
     cols = np.count_nonzero(m, axis=0) / float(m.shape[0])
@@ -1669,6 +1674,11 @@ class PPRuntime:
                     (10, frame.shape[0] - 14),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, col, 2)
 
+    def _pink(self, frame_bgr):
+        """_park_pink del cuadro, o el rosa que dio el oráculo del gemelo en este cuadro."""
+        o = getattr(self, "_oracle", None)
+        return o.pink if o is not None else _park_pink(frame_bgr)
+
     def _check_parking_search(self, frame_bgr, armed: bool):
         """Búsqueda activa del cajón magenta en la recta final (tc >= TURNS_PER_RACE del ESP)."""
         if not armed:
@@ -1678,7 +1688,7 @@ class PPRuntime:
         if self._park_state == 2:
             return  # ya disparó la orden de estacionamiento
 
-        ratio, mask = _park_pink(frame_bgr)
+        ratio, mask = self._pink(frame_bgr)
         if mask is not None and ratio >= 0.005:
             ys, xs = np.where(mask > 0)
             if xs.size > 150:
@@ -1749,7 +1759,9 @@ class PPRuntime:
         return ready_ack
 
     def process_frame(self, frame, now: float, armed: bool, need_bev_frame: bool = True,
-                      need_dig_map: bool = True) -> FrameResult:
+                      need_dig_map: bool = True, oracle=None) -> FrameResult:
+        # oracle: OracleFrame del gemelo (TWIN_ORACULO) en lugar de imagen; ver twin/oracle.py
+        self._oracle = oracle
         # FPS contador
         self._fps_count += 1
         if now - self._last_fps_time >= 1.0:
@@ -1776,17 +1788,20 @@ class PPRuntime:
         # Corrección de color por el piso ANTES de todo lo que usa
         # rangos HSV (conos, BEV/naranja/piso, rosa). Con la luz del
         # cuarto de pruebas las ganancias son ~1 y no cambia nada.
-        frame = self.color_corr.process(frame)
-        # detect_on dibuja sobre su propia copia; conserva este frame limpio
-        # para el grabber y la ROI de asiento.
-        if self.surprise is not None:
-            self.vision.small_object_filter = lambda box: small_object_ok(self.bev, box, frame.shape)
-        processed_frame, positions = self.vision.detect_on(frame)
-        self._cam_rec_step(frame, positions)   # cuadro limpio antes del HUD (REC_CAM_CLEAN)
+        if oracle is not None:
+            frame, processed_frame, positions = None, oracle.black, oracle.positions
+        else:
+            frame = self.color_corr.process(frame)
+            # detect_on dibuja sobre su propia copia; conserva este frame limpio
+            # para el grabber y la ROI de asiento.
+            if self.surprise is not None:
+                self.vision.small_object_filter = lambda box: small_object_ok(self.bev, box, frame.shape)
+            processed_frame, positions = self.vision.detect_on(frame)
+            self._cam_rec_step(frame, positions)   # cuadro limpio antes del HUD (REC_CAM_CLEAN)
         visible_positions = positions
         surprise_height_scale = {}
         if self.surprise is not None:
-            positions = self.surprise.interpret(positions, self.bev, frame.shape, self.digital, image=frame,
+            positions = self.surprise.interpret(positions, self.bev, frame.shape if frame is not None else oracle.shape, self.digital, image=frame,
                                                startup=getattr(getattr(self, "_rmode", None), "fixed", True) is False)
             if armed:
                 for observation in self.surprise.observations:
@@ -1807,12 +1822,12 @@ class PPRuntime:
         # ignora `obs` mientras dura su maniobra (PurePursuit.ino
         # `case INICIO`). El HUD se dibuja después, ver abajo.
         if not armed:
-            self._pink_samples.append(_park_pink(processed_frame)[0])
+            self._pink_samples.append(self._pink(processed_frame)[0])
             if len(self._pink_samples) > C.PARK_PINK_SAMPLES:
                 self._pink_samples.pop(0)
         elif self._inicio_estacionamiento is None:
             if not self._pink_samples:
-                self._pink_samples.append(_park_pink(processed_frame)[0])
+                self._pink_samples.append(self._pink(processed_frame)[0])
             _avg    = float(np.mean(self._pink_samples))
             _forced = bool(getattr(C, "PARK_FORCE_INICIO", False))
             self._inicio_estacionamiento = _forced or (_avg >= C.PARK_PINK_RATIO_MIN)
@@ -1851,17 +1866,17 @@ class PPRuntime:
                 _t0 = time.perf_counter()
                 # Sin un solo pixel naranja en la cámara el BEV tampoco tiene: el tracker
                 # recibe "no vista" sin imagen. Siguiendo la ruta nadie más usa el BEV.
-                _hsv_cam = getattr(self.vision, "last_hsv", None)
+                _hsv_cam = None if oracle is not None else getattr(self.vision, "last_hsv", None)
                 _sin_nar = getattr(self, "_sin_naranja", False)
                 # Con _sin_nar nadie lee _hay_naranja (ni el BEV ni el tracker): no se mide.
-                _hay_naranja = (_sin_nar or _hsv_cam is None or any(
-                    cv2.countNonZero(cv2.inRange(_hsv_cam, lo, hi)) for lo, hi in C.LINE_ORANGE_HSV))
+                _hay_naranja = (_sin_nar or (oracle.has_orange if oracle is not None else (_hsv_cam is None or any(
+                    cv2.countNonZero(cv2.inRange(_hsv_cam, lo, hi)) for lo, hi in C.LINE_ORANGE_HSV))))
                 # Sin ubicar el cajón el BEV sí hace falta: el voto azul (route_mode._blue_vote).
                 _rm_fixed = getattr(getattr(self, "_rmode", None), "fixed", True)
                 if getattr(self, "_route_steering", False) and (_sin_nar or not _hay_naranja) and _rm_fixed:
                     bev_frame = bev_hsv = None
                 else:
-                    bev_frame = self.bev.warp(processed_frame)
+                    bev_frame = oracle.bev_bgr if oracle is not None else self.bev.warp(processed_frame)
                     # Se convierte UNA sola vez y se comparte con
                     # detect_centerline() y line_tracker.update() -- antes
                     # cada una convertía la misma imagen BGR->HSV por su

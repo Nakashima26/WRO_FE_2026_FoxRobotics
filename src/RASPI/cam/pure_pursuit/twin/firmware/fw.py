@@ -161,9 +161,9 @@ class FirmwareSIL:
     def enable_native_vehicle(self, vehicle, encoder, max_wheel, collision, sync):
         """Use the native kernel directly, retaining every shared buffer owner."""
         ep = encoder.params
-        e = (ctypes.c_double * 11)(encoder._frac, encoder.count, 0, 0,
+        e = (ctypes.c_double * 12)(encoder._frac, encoder.count, 0, 0,
             encoder._slip_bias, ep.slip_c_acc_cap, ep.slip_c_acc,
-            ep.slip_c_scrub, ep.counts_per_mm, max_wheel, 0)
+            ep.slip_c_scrub, ep.counts_per_mm, max_wheel, 0, ep.slip_c_speed)
         cb = ctypes.CFUNCTYPE(None, ctypes.c_uint64)(collision)
         self._native_owners = vehicle, encoder, e, cb
         lib = self._lib
