@@ -2151,7 +2151,13 @@ class RouteMode:
             return True
         ni = int(getattr(C, "ROUTE_FIX_LINE_TOF_MIN_INFORM", 3))
         if getattr(C, "ROUTE_FIX_PIX_INICIO_IF_TOF_WEAK", False) and self.fix.n_inform > 0:
-            return False
+            if not C.ROUTE_FIX_LINE_WEIGH_TOF:
+                return False
+            # Un retorno informativo todavía puede dejar varios avances plausibles.
+            # Solo se prefiere el ToF cuando acumula masa en una hipótesis.
+            _, mass = self.fix.estimate(float(C.ROUTE_FIX_WIN_MM))
+            if mass >= C.ROUTE_FIX_PIX_INICIO_TOF_MASS_MAX:
+                return False
         if self.fix.n_inform >= ni and not self._line_ok(d):
             return False
         return True

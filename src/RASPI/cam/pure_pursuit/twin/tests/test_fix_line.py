@@ -100,3 +100,21 @@ def test_fitted_line_vote_checks_parking_range(monkeypatch):
     assert rm._line_vote_append(lower - 25, "linea")
     assert rm._line_vote_append(lower - 35, "azul")
     assert rm._line_d == [lower - 35, lower - 25, lower - 35]
+
+
+def test_geometric_vote_keeps_weak_tof_until_mass_concentrates(monkeypatch):
+    from pure_pursuit.start_fix import StartFix
+
+    monkeypatch.setattr(C, "ROUTE_FIX_PIX_INICIO_IF_TOF_WEAK", True)
+    rm = _rm(None)
+    rm.fix = StartFix("W", "CCW", W.PARK_W_MAX)
+    rm.fix.n_inform = 1
+    rm.fix.logp.fill(0.0)
+    delta = float(rm.fix.deltas[len(rm.fix.deltas) // 2])
+
+    assert not rm._pix_inicio_vote_ok(delta)
+    monkeypatch.setattr(C, "ROUTE_FIX_LINE_WEIGH_TOF", True)
+    assert rm._pix_inicio_vote_ok(delta)
+
+    rm.fix.logp[rm.fix.deltas == delta] = 20.0
+    assert not rm._pix_inicio_vote_ok(delta)
