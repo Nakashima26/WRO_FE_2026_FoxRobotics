@@ -1511,6 +1511,10 @@ ROUTE_FAR_PWM = None
 # orillas774: N/T2R confirmado a ~900 mm con el carro ya doblando a la izquierda (ruta vieja); ruta nueva recta por
 # fuera, la rueda pidió +23..+31° con el tope de "sin ver" ya suelto, aceleró 0.76->0.94 m/s, derrapó 0.3 s
 # (volante a tope y siguió girando a la izquierda), agarró de golpe y se fue a la pared N a 1.07 m/s.
+# Desde qué esquina se planea el final con hug (None = ROUTE_FINAL_TC). orillas776-779: con 11 el replan "hug" caía al
+# salir a la recta N de la vuelta 3, a 1.1-1.3 m/s y junto con la corrección tR de esa recta (dy -107/-114): la ruta
+# nueva hacía una S de ~200 mm desde la boca del carro y el carro oscilaba (wallPanic). Con 9 se replanea en la recta S.
+ROUTE_FINAL_HUG_TC = None
 ROUTE_CORR_EXCESS_DEG = None
 ROUTE_CORR_PWM = 150
 ROUTE_CORR_HOLD_S = 0.6

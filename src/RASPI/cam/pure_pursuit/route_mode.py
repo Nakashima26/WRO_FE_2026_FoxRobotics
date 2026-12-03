@@ -1167,7 +1167,8 @@ class RouteMode:
             self._tc_max = max(getattr(self, "_tc_max", 0), tcf)   # el ack no llega en todos los cuadros: la ruta del final no se apaga
         tcf = getattr(self, "_tc_max", None)
         if (self.fixed and self.park_w is not None and tcf is not None
-                and tcf >= int(getattr(C, "ROUTE_FINAL_TC", 11)) and getattr(C, "ROUTE_FINAL_HUG", True)):
+                and tcf >= int(getattr(C, "ROUTE_FINAL_HUG_TC", None) or getattr(C, "ROUTE_FINAL_TC", 11))
+                and getattr(C, "ROUTE_FINAL_HUG", True)):
             # Final sin U: la ruta lleva al carro a la pared del cajón antes de la primera madera.
             pk = _stall_far_along(dm.parking, dm.direction, self.park_w)
             hug = (float(C.ROUTE_FINAL_D_MM), pk - 304.0 - float(C.ROUTE_FINAL_LEAD_MM),
