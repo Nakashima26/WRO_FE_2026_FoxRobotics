@@ -581,6 +581,7 @@ class PPRuntime:
                          "used": int(loc.n_used), "rej": int(loc.n_rej),
                          "fixed": bool(rm.fixed), "shift": float(rm.shift or 0.0),
                          "park_w": float(rm.park_w) if rm.park_w is not None else None}
+            st["rv"] = [None if rm.rv is None else int(rm.rv), getattr(rm, "_rv_src", None)]
             pts = self._shown_line()
             if pts:
                 step = max(1, len(pts) // 160)

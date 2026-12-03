@@ -1307,6 +1307,8 @@ class RouteMode:
         servo = wheel * float(C.SERVO_FULL_LOCK_CMD_DEG) / float(C.MAX_WHEEL_STEER_DEG)
         obs = max(-1.0, min(1.0, servo / C.PP_STEER_GAIN))
         slow = int(getattr(C, "ROUTE_SLOW_PWM", 100))
+        self._rv_src = None
+        self._rv_prev = None
         if self.fixed:
             # Los asientos con color por ROI ya tienen lado: no frenan (ni cuentan para la parada).
             speed_unknown = [k for k in unknown if k not in roi_seats and k not in half_seats]
@@ -1315,12 +1317,14 @@ class RouteMode:
             _max_tc = getattr(C, "ROUTE_UNSEEN_MAX_TC", None)
             _past = _max_tc is not None and float(getattr(self, "_tc_max", 0) or 0) >= float(_max_tc)
             self.rv = self._speed(speed_unknown, (x - ds * ax, y - ds * ay, hd)) if (lap1 and not _past) else None
+            self._rvt("sin_ver")
             late_pwm = getattr(C, "ROUTE_LATE_CONF_PWM", None)
             late = getattr(self, "_late", None)
             if late and getattr(C, "ROUTE_LATE_CONF_RELEASE", False):
                 late = [k for k in late if not self._late_clear(k)]
             if late_pwm is not None and late:
                 self.rv = int(late_pwm) if self.rv is None else min(self.rv, int(late_pwm))
+                self._rvt("tarde")
             exit_pwm = getattr(C, "ROUTE_PARK_EXIT_SIGN_PWM", None)
             if exit_pwm is not None and float(getattr(self, "_tc_max", 0) or 0) < 1:
                 # orillas739-747: la señal de la recta del cajón se ve desde 0.5 s pero entra a la ruta al fijar el
@@ -1336,6 +1340,7 @@ class RouteMode:
                     sx, sy = section_to_world(sec, *SEATS[seat])
                     if (sx - cx) * fx + (sy - cy) * fy > -100.0:
                         self.rv = int(exit_pwm) if self.rv is None else min(self.rv, int(exit_pwm))
+                        self._rvt("salida_cajon")
                         break
             self._far_route_cap(x, y, ack_est)
             self._corr_cap(x - ds * ax, y - ds * ay, hd, wheel, ack_est, tcf)
@@ -1346,16 +1351,19 @@ class RouteMode:
             if not (d_f is not None and d_f >= 100.0):
                 blind = getattr(C, "ROUTE_BLIND_PWM", None)
                 self.rv = slow if blind is None else int(blind)
+                self._rvt("ciego")
             # 2026-11-09 (corrida 13:26): sin el cajón ubicado la cámara no entra al mapa y la ruta
             # cruzó por el primer verde a rv 216. Tope de salida y alto si el frontal ve algo cerca.
             pre = getattr(C, "ROUTE_PREFIX_PWM", None)
             if pre is not None:
                 self.rv = int(pre) if self.rv is None else min(self.rv, int(pre))
+                self._rvt("prefijo")
             stop_cm = getattr(C, "ROUTE_PREFIX_STOP_CM", None)
             if stop_cm is not None and d_f is not None and 0.0 < d_f < float(stop_cm):
                 self._pre_stop += 1
                 cap = 0 if self._pre_stop <= int(getattr(C, "ROUTE_PREFIX_STOP_FRAMES", 20)) else slow
                 self.rv = cap if self.rv is None else min(self.rv, cap)
+                self._rvt("prefijo_alto")
             elif d_f is not None and d_f > 0.0:
                 self._pre_stop = 0
         if abs(self.follower.cte) > float(getattr(C, "ROUTE_CTE_SLOW_MM", 40.0)):
@@ -1376,9 +1384,11 @@ class RouteMode:
                     recovery_pwm = self._lap3_cte_recovery_cap(tc, conf, empty, hd, wheel, urgent_pwm)
                     cte_cap = min(cte_cap, recovery_pwm)
             self.rv = cte_cap if self.rv is None else min(self.rv, cte_cap)
+            self._rvt("cte")
         l0cap = getattr(C, "ROUTE_L0_CTE_PWM", None)
         if l0cap is not None and self.fixed and tc is not None and float(tc) < 1.0 and abs(self.follower.cte) > float(getattr(C, "ROUTE_L0_CTE_MM", 40.0)):
             self.rv = int(l0cap) if self.rv is None else min(self.rv, int(l0cap))   # recién ubicado el cajón (tc=0): la pose saltó y el carro vuelve a la ruta nueva lento (n6 s33)
+            self._rvt("cte_l0")
         self.pi_steer = (bool(self.upload) and not self.hold
                          and bool(getattr(C, "ROUTE_UPLOAD_PI_STEER", False)) and self._upload_risky())
         if self.upload:
@@ -1398,16 +1408,19 @@ class RouteMode:
                     # Sin frenón: el tope baja desde el último mando a ramp PWM por cuadro (el ESP sigue la ruta vieja).
                     cap = max(cap, int(self._rv_last) - int(ramp))
                 self.rv = cap if self.rv is None else min(self.rv, cap)
+                self._rvt("subida")
         else:
             self.hold = False
         if getattr(C, "ROUTE_SWAP_PWM", None) is not None and self._swap_left > 0:
             # Recien cambio la ruta del ESP (RTE): el carro aun no la sigue bien (la DP/subida llegaron tarde).
             self._swap_left -= 1
             self.rv = int(C.ROUTE_SWAP_PWM) if self.rv is None else min(self.rv, int(C.ROUTE_SWAP_PWM))
+            self._rvt("swap")
         if getattr(C, "ROUTE_PENDING_PWM", None) is not None and (self._delay_left is not None or self._job is not None):
             # Plan en curso (la DP tarda en la Pi): la ruta vieja puede pasar por la señal recién vista.
             cap = int(C.ROUTE_PENDING_PWM)
             self.rv = cap if self.rv is None else min(self.rv, cap)
+            self._rvt("plan_pendiente")
         # Perfil por curvatura: solo baja el tope (los de arriba siguen ganando).
         # Solo la vuelta 2: la 3 queda con el κ local para llegar al cajón como la base.
         corner_sign = getattr(C, "ROUTE_L1_CORNER_SIGN", None)
@@ -1441,6 +1454,7 @@ class RouteMode:
             prof = min(prof, int(C.ROUTE_L23_ENTRY_PWM))   # primer tramo de la vuelta 2 (tc=4): el carro aún llega desviado de la vuelta 1
         if prof is not None:
             self.rv = prof if self.rv is None else min(self.rv, prof)
+            self._rvt("perfil")
         if tcf is not None and tcf >= int(getattr(C, "ROUTE_FINAL_TC", 11)) and self.fixed:
             entry_seat, entry_color = ("T1", "Green") if dm.direction == "CCW" else ("T2", "Red")
             if conf.get((dm.parking, entry_seat)) == entry_color:
@@ -1451,6 +1465,7 @@ class RouteMode:
                 # Frenar antes del ápice y mantener el tope hasta liberar la lata.
                 if -C.ROBOT_LENGTH_MM <= ahead <= 500.0 and math.hypot(sx - x, sy - y) <= 600.0:
                     self.rv = 125 if self.rv is None else min(self.rv, 125)
+                    self._rvt("entrada_cajon")
         # ToF interior (isla): el perfil mira la ruta, no el cte. orillas219 iba a PWM 255
         # con dL=15 cm y rozó a 9 cm. Capar por el lateral del lado de la isla.
         tof_cm = getattr(C, "ROUTE_ISLAND_TOF_CM", None)
@@ -1463,6 +1478,7 @@ class RouteMode:
                 t = min(max((float(d_int) - near) / span, 0.0), 1.0)
                 cap = int(round(lo + t * (255 - lo)))
                 self.rv = cap if self.rv is None else min(int(self.rv), cap)
+                self._rvt("tof_isla")
         # ToF exterior (pared): bajo WALL_PANIC_CM=18 del ESP el empujón fijo pelea con la ruta y zigzaguea;
         # orillas637 vuelta 3 a PWM 255 con dL 5-11 cm rebotó contra el rojo alto de N/T3. Frenar ahí.
         wcm = getattr(C, "ROUTE_WALL_TOF_CM", None)
@@ -1483,6 +1499,7 @@ class RouteMode:
                 t = min(max((float(d_ext) - near) / max(float(wcm) - near, 1.0), 0.0), 1.0)
                 cap = int(round(lo + t * (255 - lo)))
                 self.rv = cap if self.rv is None else min(int(self.rv), cap)
+                self._rvt("tof_pared")
         ehd = getattr(C, "ROUTE_EH_SLOW_DEG", None)
         if ehd is not None and tc is not None and 1 <= tc < 11 and self.follower.route is not None:
             # Rumbo muy fuera de la ruta: el volante corrige a tope y a pw alto el arco patina y se pasa (671/672).
@@ -1490,11 +1507,13 @@ class RouteMode:
             if abs(eh) > float(ehd):
                 cap = int(C.ROUTE_EH_PWM)
                 self.rv = cap if self.rv is None else min(int(self.rv), cap)
+                self._rvt("rumbo")
         if guard:
             self._cap_interrupted_upload(previous, loading, _ack_num(ack or "", "od"), slow)
         fpw = getattr(C, "ROUTE_FINAL_PWM", None)
         if fpw is not None and tc is not None and tc >= int(getattr(C, "ROUTE_FINAL_TC", 11)) and self.fixed:
             self.rv = int(fpw) if self.rv is None else min(self.rv, int(fpw))   # última recta hacia el cajón: tope propio (con el perfil pursuit hasta tc 12 llegaba rápido y chocaba el cajón)
+            self._rvt("final")
         npw = getattr(C, "ROUTE_PARK_NEAR_PWM", None)
         pka = getattr(self, "pka", None)
         if (npw is not None and tc is not None and tc >= 11 and self.fixed and pka is not None
@@ -1505,10 +1524,12 @@ class RouteMode:
             d = min(math.hypot(px - x, py - y) for b in _barrier_corners(dm.parking, pw_) for px, py in b)
             if d < float(getattr(C, "ROUTE_PARK_NEAR_MM", 900.0)):
                 self.rv = int(npw) if self.rv is None else min(self.rv, int(npw))
+                self._rvt("cajon_cerca")
         if self._prueba_cajon and self.fixed:
             # Prueba de salida (archivo ROUTE_PRUEBA_CAJON_FILE en la Pi): ubicado el
             # cajón se para y reporta la pose cada ~1 s, para medirla con cinta.
             self.rv = 0
+            self._rvt("prueba")
             self._prueba_n += 1
             if self._prueba_n % 15 == 1:
                 print(f"[PRUEBA] parado: pose x={x:.0f} y={y:.0f} rumbo={hd:.1f}  cajón w0={self.park_w:.0f}  "
@@ -1519,6 +1540,8 @@ class RouteMode:
             d_f = _ack_num(ack or "", "dF")
             if d_f is None or d_f <= 0.0 or d_f >= float(getattr(C, "ROUTE_PREFIX_STOP_CM", 40.0)):
                 self.rv = int(cr)   # parado sin evidencia del cajón: avanza lento hasta ver la cinta
+                self._rvt("creep")
+        self._rv_account(tcf)
         self.dbg = (round(x), round(y), round(hd, 1), round(wheel, 1), round(self.follower.cte),
                     self.follower.i, self.rv, len(unknown))
         # ¿El ESP aceptó la última ruta? Su ACK trae rn = puntos de la ruta activa. Si tras
@@ -2932,6 +2955,37 @@ class RouteMode:
         pwm = getattr(C, "ROUTE_FAR_PWM", None)
         if on is not None and pwm is not None:
             self.rv = int(pwm) if self.rv is None else min(self.rv, int(pwm))
+            self._rvt("lejos")
+
+    def _rvt(self, label) -> None:
+        """Registra qué tope dejó el rv más bajo en este cuadro (diagnóstico de velocidad)."""
+        rv = self.rv
+        if rv is not None and (getattr(self, "_rv_prev", None) is None or rv < self._rv_prev):
+            self._rv_src = label
+            self._rv_prev = rv
+
+    def _rv_account(self, tc) -> None:
+        """Tiempo por tope dominante; al cambiar de esquina imprime [RVSRC] con el reparto del tramo."""
+        now = time.monotonic()
+        last = getattr(self, "_rv_t", None)
+        self._rv_t = now
+        src = self._rv_src or ("libre" if self.rv is None else "?")
+        acc = getattr(self, "_rv_acc", None)
+        if acc is None:
+            acc = self._rv_acc = {}
+        if last is not None and now - last < 0.5:
+            a = acc.setdefault(src, [0.0, 0.0])
+            a[0] += now - last
+            a[1] += (now - last) * (255 if self.rv is None else float(self.rv))
+        t = None if tc is None else int(tc)
+        if t != getattr(self, "_rv_tc", None):
+            if acc and getattr(self, "_rv_tc", None) is not None:
+                tot = sum(v[0] for v in acc.values())
+                parts = " ".join(f"{k}={v[0]:.1f}s/pw{v[1] / max(v[0], 1e-6):.0f}"
+                                 for k, v in sorted(acc.items(), key=lambda kv: -kv[1][0]))
+                print(f"[RVSRC] tc={self._rv_tc} {tot:.1f}s {parts}", flush=True)
+            self._rv_acc = {}
+            self._rv_tc = t
 
     def _corr_cap(self, x, y, hd, wheel, est, tc) -> None:
         """Tope mientras la rueda corrige fuerte: |rueda - rueda de la curvatura de la ruta| > ROUTE_CORR_EXCESS_DEG.
@@ -2965,6 +3019,7 @@ class RouteMode:
         pwm = getattr(C, "ROUTE_CORR_PWM", None)
         if on is not None and pwm is not None:
             self.rv = int(pwm) if self.rv is None else min(self.rv, int(pwm))
+            self._rvt("correccion")
 
     def _late_clear(self, k) -> bool:
         """Confirmado tarde ya resuelto: el ESP sigue la ruta nueva y ésta libra la señal con holgura + |cte|.
