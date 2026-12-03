@@ -1386,6 +1386,8 @@ PP_SERVO_PER_WHEEL = 1.0
 # (prio=1: el ESP aplica el steer sin gyro-hold ni PID de pared).
 ROUTE_FOLLOW = False
 ROUTE_LOOKAHEAD_MM = 200.0
+ROUTE_LOOKAHEAD_STRAIGHT_MM = None   # mm: lookahead en recta (rumbo de la ruta cambia < ROUTE_LOOKAHEAD_STRAIGHT_DEG hasta ahí); None = siempre ROUTE_LOOKAHEAD_MM
+ROUTE_LOOKAHEAD_STRAIGHT_DEG = 6.0
 # Castigo a la curvatura en la ruta (por mm · κ²): más alto = curvas más abiertas.
 ROUTE_W_KAPPA = 3.0e4
 ROUTE_FAST_PLAN = True  # planificador más barato, misma ruta bit a bit que False: DP nativa con G/MASK transpuestos, malla en caché, madera del cajón solo en poses cercanas, lock infactible descartado sin DP (los reintentos reusan el cálculo siempre)
