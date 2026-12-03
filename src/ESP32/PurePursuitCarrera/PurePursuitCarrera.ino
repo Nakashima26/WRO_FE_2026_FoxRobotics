@@ -4889,6 +4889,50 @@ float rutaExtTapeteCm() {
   return (1500.0f - perp) / 10.0f - 6.5f;
 }
 
+// M2 fase 45: ext de la pose corregida con el ToF del lado de la pared. Se sigue
+// manejando con la pose (suave, sin el sobregiro del PID de ToF viejo que se iba
+// de paso contra el cajón); el ToF solo corrige CUÁNTO falta, con un sesgo
+// filtrado. orillas817 CW: pose 31 cm, ToF 45-48 → se dio por alineado lejos
+// y la maniobra arrancó con SEP 479 (CCW 288-315).
+PARK_AJ bool  PARK_M2_PARED_TOF        = true;
+PARK_AJ float PARK_M2_TOF_ANG_DEG      = 8.0f;   // aprende solo casi paralelo al carril
+PARK_AJ float PARK_M2_TOF_SESGO_MAX_CM = 20.0f;
+float parkM2Sesgo = 0.0f, parkM2TofBase = 0.0f;
+int   parkM2SesgoN = 0;
+unsigned long parkM2SesgoMs = 0, parkM2SesgoFase = 0;
+
+float parkM2SesgoCm() { return (PARK_M2_PARED_TOF && parkM2SesgoN >= 2) ? parkM2Sesgo : 0.0f; }
+
+float parkM2ExtCm() {
+  const float ext = rutaExtTapeteCm();
+#if FOX_TOF
+  if (!PARK_M2_PARED_TOF) return ext;
+  if (parkM2SesgoFase != parkFaseMs) {   // entrada a la fase: sesgo nuevo
+    parkM2SesgoFase = parkFaseMs; parkM2Sesgo = 0.0f; parkM2TofBase = 0.0f; parkM2SesgoN = 0;
+  }
+  const int sd = parkParedEsIzquierda ? 0 : 1;
+  const unsigned long ms = PARK_S_TOFT(sd);
+  const float r = (float)tofMm[sd], yaw = rutaErrCarrilDeg();
+  if (ms != parkM2SesgoMs && millis() - ms <= 80UL && r > 0.0f && r < 900.0f
+      && isfinite(ext) && isfinite(yaw) && fabsf(yaw) <= PARK_M2_TOF_ANG_DEG) {
+    parkM2SesgoMs = ms;
+    bool pared = true;
+    if (parkM2TofBase <= 0.0f || r > parkM2TofBase + 60.0f) { parkM2TofBase = r; parkM2SesgoN = 0; }   // la madera lee más cerca: lo más lejos es pared
+    else if (r < parkM2TofBase - PARK_G_BAJADA_MM) pared = false;                                    // bajada = madera
+    else parkM2TofBase = 0.6f * parkM2TofBase + 0.4f * r;
+    if (pared) {
+      const float extTof = ((r + 35.2f) * cosf(yaw * DEG_TO_RAD) - 62.5f) / 10.0f;
+      const float s = constrain(extTof - ext, -PARK_M2_TOF_SESGO_MAX_CM, PARK_M2_TOF_SESGO_MAX_CM);
+      parkM2Sesgo = (parkM2SesgoN == 0) ? s : 0.7f * parkM2Sesgo + 0.3f * s;
+      parkM2SesgoN++;
+    }
+  }
+  return ext + parkM2SesgoCm();
+#else
+  return ext;
+#endif
+}
+
 // Marco local de la esquina 13: s crece en el sentido original,
 // h mide desde la pared exterior hacia la isla. Ángulo positivo hacia la pared.
 static int parkUFrenteMm() {
@@ -9680,7 +9724,8 @@ void loop() {
 
       // Fase 45: acerca hacia la pared exterior y vuelve al rumbo del carril.
       if (parkFase == 45) {
-        const float errorCm = rutaExtTapeteCm() - (parkM2ReversaActiva ? PARK_M2_PARED_OBJ_CM : PARK_PARED_CM);
+        const float extF45 = parkM2ReversaActiva ? parkM2ExtCm() : rutaExtTapeteCm();
+        const float errorCm = extF45 - (parkM2ReversaActiva ? PARK_M2_PARED_OBJ_CM : PARK_PARED_CM);
         const float rumbo = rutaErrCarrilDeg();
         const bool m2Pared = PARK_M2_PARED_AVANZA && parkM2ReversaActiva;
         const bool m2Lejos = m2Pared && alongSalidaMm() > rutaPka + PARK_M2_PARED_ANG_REL_MM;   // ya pasó el corte viejo: entrega solo derecho
@@ -9691,12 +9736,13 @@ void loop() {
             || (distF_filtrada > 0 && distF_filtrada <= PARK_UTURN_DF_FORZAR_CM))) {
           // 12-01 barrido: parar aquí dejaba el carro quieto sin ver la 2a madera (sin hug llega lejos de la pared).
           // Fallback: frena y busca la madera en reversa desde donde esté (la fase 42 se endereza al carril).
-          parkPEvf("M2 REV entrega forzada ext%.0f err%.1f", rutaExtTapeteCm(), rumbo);
+          parkPEvf("M2 REV entrega forzada ext%.0f ses%.0f err%.1f", extF45, parkM2SesgoCm(), rumbo);
           Serial.println("PARK M2 REV: sin alinear -> frena y busca la madera en reversa");
           parkFase = 44; parkFaseMs = millis(); parkOdom0 = odomMm;
         } else if (alineado && (!parkM2ReversaActiva || pasado)) {
           parkFase = 44; parkFaseMs = millis(); parkOdom0 = odomMm;
-          Serial.print("PARK GEOM ROJO: alineado, ext="); Serial.println(rutaExtTapeteCm(), 1);
+          if (parkM2ReversaActiva) parkPEvf("M2 alineado ext%.0f ses%.0f n%d", extF45, parkM2SesgoCm(), parkM2SesgoN);
+          Serial.print("PARK GEOM ROJO: alineado, ext="); Serial.print(extF45, 1); Serial.print(" sesgo ToF="); Serial.println(parkM2SesgoCm(), 1);
         } else if (!parkM2ReversaActiva && (millis() - parkFaseMs > 3000UL || alongSalidaMm() > 1100.0f
                    || (distF_filtrada > 0 && distF_filtrada <= PARK_UTURN_DF_FORZAR_CM))) {   // M2 tiene sus topes arriba
           parkGeomModo = false;
@@ -9823,7 +9869,7 @@ void loop() {
             const float r = (float)tofMm[side];
             const float err = rutaErrCarrilDeg();
             const float yaw = err * DEG_TO_RAD;
-            const float pared = rutaExtTapeteCm() * 10.0f + PARK_S_TOF_LAT_OFS_MM;
+            const float pared = (rutaExtTapeteCm() + parkM2SesgoCm()) * 10.0f + PARK_S_TOF_LAT_OFS_MM;   // con el sesgo ToF de la fase 45
             const float ecoRel = rel + PARK_S_TOF_EJE_MM * cosf(yaw)
                                + (parkParedEsIzquierda ? -1.0f : 1.0f) * (r + 35.2f) * sinf(yaw);
             // Aprende la pared con muestras frescas. El salto corto sólo cuenta
