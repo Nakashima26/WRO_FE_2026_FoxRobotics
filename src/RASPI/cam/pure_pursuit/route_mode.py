@@ -946,8 +946,15 @@ class RouteMode:
                     # (gemelo s9: cinta +649, pico +546 m=0.62, verdad +587; s22: +83 / -10, verdad +17).
                     blend = getattr(C, "ROUTE_FIX_FORCE_BLEND_MM", None)
                     pk, pm = self.fix.estimate(float(getattr(C, "ROUTE_FIX_WIN_MM", 20.0)))
-                    if (blend is not None and len(self._line_d) < 3 and pm >= 0.2
-                            and abs(pk - delta) <= float(blend)):
+                    if (C.ROUTE_FIX_REJECT_UNSUPPORTED_LINE
+                            and self._line_vote_src == ["recta"]
+                            and not PARK_W_MIN <= self.fix.w0_guess + delta <= PARK_W_MAX
+                            and tol is not None and abs(pk - delta) > float(tol)
+                            and pm >= 0.2):
+                        # Un voto oblicuo aislado fuera del rango no invalida el pico de ToF.
+                        delta = pk
+                    elif (blend is not None and len(self._line_d) < 3 and pm >= 0.2
+                          and abs(pk - delta) <= float(blend)):
                         delta = 0.5 * (pk + delta)
                 forced = True
                 cap = getattr(C, "ROUTE_FIX_FORCE_MAX_NO_LINE_MM", None)
