@@ -684,6 +684,15 @@ class Localizer:
                 self.n_rej += 1
                 continue
             if far_tf:
+                # orillas825: a media esquina (BNO ~90°/s, volante a tope) 3 tF ralos en 0.7 s (410/385/440, rumbo
+                # 63°->97°) pasaron como "pared de frente" y reanclaron la pose +232 mm a lo largo; el carro giró
+                # antes y se metió a la esquina de la isla. En giro el tF lejano no reancla (ni con cos alto) y
+                # el historial se vacía para no juntar lecturas de antes y después del giro.
+                rate = getattr(C, "LOC_TURN_RATE_DPS", None)
+                if getattr(C, "LOC_TF_WALL_NO_TURN", False) and rate is not None and self._yaw_rate > float(rate):
+                    self._rej.pop("tFwall", None)
+                    self.n_rej += 1
+                    continue
                 # 3 lecturas tF seguidas, mismo signo, poca dispersión: un eco suelto no mueve la pose
                 hist = self._rej.setdefault("tFwall", [])
                 hist.append((self._tf_n, nu))

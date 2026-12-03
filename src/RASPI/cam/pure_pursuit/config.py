@@ -195,6 +195,7 @@ LOC_TOF_EXPECT_MAX_MM = {"tL": 700.0}
 # esperado es la pared exterior casi de frente (<=20°) y van 3 lecturas tF seguidas con innovación del mismo signo y
 # dispersión <= LOC_REANCHOR_SPREAD_MM y |nu| <= 300; si el gate de 3σ la tiraría, reancla (abre P). None = apagado.
 LOC_TF_WALL_MAX_MM = None
+LOC_TF_WALL_NO_TURN = False   # True: el tF lejano a la pared no corrige con giro rápido (LOC_TURN_RATE_DPS); orillas825
 # 2026-11-23 tL 480 -> 650: banco recta 3, real 620 mm lee 560-646 (media ~600, ±40). Con 480 el izquierdo no veía la
 # pared exterior en rectas con señales a la derecha (N/T1-T4 verdes tapan el derecho) y la deriva llegaba entera a la
 # recta 3 (orillas157: tR -84/-112 mm, golpe de volante). Más allá de LOC_TOF_FAR_FROM_MM la sigma crece por mm.
