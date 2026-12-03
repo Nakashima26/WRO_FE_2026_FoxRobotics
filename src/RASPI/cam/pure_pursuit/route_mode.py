@@ -1255,6 +1255,14 @@ class RouteMode:
                     if (pose[0] - sx) * fx + (pose[1] - sy) * fy > 100:
                         stale.add((sec, seat))
             plan_kwargs = {"fb": self._ghost_fb, "tc": getattr(self, "_tc_max", 0), "stale": stale}
+            prov_only = [k for k in prov if k not in conf and k in plan_seats]
+            if prov_only and getattr(C, "ROUTE_PROV_FALLBACK", False):
+                # orillas812: S/X1G provisional (3 votos débiles: el verde de E/T1 a 1.9 m medido a 0.9-1.3 m) + S/T2R
+                # confirmado = plan infactible; se descartaba y el carro siguió la ruta vieja (S/T2 verde) pasando el rojo
+                # por el lado de la isla. Último intento: sin los provisionales (y sin fantasmas), que quedan como sin ver.
+                base_s, base_u = self._ghost_fb if self._ghost_fb is not None else (plan_seats, plan_unknown)
+                plan_kwargs["fb_prov"] = ({k: v for k, v in base_s.items() if k not in prov_only},
+                                          list(base_u) + [k for k in prov_only if k not in base_u])
             if lock is not None and getattr(C, "ROUTE_LOCK_FALLBACK_ANCHOR", False):
                 # orillas748: S/T2R confirmado con el carro en el carril de adentro; el lock no cabía (el carro iba del
                 # lado ilegal), la DP soltó todo y la ruta salió 570 mm a un lado: el PP cruzó en diagonal frente al rojo.
@@ -2843,11 +2851,20 @@ class RouteMode:
         self._job_out, self._job_conf, self._job_unknown = self._solve_plan(*args, **kwargs)
 
     @staticmethod
-    def _solve_plan(direction, conf, parking, unknown, anchor, lock, park_w, extra, hug, *, fb, tc, stale=(), fallback=None):
-        for seats, unk in ((conf, unknown), fb) if fb is not None and getattr(C, "ROUTE_GHOST_FALLBACK", False) else ((conf, unknown),):
+    def _solve_plan(direction, conf, parking, unknown, anchor, lock, park_w, extra, hug, *, fb, tc, stale=(), fallback=None,
+                    fb_prov=None):
+        tries = [(conf, unknown)]
+        if fb is not None and getattr(C, "ROUTE_GHOST_FALLBACK", False):
+            tries.append(fb)
+        if fb_prov is not None:
+            tries.append(fb_prov)
+        for n_try, (seats, unk) in enumerate(tries):
             route = RR.plan(direction, seats, parking, prm=_prm_for(unk, tc), unknown=unk, anchor=anchor,
                             lock=lock, park_w=park_w, extra=extra, hug=hug, fallback_anchor=fallback)
             if route.report.get("feasible"):
+                if fb_prov is not None and (seats, unk) is fb_prov and n_try > 0:
+                    drop = sorted(set(conf) - set(seats))
+                    print("[ROUTE] infactible con provisionales: se planea sin " + " ".join(f"{s}/{o}" for s, o in drop), flush=True)
                 break   # con fantasmas infactible (dos filas de la misma columna pegadas): se planea sin ellos
         stale_seats = stale.intersection(seats) if stale else set()
         if stale_seats and not route.report.get("feasible"):

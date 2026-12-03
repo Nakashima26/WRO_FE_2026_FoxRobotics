@@ -1549,6 +1549,7 @@ ROUTE_COL_GHOST_TC = None   # tc < esto: detecciones que ninguna señal conocida
 ROUTE_COL_GHOST_TOL_MM = 320.0
 ROUTE_COL_GHOST_FAR_MM = 250.0   # una detección es "sin explicar" si queda a más de esto de toda señal conocida de su color
 ROUTE_GHOST_FALLBACK = False   # fantasmas de fila: si el plan con ellos es infactible, se planea sin ellos
+ROUTE_PROV_FALLBACK = False   # plan infactible: último intento sin los colores provisionales (orillas812)
 # Filas posibles de una señal medio vista: las que quedan a <= esto de la mediana lateral observada
 # (filas a 200 mm: 150 = las dos si la mediana cae en la mitad central del hueco).
 ROUTE_HALF_ROW_TOL_MM = 150.0
