@@ -37,7 +37,7 @@
  "ROUTE_PARK_FRONT_REF": true,
  "PI_FPS": 40.0,
  "RACING_LINE": "",
- "ROUTE_BLIND_PWM": 183,
+ "ROUTE_BLIND_PWM": 121,
  "ROUTE_CONF_GHOST_TC": 13,
  "ROUTE_CONF_GHOST_TOL_MM": 250,
  "ROUTE_CTE_PWM": 458,
@@ -270,5 +270,5 @@
   "inside_exit_only": true,
   "exit_mm": 500.0
  },
- "ROUTE_CORNER_EXIT_CLEAR_MM": 50.1
+ "ROUTE_CORNER_EXIT_CLEAR_MM": 86.4
 }
