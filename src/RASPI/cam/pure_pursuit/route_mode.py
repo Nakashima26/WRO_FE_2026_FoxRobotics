@@ -400,6 +400,7 @@ class RouteMode:
         self._line_vote_src: list[str] = []  # fuente de cada voto en _line_d (recta, pix, linea, azul)
         self._post_blue_d: list[float] = []  # votos de la cinta azul tras fijar el arranque (_post_blue)
         self._post_blue_done = False
+        self._fix_hist: list[tuple[int, float, float]] = []   # (informativas, pico, masa) por cuadro antes de fijar
         self._pix_ok = None          # None = aún no se sabe si la cinta de esta recta sirve para pixeles
         self.fixed = not self.blind
         self.shift = 0.0             # δ aplicado: verdad = supuesto + δ·w de la recta del cajón
@@ -874,6 +875,7 @@ class RouteMode:
                 # orillas758/761: el arranque puso el cajón 476-622 mm mal (masa 0.92) y no había con qué ver por qué.
                 try:
                     _pk, _ms = self.fix.estimate(float(getattr(C, "ROUTE_FIX_WIN_MM", 20.0)))
+                    self._fix_hist.append((self.fix.n_inform, float(_pk), float(_ms)))
                     print("[FIXLOG] n=%d inf=%d pose=(%.0f,%.0f,%.1f) tL=%s tR=%s tF=%s tB=%s dF=%s pico=%s masa=%.2f" % (
                     self.fix.n_frames, self.fix.n_inform, pose[0], pose[1], pose[2],
                         *(_ack_num(ack or "", k) for k in ("tL", "tR", "tF", "tB", "dF")), _pk, _ms), flush=True)
@@ -891,6 +893,20 @@ class RouteMode:
                 # Sin la línea, el pico de antes de la pared del fondo es de señales
                 # (n3 s24: δ=-87 a dF=200 y cruza E/T3; la base cierra con dF=97).
                 delta = None
+            sn = getattr(C, "ROUTE_FIX_STABLE_INFORM", None)
+            if (delta is None and sn is not None and self._fix_hist
+                    and len(self._line_d) < int(getattr(C, "ROUTE_FIX_LINE_MIN", 3))):
+                # Gemelo A8 12-03: pico quieto en -206 (masa 0.77) desde 3.4 s sin línea ni pared al frente; fijaba al
+                # final de la recta (5.3 s) y E/T1 verde confirmada tarde ya no cabía por dentro.
+                n_now, pk_now, _m = self._fix_hist[-1]
+                win = float(getattr(C, "ROUTE_FIX_WIN_MM", 20.0)); mmin = float(getattr(C, "ROUTE_FIX_STABLE_MASS", 0.75))
+                n0 = n_now
+                for n_i, pk_i, m_i in reversed(self._fix_hist):
+                    if abs(pk_i - pk_now) > win or m_i < mmin:
+                        break
+                    n0 = n_i
+                if n_now - n0 >= int(sn):
+                    delta = pk_now
             if (delta is None and d_f is not None and d_f <= 100.0 and len(self._line_d) >= 8
                     and float(np.max(self._line_d) - np.min(self._line_d)) <= 40.0
                     and self.fix.estimate(float(getattr(C, "ROUTE_FIX_WIN_MM", 20.0)))[1] < 0.5

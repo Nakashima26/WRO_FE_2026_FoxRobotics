@@ -1812,6 +1812,8 @@ ROUTE_START_BLIND = True
 ROUTE_FIX_MASS = 0.97
 ROUTE_FIX_WIN_MM = 20.0
 ROUTE_FIX_MIN_INFORM = 4
+ROUTE_FIX_STABLE_INFORM = None  # fija sin línea si el pico no se movió (±WIN, masa >= ROUTE_FIX_STABLE_MASS) en N lecturas informativas
+ROUTE_FIX_STABLE_MASS = 0.75
 
 # 2026-08-28: Excepción "interior pass". Cuando el obstáculo se esquiva hacia
 # el mismo lado que la pista va a girar, la Pi mandaba intr=1 y el ESP32 dejaba
@@ -2064,6 +2066,7 @@ LOC_CAM_FWD_MAX_MM = 900.0
 LOC_CAM_FWD_BIAS_MM = 0.0      # sesgo del pie a lo largo: b0 + K*fwd (764/765/767: -70 + 0.062*fwd)
 LOC_CAM_FWD_BIAS_K = 0.0
 LOC_CAM_ASSOC_MM = 200.0
+LOC_CAM_ALL_SEATS_MM = None   # mm: el pie debe quedar más cerca del asiento confirmado que de cualquier otro asiento (+margen)
 ROUTE_FIX_FRONT_SKIP_SIGN = False   # arranque: no usar el ToF frontal mientras la cámara ve una señal enfrente (758/761/764)
 ROUTE_FIX_FRONT_MIN_MM = None      # arranque: frontal más corto que esto se ignora aunque la cámara no haya ubicado la señal
 # Patinaje (localizer._slip_scale): avance con el volante girado sin que el rumbo cambie no cuenta (769/771).
