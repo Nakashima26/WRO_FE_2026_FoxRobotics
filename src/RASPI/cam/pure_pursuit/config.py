@@ -1515,6 +1515,7 @@ ROUTE_FAR_PWM = None
 # salir a la recta N de la vuelta 3, a 1.1-1.3 m/s y junto con la corrección tR de esa recta (dy -107/-114): la ruta
 # nueva hacía una S de ~200 mm desde la boca del carro y el carro oscilaba (wallPanic). Con 9 se replanea en la recta S.
 ROUTE_FINAL_HUG_TC = None
+ROUTE_L1_A_LAT_MM_S2 = None   # perfil de la vuelta 1 (1<=tc<4); None = ROUTE_PROFILE_A_LAT_MM_S2. No cambia la forma de la ruta
 ROUTE_CORR_EXCESS_DEG = None
 ROUTE_CORR_PWM = 150
 ROUTE_CORR_HOLD_S = 0.6

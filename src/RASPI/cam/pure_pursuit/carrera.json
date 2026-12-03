@@ -114,6 +114,7 @@
   "unk_only": true,
   "planned_clearance_resolved": true
  },
+ "ROUTE_L1_A_LAT_MM_S2": 2400,
  "ROUTE_L1_MIN_PWM": 235,
  "ROUTE_L1_UPLOAD_PWM": 255,
  "ROUTE_L23_A_BRAKE_MM_S2": 900,

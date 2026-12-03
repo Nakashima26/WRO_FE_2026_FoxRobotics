@@ -1818,6 +1818,8 @@ class RouteMode:
         corner_floor = None
         a_lat = float(C.ROUTE_PROFILE_A_LAT_MM_S2)
         a_brk = float(C.ROUTE_PROFILE_A_BRAKE_MM_S2)
+        if l1 and getattr(C, "ROUTE_L1_A_LAT_MM_S2", None) is not None:
+            a_lat = float(C.ROUTE_L1_A_LAT_MM_S2)   # vuelta 1: solo el perfil (la DP sigue con ROUTE_PROFILE_A_LAT_MM_S2)
         if l23:   # vueltas 2-3: frenado propio (sin tope del lazo el carro llega a ~830 mm/s)
             a_brk = float(getattr(C, "ROUTE_L23_A_BRAKE_MM_S2", None) or a_brk)
             a_lat = float(getattr(C, "ROUTE_L23_A_LAT_MM_S2", None) or a_lat)
