@@ -1469,9 +1469,8 @@ ROUTE_FIX_PIX_LINE_DH_DEG = 6.0
 ROUTE_FIX_PIX_LINE_DH_STEP = 1.0
 ROUTE_FIX_PIX_LINE_MIN_NA = 0.45
 LINE_PIX_FAR_MM = 600.0   # tope lejano (mm del eje trasero) de la franja de pixeles del voto (corner_lines._center_pix)
-ROUTE_FIX_REJECT_UNSUPPORTED_LINE = False  # en fijación forzada, prioriza ToF sobre un voto aislado fuera del cajón
+ROUTE_FIX_LINE_WEIGH_TOF = False  # conserva la cinta con ToF disperso y prefiere el pico firme ante un voto aislado fuera de rango
 # Decide con la cinta en cuanto sus últimos N votos cuadran (IQR <= esto); None = espera al final de la recta.
-ROUTE_FIX_LINE_WEIGH_TOF = False  # pondera la evidencia ToF antes de descartar la cinta
 ROUTE_FIX_EARLY_GEOMETRIC_LINE = False  # tres vistas coherentes de la recta de cinta antes del primer giro
 ROUTE_FIX_LINE_DECIDE_N = 5
 ROUTE_FIX_LINE_DECIDE_IQR_MM = 60.0

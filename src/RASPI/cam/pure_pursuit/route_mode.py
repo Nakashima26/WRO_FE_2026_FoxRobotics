@@ -946,11 +946,11 @@ class RouteMode:
                     # (gemelo s9: cinta +649, pico +546 m=0.62, verdad +587; s22: +83 / -10, verdad +17).
                     blend = getattr(C, "ROUTE_FIX_FORCE_BLEND_MM", None)
                     pk, pm = self.fix.estimate(float(getattr(C, "ROUTE_FIX_WIN_MM", 20.0)))
-                    if (C.ROUTE_FIX_REJECT_UNSUPPORTED_LINE
+                    if (C.ROUTE_FIX_LINE_WEIGH_TOF
                             and self._line_vote_src == ["recta"]
                             and not PARK_W_MIN <= self.fix.w0_guess + delta <= PARK_W_MAX
                             and tol is not None and abs(pk - delta) > float(tol)
-                            and pm >= 0.2):
+                            and self._tof_has_start_peak(pm)):
                         # Un voto oblicuo aislado fuera del rango no invalida el pico de ToF.
                         delta = pk
                     elif (blend is not None and len(self._line_d) < 3 and pm >= 0.2
@@ -2152,8 +2152,12 @@ class RouteMode:
         err = min(err, abs((pose[2] - h_ax - 180.0 + 180.0) % 360.0 - 180.0))
         return err <= float(lim)
 
+    @staticmethod
+    def _tof_has_start_peak(mass: float) -> bool:
+        return mass >= C.ROUTE_FIX_PIX_INICIO_TOF_MASS_MAX
+
     def _pix_inicio_vote_ok(self, d: float) -> bool:
-        """Con ToF ya informativo en el cajón, no añadir pix_line (parkc3 s3/s5); s34 sigue con masa baja."""
+        """Comprueba si todavía se pueden acumular votos geométricos de la cinta."""
         if self.fix is None:
             return True
         ni = int(getattr(C, "ROUTE_FIX_LINE_TOF_MIN_INFORM", 3))
@@ -2163,7 +2167,7 @@ class RouteMode:
             # Un retorno informativo todavía puede dejar varios avances plausibles.
             # Solo se prefiere el ToF cuando acumula masa en una hipótesis.
             _, mass = self.fix.estimate(float(C.ROUTE_FIX_WIN_MM))
-            if mass >= C.ROUTE_FIX_PIX_INICIO_TOF_MASS_MAX:
+            if self._tof_has_start_peak(mass):
                 return False
         if self.fix.n_inform >= ni and not self._line_ok(d):
             return False
