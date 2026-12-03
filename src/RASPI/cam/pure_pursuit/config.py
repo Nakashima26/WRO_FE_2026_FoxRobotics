@@ -1518,6 +1518,7 @@ ROUTE_FINAL_HUG_TC = None
 ROUTE_CORR_EXCESS_DEG = None
 ROUTE_CORR_PWM = 150
 ROUTE_CORR_HOLD_S = 0.6
+ROUTE_CORR_ROUTE_MAX_DEG = None  # solo donde la ruta va casi recta (|rueda de la ruta| <= esto)
 ROUTE_TF_RAMP_MM_S = None   # correcciones de pose al ESP en rampa (mm/s); None = de golpe (orillas750-757 recta N vuelta 3)
 ROUTE_TF_RAMP_DEG_S = 10.0
 ROUTE_TF_RAMP_MAX_MM = 400.0

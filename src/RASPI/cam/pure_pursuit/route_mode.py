@@ -2947,6 +2947,9 @@ class RouteMode:
         idx = (i + np.arange(int(round(self.follower.L / step)) + 1)) % n
         w_route = math.degrees(math.atan(float(C.WHEELBASE_MM) * float(np.mean(r.kappa[idx]))))
         e = abs(float(wheel) - w_route)
+        rmax = getattr(C, "ROUTE_CORR_ROUTE_MAX_DEG", None)
+        if rmax is not None and abs(w_route) > float(rmax):
+            e = 0.0   # en curva la rueda del PP se adelanta a la curvatura: no es corrección (780-782: ~100 topes por run)
         now = time.monotonic()
         on = getattr(self, "_corr_on", None)
         if e > float(exc):
