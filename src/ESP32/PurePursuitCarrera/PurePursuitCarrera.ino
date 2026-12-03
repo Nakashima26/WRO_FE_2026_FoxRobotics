@@ -304,7 +304,8 @@ const float RUTA_LOOKAHEAD_L1_MM = 0.0f;   // opt-in: seguir la curva de vuelta 
 // Con RUTA_LOOK_ADAPT: L = clamp(RUTA_LOOK_T_S x v_plan, fijo, RUTA_LOOK_MAX_MM), v_plan = vMando(rv) (el tope que la Pi
 // ya baja antes de las curvas; sin rv, el encoder). Y nunca más que RUTA_LOOK_R_K x radio mínimo de la ruta en los
 // próximos RUTA_LOOK_CURV_WIN_MM (solo muerde en curvas cerradas, no en el slalom suave). false = lookahead fijo.
-const bool  RUTA_LOOK_ADAPT        = false;  // 2026-11-25: probado en pista 262-267; 262 y 267 chocaron con la isla en la esquina NW. Apagado hasta probarlo en el gemelo
+const bool  RUTA_LOOK_ADAPT        = true;   // 12-03: de nuevo, solo desde RUTA_LOOK_ADAPT_TC (798/799 con pila cargada oscilan a >=1 m/s con L fijo 340; gemelo 46/48 = base, conos 54 vs 46 mm)
+const int   RUTA_LOOK_ADAPT_TC     = 4;      // esquinas completadas para activarlo (vuelta 1 sigue con L fijo). 11-25 en todas las vueltas: 262/267 chocaron con la isla en la esquina NW
 const float RUTA_LOOK_T_S          = 0.30f;   // s de anticipación a la velocidad planeada (0.40/550 + amort 0.4 en orillas266: cte ±100 mm, flojo)
 const float RUTA_LOOK_MAX_MM       = 450.0f;
 const float RUTA_LOOK_R_K          = 1.2f;    // L <= k x R_min adelante
@@ -5688,7 +5689,7 @@ bool rutaSteer(float &ruedaDeg) {
       lookMm -= f * (lookMm - RUTA_LOOKAHEAD_MM);
     }
   }
-  if (RUTA_LOOK_ADAPT && estado != INICIO) lookMm = rutaLookAdapt(lookMm);
+  if (RUTA_LOOK_ADAPT && estado != INICIO && turnsCompleted >= RUTA_LOOK_ADAPT_TC) lookMm = rutaLookAdapt(lookMm);
   rutaLookMm = lookMm;
   int j = (rutaI + (int)(lookMm / rutaPaso + 0.5f)) % rutaN;
   float dx = rutaX[j] - x, dy = rutaY[j] - y;
