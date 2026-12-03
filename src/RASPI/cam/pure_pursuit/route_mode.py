@@ -913,6 +913,13 @@ class RouteMode:
                 last = self._line_d[-en:]
                 if max(last) - min(last) <= float(getattr(C, "ROUTE_FIX_BLUE_EARLY_SPAN_MM", 30.0)) and self._line_ok(float(np.median(last))):
                     delta = float(np.median(last))
+            if (delta is None and C.ROUTE_FIX_EARLY_GEOMETRIC_LINE and ack_est == "S" and tc == 0
+                    and self._line_vote_src[-3:] == ["linea"] * 3
+                    and max(self._line_d[-3:]) - min(self._line_d[-3:]) <= SIGN_MM / 2):
+                candidate = self._stable_line_delta(dm, 3)
+                if (candidate is not None
+                        and PARK_W_MIN <= self.fix.w0_guess + candidate <= PARK_W_MAX):
+                    delta = candidate
             n_dec = getattr(C, "ROUTE_FIX_LINE_DECIDE_N", None)
             if (delta is None and n_dec is not None and getattr(C, "ROUTE_FIX_LINE", None)
                     and len(self._line_d) >= int(n_dec)):
@@ -2656,6 +2663,11 @@ class RouteMode:
         self.fixed = True
         self.fix.fixed = float(delta_pose)
         self.loc.shift(dx, dy)
+        if C.ROUTE_FIX_EARLY_GEOMETRIC_LINE and getattr(self, "_tf_prev", None) is not None:
+            # La rampa filtra innovaciones físicas. El cambio de marco se
+            # aplica también a su estado para que RTE y la pose coincidan.
+            tx, ty, th, stamp = self._tf_prev
+            self._tf_prev = (tx + dx, ty + dy, th, stamp)
         # El δ corre la POSE (lo que ve la cinta = dónde está el carro), pero la odometría de la salida
         # del cajón se pasa siempre lo mismo: en CCW ~+86 mm (131/126/128 medidos 86/83/88). Ese error
         # no es del cajón: sin esto el cajón quedaba ~9 cm corrido y el carro chocaba al estacionar (133).
