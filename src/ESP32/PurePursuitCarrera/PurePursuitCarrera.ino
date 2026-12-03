@@ -2154,7 +2154,7 @@ PARK_AJ float PARK_R_DY_EXT_MM   = 84.0f;
 PARK_AJ float PARK_R_K_RECTA     = 0.45f;    // recta a ~67 grados: dx/dy medido 0.44-0.45
 PARK_AJ float PARK_R_XS_DEF_MM   = 150.0f;   // si no midio la separacion
 PARK_AJ float PARK_R_X_MIN_MM    = -45.0f;   // seguro: la recta nunca deja x mas atras que esto
-PARK_AJ float PARK_R_X_MIN_TB    = 165.0f;   // X MIN con eco trasero: las buenas 605-615 acaban 70/2 con ToF 161-179
+PARK_AJ float PARK_R_X_MIN_TB    = 155.0f;   // X MIN con eco trasero (antes 165; 605-615 acababan con ToF 161-179). 820/821: con 165 + ~18 mm de inercia la contravuelta de 52 roza la madera 2 (tL 49 pasó, 35 atorado)
 float parkRY0 = 140.0f, parkRXs = 150.0f;
 PARK_AJ float PARK_R_RECTA_TB_SEG = 100.0f;   // seguro: la recta corta igual si el ToF trasero baja a esto (472 a 109 pego afuera)
 float parkPX = 0.0f, parkPY = 0.0f, parkPOd = 0.0f;
