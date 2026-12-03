@@ -935,7 +935,7 @@ A change is accepted only if it wins on the **standard bench**: the same 42 rand
 2. Then, lower median and mean time.
 3. A second bench charges the real Pi 5 CPU time (frame ×4.28, re-plan ×5.8 vs. the PC) inside the simulated time, so changes that only work with a fast PC are rejected.
 
-Tools: [`twin/tools/banco/`](src/RASPI/cam/pure_pursuit/twin/tools/banco/) (bench, paired summary, an evolution-strategy optimizer that tunes 8–10 parameters at a time). Every accepted configuration is exported to the car with [`exportar_carrera.py`](src/RASPI/cam/pure_pursuit/twin/tools/exportar_carrera.py), which writes `carrera.json` (Pi) and regenerates `PurePursuitCarrera.ino` (ESP32), so the car and the twin never drift apart.
+Tools: [`twin/tools/banco/`](src/RASPI/cam/pure_pursuit/twin/tools/banco/) (bench, paired summary, an evolution-strategy optimizer that tunes 8–10 parameters at a time; the genetic algorithm of [§3.9.4](#394-tuning-the-race-parameters-with-a-genetic-algorithm)). Every accepted configuration is exported to the car with [`exportar_carrera.py`](src/RASPI/cam/pure_pursuit/twin/tools/exportar_carrera.py), which writes `carrera.json` (Pi) and regenerates `PurePursuitCarrera.ino` (ESP32), so the car and the twin never drift apart.
 
 ### 3.9.3 What the twin gave us — and where it was wrong
 
@@ -956,6 +956,39 @@ The twin is a model, and the real car found what the model did not have. **Every
 | Pi loop at 22 fps instead of 40 | Assumed 40 fps | Measured frame period (then fixed on the car, §2.4) |
 | Lateral ToF reading the floor | Perfect ToF | Range curve per sensor |
 | Camera pose (tilt 24.8° vs the 45° first assumed) | Assumed camera | Measured pose from the BEV calibration |
+
+### 3.9.4 Tuning the race parameters with a genetic algorithm
+
+The route planner (§3.7) decides *where* the car drives; a handful of parameters decide *how fast and how close* it dares to go. Tuning them by hand on the real track costs one run per guess. We tune them with a **real-coded genetic algorithm (GA)** that evaluates every candidate inside the twin.
+
+**Making the twin fast enough.** A full twin race renders the camera and runs the real vision on every frame, so a few hundred races took hours. For the GA we added a **fast mode** (`TWIN_ORACULO=1`): the Pi still receives the same perception messages, but they are computed from the field geometry instead of rendering and processing an image. We also stop the race after the 12th corner (`TWIN_STOP_TC=12`), so parking is not simulated. Everything else stays the same: the real Pi and ESP32 code, the Pi 5 compute cost charged inside simulated time, and the measured motor, servo and sensor models. One race takes about one second of CPU, and 11 races take about 10 s on 8 cores.
+
+**Which fields to test on.** Random fields mostly pass, so they say little. We swept **12 227 layouts** in the twin, kept the pieces that failed 3 times or more, and picked layouts greedily, each covering failures the previous ones missed. **11 layouts cover 90 %** of the failures that repeat. The GA trains on the first 3 (52 % of the failures, both directions) and is validated on all 11 with a noise seed it never saw.
+
+| | Value |
+|---|---|
+| Genes | 10 real-valued decision parameters: lateral acceleration in curves (2000–2900 mm/s², measured grip 2400 left / 2750 right), planned braking, distance to start slowing for a pillar, lap-1 speed cap without a map, minimum profile speed, hard pillar clearance (≥ 55 mm, the real pose drift), clearance-vs-time weights for lap 1 and laps 2–3, corner-exit reserve |
+| Not genes | Latency, brake delay, PWM→speed: measured physics. If the GA could change them, it would "win" by making the model lie (zero latency always wins) and the car would crash |
+| Fitness | Time of laps 1–3. +60 s for a collision, a wall touch, a pillar on the wrong side or fewer than 3 laps. +0.05 s per mm below 40 mm of pillar clearance |
+| Population | 8, generation 0 = the car's current values + 7 random |
+| Selection | Tournament of 2, best individual kept (elitism) |
+| Crossover | BLX-α (α = 0.3), probability 0.9 |
+| Mutation | Gaussian, σ = 12 % of the gene's range, probability 0.10 per gene; values repaired to their range (and "near" ≤ "far" − 20 mm) |
+| Stop | 20 generations or 30 min |
+
+Mutation probability and tournament size came from a sensitivity sweep. With 8 individuals a larger tournament picks the same parent every time.
+
+**Result.** 20 generations evaluated 128 distinct individuals (384 races) in **3.1 min** on an 18-core laptop.
+
+| | Current car | GA best |
+|---|---|---|
+| Training (3 layouts), laps 1–3 | 35.27 s | **33.68 s** |
+| Validation (11 layouts × 6 noises = 66 races), failures | 12 | **11** |
+| Validation, mean time of the clean races | 35.72 s | **35.11 s** (−0.61 s) |
+
+The GA does not replace finding bugs. Most failures in the 11 layouts are localization and start-up problems (§3.9.3), not speed settings. It squeezes the time out of the decisions once the code is right, and only changes that also pass the validation layouts are kept.
+
+Code: [`twin/tools/ag/ag_gemelo.py`](src/RASPI/cam/pure_pursuit/twin/tools/ag/ag_gemelo.py). It clones the branch `ag-colab` at a fixed commit, so the result is reproducible, and needs a C++ compiler because the ESP32 firmware is compiled for the PC.
 
 ## 3.10 Testing, Tuning and Validation
 
