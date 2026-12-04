@@ -1187,11 +1187,41 @@ void girando() {
   }
 }
 
+// Final por encoder (2026-12-04): parar a la mitad de la cara de la isla de la recta de salida.
+// D = fin del giro -> caída de la pared en esa recta (medido, mínimo de las vueltas); la cara mide
+// 3000 - pasillo anterior - pasillo siguiente (MAP; sin dato = 100). La caída está al final de la
+// cara, así que la mitad queda a D - cara/2 del fin del giro. Todo ancho: D ~1040, cara 1000 -> ~540 mm.
+// Sin encoder o sin D: los TERMINANDO_MS de antes.
+const int   VEL_FINAL           = 150;
+const float FINAL_MIN_MM        = 200.0f;
+const float FINAL_ANTES_CAIDA_MM = 300.0f;   // nunca más cerca que esto de la caída (la siguiente esquina)
+const float FINAL_FRENO_MM      = 40.0f;     // lo que se desliza al frenar desde VEL_FINAL
+float finalObjetivoMm() {
+  float d = distEsquinaMm[0];
+  if (!RECTA_POR_DISTANCIA || encFalla || d <= 0) return -1;
+  int wPrev = mapPasilloCm[3] > 0 ? mapPasilloCm[3] : 100;
+  int wNext = mapPasilloCm[1] > 0 ? mapPasilloCm[1] : 100;
+  float cara = 3000.0f - 10.0f * (wPrev + wNext);
+  return constrain(d - cara / 2.0f, FINAL_MIN_MM, max(FINAL_MIN_MM, d - FINAL_ANTES_CAIDA_MM));
+}
+
 void terminando(long distL, long distR) {
-  velocidadMotor = MOTOR_MAX;
+  static float objetivo = -2;
+  static unsigned long entrada = 0;
+  if (entrada != terminandoEntryMs) {
+    entrada = terminandoEntryMs;
+    objetivo = finalObjetivoMm();
+    Log.printf("FINAL: %s %.0f mm (D=%.0f, pasillos %d/%d)\n", objetivo > 0 ? "encoder" : "tiempo",
+               objetivo, distEsquinaMm[0], mapPasilloCm[3], mapPasilloCm[1]);
+  }
+  float recorrido = odomMm() - odoInicioRecta;
+  velocidadMotor = objetivo > 0 ? VEL_FINAL : MOTOR_MAX;
   actualizarDesvio(distL_filtrada, distR_filtrada);
   setMotor(velocidadMotor);
-  if (millis() - terminandoEntryMs >= TERMINANDO_MS) {
+  bool listo = objetivo > 0 ? (recorrido >= objetivo - FINAL_FRENO_MM || millis() - terminandoEntryMs > 6000)
+                            : (millis() - terminandoEntryMs >= TERMINANDO_MS);
+  if (listo) {
+    Log.printf("FINAL: frena a %.0f mm del giro\n", recorrido);
     imprimirResumenRecta();
     frenar();
     escribirServo(centroServo);
