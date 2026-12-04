@@ -72,6 +72,41 @@ def _green_core_top(image, box):
     return (x, y+top, w, h-top)
 
 
+def _green_core_box(image, box, gap=2):
+    """Recuadro del cuerpo verde puro que llega al pie (SURPRISE_GREEN_CORE_BOX).
+
+    orillas827: la máscara Green (V>=25, S>=35) acepta la pared negra (H 35-45, S 55-100, V 31-39). El contorno de
+    la lata se une con la pared y con lo que asome encima (hojas de una maceta tras el muro): el normal de N/T3 midió
+    153 (se declaró 150, caja 112 px de ancho contra 31 de lata) y el chico de S/T4 midió 76-85 (cima de la pared,
+    nunca se declaró 50). La lata es un bloque sólido: desde el pie hacia arriba, filas de verde puro (S>=60, V>=50)
+    con al menos la mitad del ancho típico, admitiendo `gap` filas sueltas. Lo que quede separado (hojas) o angosto
+    (bordes de pared) no es la lata. Conserva el pie del recuadro original (la metrología se ajustó con él)."""
+    x, y, w, h = box
+    hsv = cv2.cvtColor(image[y:y+h, x:x+w], cv2.COLOR_BGR2HSV)
+    core = (hsv[..., 0] >= 35) & (hsv[..., 0] <= 90) & (hsv[..., 1] >= 60) & (hsv[..., 2] >= 50)
+    width = np.count_nonzero(core, axis=1)
+    rows = width[width >= 3]
+    if rows.size < 4:
+        return box
+    ok = width >= max(3.0, .5*float(np.median(rows)))
+    hits = np.flatnonzero(ok)
+    bottom = int(hits[-1])
+    if h-1-bottom > max(3, .15*h):
+        return box
+    top, miss = bottom, 0
+    for r in range(bottom-1, -1, -1):
+        if ok[r]:
+            top, miss = r, 0
+        else:
+            miss += 1
+            if miss > gap:
+                break
+    cols = np.flatnonzero(np.count_nonzero(core[top:bottom+1], axis=0) >= .35*(bottom-top+1))
+    if not cols.size:
+        return box
+    return (x+int(cols[0]), y+top, int(cols[-1]-cols[0]+1), h-top)
+
+
 def _green_foreground_box(image, box):
     """Recuadro del verde de enfrente cuando el contorno junta dos verdes (orillas540 E/T1: el cubo chico y el verde
     normal del fondo se ven uno encima del otro y la máscara los une; la cima del recuadro era la del lejano y medía
@@ -312,6 +347,19 @@ class SurpriseInterpreter:
                             box = trimmed
                             x, y, w, h = box
                             refined = True
+                if (getattr(C, "SURPRISE_GREEN_CORE_BOX", False) and color == "Green" and image is not None
+                        and x > 1 and y > 1 and x+w < shape[1]-1 and y+h < shape[0]-1):
+                    core_box = _green_core_box(image, box)
+                    if core_box != box:
+                        z0, z1 = (estimate_height(bev, box, shape), estimate_height(bev, core_box, shape)) \
+                            if C.SURPRISE_LOG_WAIT else (None, None)
+                        k0, k1 = (None if z is None else min((50, 100, 150), key=lambda q: abs(q-z)) for z in (z0, z1))
+                        if k0 != k1:
+                            # Solo cuando cambia la clase (50/100/150): para revisar en pista un 150 real o un chico.
+                            print(f"[SURPRISE] core G box={tuple(box)} -> {tuple(core_box)} "
+                                  f"z={'-' if z0 is None else f'{z0:.0f}'}->{'-' if z1 is None else f'{z1:.0f}'}", flush=True)
+                        box = core_box
+                        x, y, w, h = box
                 if (getattr(C, "SURPRISE_GREEN_CORE_TOP", False) and color == "Green" and image is not None
                         and x > 1 and y > 1 and x+w < shape[1]-1 and y+h < shape[0]-1):
                     # Solo cuando el recuadro se lee alto (>= 125): un 150 de verdad es verde puro hasta arriba.
