@@ -741,7 +741,10 @@ class DigitalMap:
         obs = self._row_obs.get((sec, col, color)) or []
         if nmed > 0 and len(obs) >= nmed:
             m = float(np.median(obs))
-            rows = {o: self._section_frame(*self._seat_xy(sec, o), sec)[1] for o, c in _COL.items() if c == col}
+            # orillas831: en la recta del cajón la fila de afuera (T3/X2/T4) no lleva latas; la mediana del verde
+            # de W/T1 (pose ~150 mm corrida a la pared en la vuelta 3) eligió W/T3 25 veces.
+            rows = {o: self._section_frame(*self._seat_xy(sec, o), sec)[1] for o, c in _COL.items()
+                    if c == col and not (sec == self.parking and o in PARKING_FORBIDDEN_SEATS)}
             pick = min(rows, key=lambda o: abs(rows[o] - m))
             if pick != sid:
                 print(f"[DMAP] {sec}/{sid} {color}: la fila mediana ({m:.0f}, n={len(obs)}) es {sec}/{pick}", flush=True)
