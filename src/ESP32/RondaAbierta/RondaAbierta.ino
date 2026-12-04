@@ -1047,7 +1047,7 @@ void siguiendo(long distL, long distR, long distF) {
   bool rapida = rapidaMm > 0 && recorrido < rapidaMm;
   // Al salir del giro el rumbo rebasa 10-20° (real 12-04: yaw -102 con objetivo -90); a 245 con ese
   // error el gemelo se metía a la isla. Se acelera ya alineado; hasta entonces velocidad de siempre.
-  bool acelera = rapida && fabsf(anguloGyro - anguloObjetivo) < RAPIDA_ERR_RUMBO_DEG;
+  bool acelera = rapida && fabsf(anguloObjetivo + desvio - anguloGyro) < RAPIDA_ERR_RUMBO_DEG;   // contra el objetivo del PID (con el desvío de pared)
   bool busca = rapidaMm > 0 && !rapida;   // tramo lento buscando la caída de la pared
   // En el tramo rápido no se frena por el frontal: en el carro v2 lee el piso a 50-70 cm casi toda la
   // recta (status 2; open 12-04: 92 % de la recta a PWM 120/90 con la pared real a ~2 m). En BUSCA sí,
