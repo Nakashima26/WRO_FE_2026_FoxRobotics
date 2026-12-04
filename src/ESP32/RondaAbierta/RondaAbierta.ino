@@ -1270,7 +1270,7 @@ void leerPi() {
     char c = (char)Serial2.read();
     if (c == '\n' || c == '\r') {
       buf[n] = 0;
-      if (estado == ESPERANDO && n >= 4 && (!strncmp(buf, "CALQ", 4) || !strncmp(buf, "CALT,", 5))) {
+      if ((estado == ESPERANDO || estado == TERMINADO) && n >= 4 && (!strncmp(buf, "CALQ", 4) || !strncmp(buf, "CALT,", 5))) {
         tofCalComando(buf);
       } else if (n >= 5 && strncmp(buf, "READY", 5) == 0) {
         Serial2.println("ACK:READY");
