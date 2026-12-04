@@ -145,6 +145,7 @@ const float DIST_RAPIDA_L1_MM   = 700.0f;
 const float DIST_RAPIDA_MIN_MM  = 700.0f;
 const float DIST_MARGEN_MM      = 250.0f;
 const int   VEL_RAPIDA          = 245;   // tramo rápido (los frenos por frontal siguen aplicando)
+const float RAPIDA_ERR_RUMBO_DEG = 8.0f;   // acelerar a VEL_RAPIDA solo con el rumbo ya asentado tras el giro
 const int   VEL_BUSCA           = 190;   // tramo de búsqueda de la caída
 const float ENC_CUENTAS_POR_MM  = 7.523f;   // N30 7 CPR, igual que PurePursuitCarrera
 // Vueltas 2–3 con MAP (pasillo 60|100 cm por sección, tras esquina 4).
@@ -1032,7 +1033,15 @@ void siguiendo(long distL, long distR, long distF) {
   float recorrido = odomMm() - odoInicioRecta;
   float rapidaMm = distRapidaMm();
   bool rapida = rapidaMm > 0 && recorrido < rapidaMm;
+  // Al salir del giro el rumbo rebasa 10-20° (real 12-04: yaw -102 con objetivo -90); a 245 con ese
+  // error el gemelo se metía a la isla. Se acelera ya alineado; hasta entonces velocidad de siempre.
+  bool acelera = rapida && fabsf(anguloGyro - anguloObjetivo) < RAPIDA_ERR_RUMBO_DEG;
   bool busca = rapidaMm > 0 && !rapida;   // tramo lento buscando la caída de la pared
+  // En el tramo rápido no se frena por el frontal: en el carro v2 lee el piso a 50-70 cm casi toda la
+  // recta (status 2; open 12-04: 92 % de la recta a PWM 120/90 con la pared real a ~2 m). En BUSCA sí,
+  // como antes: la entrada al giro a 90-120 es la de la corrida limpia (gemelo: sin freno en BUSCA
+  // entraba a 190 y pegaba en la isla). El giro forzado < FRONT_FORCE_GIRO_CM sigue siempre.
+  bool frenoFrontal = !rapida;
   static int tramoLog = -1;
   if (busca && tramoLog != turnsCompleted) {
     tramoLog = turnsCompleted;
@@ -1041,21 +1050,19 @@ void siguiendo(long distL, long distR, long distF) {
   // Vuelta 1 (y sin mapa listo): misma lógica que antes del MAP — no tocar.
   if (!mapUsarVelocidad()) {
     velocidadMotor = (turnsCompleted == 0) ? VEL_INICIAL : MOTOR_MAX;
-    if (rapida) velocidadMotor = max(velocidadMotor, VEL_RAPIDA);
+    if (acelera) velocidadMotor = max(velocidadMotor, VEL_RAPIDA);
     if (busca) velocidadMotor = min(velocidadMotor, VEL_BUSCA);
-    if (distF > 0 && distF < FRONT_SLOWDOWN_CM)
-      velocidadMotor = min(velocidadMotor, VEL_APROX_CERRADA);
-    if (distF > 0 && distF < FRONT_SLOWDOWN2_CM)
-      velocidadMotor = min(velocidadMotor, VEL_APROX2);
+    if (!frenoFrontal) {}
+    else if (distF > 0 && distF < FRONT_SLOWDOWN2_CM) velocidadMotor = min(velocidadMotor, VEL_APROX2);
+    else if (distF > 0 && distF < FRONT_SLOWDOWN_CM)  velocidadMotor = min(velocidadMotor, VEL_APROX_CERRADA);
   } else {
     mapLogRectaSiNuevo();
     int pwmRecta, frontSlowCm;
     mapRectaLimites(pwmRecta, frontSlowCm);
-    velocidadMotor = busca ? min(pwmRecta, VEL_BUSCA) : rapida ? max(pwmRecta, VEL_RAPIDA) : pwmRecta;
-    if (distF > 0 && distF < frontSlowCm)
-      velocidadMotor = min(velocidadMotor, VEL_APROX_CERRADA);
-    if (distF > 0 && distF < FRONT_SLOWDOWN2_CM)
-      velocidadMotor = min(velocidadMotor, VEL_APROX2);
+    velocidadMotor = busca ? min(pwmRecta, VEL_BUSCA) : acelera ? max(pwmRecta, VEL_RAPIDA) : pwmRecta;
+    if (!frenoFrontal) {}
+    else if (distF > 0 && distF < FRONT_SLOWDOWN2_CM) velocidadMotor = min(velocidadMotor, VEL_APROX2);
+    else if (distF > 0 && distF < frontSlowCm)        velocidadMotor = min(velocidadMotor, VEL_APROX_CERRADA);
   }
 
   actualizarDesvio(distL_filtrada, distR_filtrada);
