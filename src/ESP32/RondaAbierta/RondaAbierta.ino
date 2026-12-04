@@ -120,9 +120,9 @@ const unsigned long TERMINANDO_MS  = 300;     // recta tras el último giro hast
 // recto (juego de ±2 en la dirección); 75 se iba a la derecha en la recta.
 int       centroServo    = 81;    // servo nuevo 2026-12-01 (ServoCentro 81; PurePursuitCarrera centroServo 81). Antes 75 (servo viejo, 2026-10-23/24)
 const int SERVO_MIN      = 1;     // topes mecánicos del carro: 1..156
-const int SERVO_MAX      = 156;
+const int SERVO_MAX      = 173;   // servo nuevo 12-01 (PurePursuitCarrera SERVO_MAX_DEG)
 const int SERVO_TOPE_DER = 1;     // giro a tope
-const int SERVO_TOPE_IZQ = 156;   // tope mecánico izquierdo
+const int SERVO_TOPE_IZQ = 161;   // 12-04: 156 (servo viejo) daba 75 a la izquierda vs 80 a la derecha con centro 81 -> giros CCW más abiertos; 161 = simétrico
 
 // ── Velocidades (PWM 0-255) — números del carro viejo, calibrar en pista ─────
 const int MOTOR_MAX         = 220;   // rectas
