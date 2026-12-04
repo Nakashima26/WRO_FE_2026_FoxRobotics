@@ -5787,18 +5787,21 @@ bool rutaSteer(float &ruedaDeg) {
   if (RUTA_SUB_CTE_MM > 0.0f) rutaSubvirajeActualiza(x0, y0);
   float lookMm = (RUTA_LOOKAHEAD_L23_MM > 0.0f && turnsCompleted >= 4 && turnsCompleted < TURNS_PER_RACE) ? RUTA_LOOKAHEAD_L23_MM : RUTA_LOOKAHEAD_MM;
   if (RUTA_LOOKAHEAD_L1_MM > 0.0f && turnsCompleted < 4 && estado != INICIO) lookMm = RUTA_LOOKAHEAD_L1_MM;
+  if (RUTA_LOOK_ADAPT && estado != INICIO && turnsCompleted >= RUTA_LOOK_ADAPT_TC) lookMm = rutaLookAdapt(lookMm);
   {   // orillas574: W/T2 rojo confirmado a 500 mm saliendo de S->W; al pasar a tc=4 el L 340 dejo el volante a la mitad
       // con el carro 150 mm fuera de la ruta y se lo llevo. Lejos de la ruta, el lookahead corto (histeresis 60/30 mm).
       // orillas723-725 (log RL): el brinco 340<->200 pasaba 16-36 veces por corrida y cada uno movía la rueda ~8°
       // (vs ~3° normal); en 723 coincidió con una corrección de pose a media esquina y mandó +34° a la pared.
       // Ahora es una rampa: L23 completo hasta 0.5*MAX de cte, el corto desde 1.5*MAX, lineal en medio.
+      // orillas842: el adaptativo iba DESPUÉS de esta rampa y volvía a alargar L (232->340 mm) con el carro a cte 70-86
+      // pasando el rojo W/T2 (tc=4, todavía la recta del cajón de la vuelta 1); el PP apuntó al regreso a la pared por
+      // el verde W/T1 y metió el volante hacia la lata. Ahora la rampa va después del adaptativo y acota cualquier L.
     if (lookMm > RUTA_LOOKAHEAD_MM && RUTA_L23_CTE_MAX_MM > 0.0f) {
       const float cte = rutaCteMm(x, y);
       const float f = constrain((cte - 0.5f * RUTA_L23_CTE_MAX_MM) / RUTA_L23_CTE_MAX_MM, 0.0f, 1.0f);
       lookMm -= f * (lookMm - RUTA_LOOKAHEAD_MM);
     }
   }
-  if (RUTA_LOOK_ADAPT && estado != INICIO && turnsCompleted >= RUTA_LOOK_ADAPT_TC) lookMm = rutaLookAdapt(lookMm);
   rutaLookMm = lookMm;
   int j = (rutaI + (int)(lookMm / rutaPaso + 0.5f)) % rutaN;
   float dx = rutaX[j] - x, dy = rutaY[j] - y;
