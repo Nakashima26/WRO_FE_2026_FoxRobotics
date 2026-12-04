@@ -145,7 +145,7 @@ const float DIST_RAPIDA_L1_MM   = 700.0f;
 const float DIST_RAPIDA_MIN_MM  = 700.0f;
 const float DIST_MARGEN_MM      = 250.0f;
 const int   VEL_RAPIDA          = 245;   // tramo rápido (los frenos por frontal siguen aplicando)
-const float RAPIDA_ERR_RUMBO_DEG = 8.0f;   // acelerar a VEL_RAPIDA solo con el rumbo ya asentado tras el giro
+const float RAPIDA_ERR_RUMBO_DEG = 20.0f;  // 8 frenaba con el vaivén normal de pared (-10..-18) tras el giro PD   // acelerar a VEL_RAPIDA solo con el rumbo ya asentado tras el giro
 const int   VEL_BUSCA           = 190;   // tramo de búsqueda de la caída
 const float ENC_CUENTAS_POR_MM  = 7.523f;   // N30 7 CPR, igual que PurePursuitCarrera
 // Vueltas 2–3 con MAP (pasillo 60|100 cm por sección, tras esquina 4).
@@ -1068,7 +1068,7 @@ void siguiendo(long distL, long distR, long distF) {
     if (chueco)  velocidadMotor = min(velocidadMotor, VEL_APROX_CERRADA);
     if (busca) velocidadMotor = min(velocidadMotor, VEL_BUSCA);
     if (!frenoFrontal) {}
-    else if (distF > 0 && distF < FRONT_SLOWDOWN2_CM) velocidadMotor = min(velocidadMotor, VEL_APROX2);
+    else if (distF > 0 && distF < FRONT_SLOWDOWN2_CM) velocidadMotor = min(velocidadMotor, busca ? VEL_APROX_CERRADA : VEL_APROX2);
     else if (distF > 0 && distF < FRONT_SLOWDOWN_CM)  velocidadMotor = min(velocidadMotor, VEL_APROX_CERRADA);
   } else {
     mapLogRectaSiNuevo();
@@ -1076,7 +1076,7 @@ void siguiendo(long distL, long distR, long distF) {
     mapRectaLimites(pwmRecta, frontSlowCm);
     velocidadMotor = busca ? min(pwmRecta, VEL_BUSCA) : acelera ? max(pwmRecta, VEL_RAPIDA) : chueco ? min(pwmRecta, VEL_APROX_CERRADA) : pwmRecta;
     if (!frenoFrontal) {}
-    else if (distF > 0 && distF < FRONT_SLOWDOWN2_CM) velocidadMotor = min(velocidadMotor, VEL_APROX2);
+    else if (distF > 0 && distF < FRONT_SLOWDOWN2_CM) velocidadMotor = min(velocidadMotor, busca ? VEL_APROX_CERRADA : VEL_APROX2);
     else if (distF > 0 && distF < frontSlowCm)        velocidadMotor = min(velocidadMotor, VEL_APROX_CERRADA);
   }
 
