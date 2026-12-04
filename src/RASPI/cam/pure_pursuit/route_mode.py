@@ -389,6 +389,7 @@ class RouteMode:
         self._delay_left = None      # frames que faltan para adoptar el plan retrasado (ROUTE_PLAN_DELAY_S)
         self.pi_steer = False        # ps=1: el ESP gira con el obs de la Pi (ruta nueva) mientras sube
         self.pi_wheel = 0.0          # pw=: rueda (deg, + = derecha) de la Pi con la ruta nueva, para ps=1
+        self.late_dodge = False      # ld=1: confirmado tarde y lejos de la ruta nueva -> el ESP gira más (RUTA_TARDE_GANANCIA)
         self._delay_plan = None
         # Arranque ciego
         self.blind = bool(getattr(C, "ROUTE_START_BLIND", False))
@@ -1333,6 +1334,7 @@ class RouteMode:
             if late_pwm is not None and late:
                 self.rv = int(late_pwm) if self.rv is None else min(self.rv, int(late_pwm))
                 self._rvt("tarde")
+            self._late_dodge_update(late)
             exit_pwm = getattr(C, "ROUTE_PARK_EXIT_SIGN_PWM", None)
             if exit_pwm is not None and float(getattr(self, "_tc_max", 0) or 0) < 1:
                 # orillas739-747: la señal de la recta del cajón se ve desde 0.5 s pero entra a la ruta al fijar el
@@ -2913,6 +2915,24 @@ class RouteMode:
               f"L={route.length_mm:.0f} {rep.get('solve_ms', 0):.0f}ms cont={rep.get('continuidad', '?')} "
               f"señales=[{' '.join(f'{sc}/{sd}{str(col)[0]}' for (sc, sd), col in sorted(conf.items()))}]", flush=True)
 
+    def _late_dodge_update(self, late) -> None:
+        """ld=1 mientras haya un asiento confirmado tarde sin pasar y el carro esté lejos de la ruta nueva.
+        orillas828 (W/T2 rojo a 506 mm, CW): a 250 mm de la ruta el pure pursuit del ESP pidió ~29° de 53°; pasó a 84 mm
+        de la lata. Histéresis: entra a |cte| >= ROUTE_LATE_DODGE_CTE_MM, sale a la mitad."""
+        on = float(getattr(C, "ROUTE_LATE_DODGE_CTE_MM", 0.0) or 0.0)
+        prev = self.late_dodge
+        cte = abs(float(self.follower.cte)) if self.follower is not None else 0.0
+        if on <= 0.0 or not late:
+            self.late_dodge = False
+        elif not prev:
+            self.late_dodge = cte >= on
+        else:
+            self.late_dodge = cte >= 0.5 * on
+        if self.late_dodge != prev:
+            seats = ",".join(f"{k[0]}/{k[1]}" for k in late) if late else "-"
+            print(f"[ROUTE] esquive tardío {'ON' if self.late_dodge else 'OFF'} cte={cte:.0f} "
+                  f"rueda Pi {self.pi_wheel:+.0f}° asientos={seats}", flush=True)
+
     def _track_late_conf(self, conf, pose, lap1, parking=None) -> None:
         """Asientos confirmados (o cambiados de color) ya cerca adelante: la ruta tiene que cruzar tarde.
         orillas545: el verde 50 de E/T1 no se ve en la esquina S->E, se declaró a ~600 mm y al quedar conocido el
@@ -3206,6 +3226,8 @@ class RouteMode:
         s = f",rt=1,rtx={tx:.1f},rty={ty:.1f},rth={th:.3f}"
         if self.pi_steer:
             s += f",ps=1,pw={self.pi_wheel:.2f}"
+        if self.late_dodge:
+            s += ",ld=1"
         if self.fixed and getattr(self, "pka", None) is not None:
             s += f",pka={self.pka:.0f}"
             if C.ROUTE_PARK_OBS_PRIOR and self._park_observed is not None:

@@ -285,6 +285,13 @@ int   rutaI       = -1;      // índice del punto más cercano (-1 = buscar en t
 bool  piRuta      = false;   // rt=1
 bool  piSteerPi   = false;   // ps=1: mientras sube la ruta, girar con obs de la Pi (ruta nueva) en vez de la ruta vieja
 float piWheelDeg  = 0.0f;    // pw=: rueda de la Pi con la ruta nueva (+ = derecha), la usa ps=1
+bool  piEsquiveTarde = false; // ld=1: la Pi confirmó tarde un asiento y la ruta cambió de lado (carro lejos de la ruta nueva)
+// Esquive tardío (2026-12-03, orillas828 W/T2 rojo confirmado a 506 mm saliendo de S->W en CW): pure pursuit a 250 mm
+// de la ruta nueva pide ~29° (el punto objetivo queda lejos: atan(2·b·d/(L²+d²))) de 53° posibles; el carro pasó a 84 mm
+// de la lata (831, mismo caso: 124 mm). Con ld=1 la rueda (de la Pi con ps=1 o del ESP) se multiplica por esto, tope
+// RUEDA_TOPE_DEG. La Pi ya baja a ROUTE_LATE_CONF_PWM (150, ~0.48 m/s): a tope ~1.7 m/s², lejos del derrape de 774 (0.94 m/s).
+// 1.0 = apagado.
+const float RUTA_TARDE_GANANCIA = 1.5f;
 bool  rutaTfOk    = false;
 float rutaTx = 0.0f, rutaTy = 0.0f, rutaTh = 0.0f;
 int   rutaSecSalida = -1;    // sección del tapete de la pose de salida (odometría 0,0); -1 = sin transformación aún
@@ -5621,6 +5628,11 @@ void rutaLogDiag(char modo, float rueda, float panic, int servo) {
 // (log RL): 14-16 cambios por corrida y cada uno saltaba el servo 60-80 unidades de golpe (728 t=4.4: 62->122,
 // t=6.9: 83->17). Al cambiar de modo, la diferencia de rueda se reparte linealmente en RUTA_MODO_MEZCLA_MS.
 const unsigned long RUTA_MODO_MEZCLA_MS = 60;    // 0 = salto directo. 150 en 738 sostuvo +12° a la derecha 80 ms cuando el ESP ya pedía -22° y pegó en la pared N
+float rutaEsquiveTarde(float rueda) {
+  if (!piEsquiveTarde || RUTA_TARDE_GANANCIA <= 1.0f) return rueda;
+  return constrain(rueda * RUTA_TARDE_GANANCIA, -RUEDA_TOPE_DEG, RUEDA_TOPE_DEG);
+}
+
 float rutaMezclaModo(char modo, float rueda) {
   static char modoAnt = 0;
   static float salidaAnt = 0.0f, offset = 0.0f;
@@ -5957,6 +5969,7 @@ void parsePiMessage(String &line) {   // por referencia: el único llamador (rea
     piRuta         = campoPi(line, ",rt=", v) && campoInt(v) != 0;
     piSteerPi      = campoPi(line, ",ps=", v) && campoInt(v) != 0;
     if (campoPi(line, ",pw=", v)) piWheelDeg = campoFloat(v);
+    piEsquiveTarde = campoPi(line, ",ld=", v) && campoInt(v) != 0;
     rutaVel        = campoPi(line, ",rv=", v) ? (int)campoInt(v) : -1;
     if (campoPi(line, ",rtx=", v)) {
       rutaTx = campoFloat(v);
@@ -6107,6 +6120,7 @@ void parsePiMessage(String &line) {   // por referencia: el único llamador (rea
     ackOut.print(",px=");   ackOut.print(poseX);
     ackOut.print(",py=");   ackOut.print(poseY);
     ackOut.print(",rn=");   ackOut.print(rutaN);
+    ackOut.print(",ld=");   ackOut.print(piEsquiveTarde ? 1 : 0);
     ackOut.print(",enc=");  ackOut.print(FOX_ENCODER ? 1 : 0);
 #if FOX_TOF
     ackOut.print(",tL=");   ackOut.print(tofMm[0]);
@@ -6543,7 +6557,7 @@ void controlPID(long distL, long distR) {
     float ruedaDeg;
     if (piSteerPi && piRuta && !rutaSola) {
       // ps=1 (ruta nueva subiendo): rueda que calculó la Pi con la ruta nueva, mismo mapeo que la ruta.
-      const float ruedaPi = rutaMezclaModo('P', piWheelDeg);
+      const float ruedaPi = rutaMezclaModo('P', rutaEsquiveTarde(piWheelDeg));
       int servoAngle = constrain(rutaServo(ruedaPi) + (int)wallPanic, SERVO_MIN_DEG, SERVO_MAX_DEG);
       escribirServo(servoAngle);
       rutaLogDiag('P', ruedaPi, wallPanic, servoAngle);
@@ -6556,7 +6570,7 @@ void controlPID(long distL, long distR) {
       return;
     }
     if (rutaSteer(ruedaDeg)) {
-      ruedaDeg = rutaMezclaModo('E', ruedaDeg);
+      ruedaDeg = rutaMezclaModo('E', rutaEsquiveTarde(ruedaDeg));
       int servoAngle = constrain(rutaServo(ruedaDeg) + (int)wallPanic, SERVO_MIN_DEG, SERVO_MAX_DEG);
       escribirServo(servoAngle);
       rutaLogDiag('E', ruedaDeg, wallPanic, servoAngle);
