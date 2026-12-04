@@ -39,6 +39,11 @@
 
 #include <Wire.h>
 #include <VL53L1X.h>
+#include <Preferences.h>
+#if !defined(FOX_SIL)
+#include "driver/pulse_cnt.h"
+#endif
+long corregirLateralMm(int i, long mm);   // calibración NVS (abajo)
 // BT_LOG 1 = log y comandos por Bluetooth, SOLO en el banco. En competencia debe ser 0:
 // la regla 11.10 prohíbe radios encendidos en el carro durante la ronda (los jueces revisan).
 #define BT_LOG 0
@@ -127,6 +132,21 @@ const int VEL_APROX2        = 90;    // giro 1: pared de enfrente < FRONT_SLOWDO
 const int VEL_GIRO_INICIO   = 210;   // GIRANDO, |ángulo| < 45
 const int VEL_GIRO_MEDIO    = 200;   // GIRANDO, |ángulo| < 70
 const int VEL_GIRO_FINAL    = 220;   // GIRANDO, resto
+
+// ── Recta en dos tramos por distancia (encoder), 2026-12-04 ──────────────────
+// Tras cada giro el carro tiene recorrido mínimo antes de la siguiente esquina: la cara de la isla
+// mide 3000 - (pasillo anterior) - (siguiente) >= 1000 mm. Tramo RAPIDO: hasta DIST_RAPIDA_* a PWM de
+// recta, sin buscar esquina (solo el forzado por frontal). Tramo BUSCA: VEL_BUSCA y se busca la caída
+// de la pared interior. Vuelta 1 con DIST_RAPIDA_L1_MM (en pasillos de 100 la caída llega ~950 mm
+// tras el giro); desde la vuelta 2 cada sección usa lo que midió (giro a caída) menos DIST_MARGEN_MM.
+// La recta de salida (antes del giro 1) no tiene tramo rápido: no se sabe dónde arrancó.
+const bool  RECTA_POR_DISTANCIA = true;
+const float DIST_RAPIDA_L1_MM   = 700.0f;
+const float DIST_RAPIDA_MIN_MM  = 700.0f;
+const float DIST_MARGEN_MM      = 250.0f;
+const int   VEL_RAPIDA          = 245;   // tramo rápido (los frenos por frontal siguen aplicando)
+const int   VEL_BUSCA           = 190;   // tramo de búsqueda de la caída
+const float ENC_CUENTAS_POR_MM  = 7.523f;   // N30 7 CPR, igual que PurePursuitCarrera
 // Vueltas 2–3 con MAP (pasillo 60|100 cm por sección, tras esquina 4).
 // frontSlow: distF < X → frena; X MÁS BAJO = frena MÁS TARDE (más cerca de la pared).
 const int MAP_ANCHO_PWM         = 220;
@@ -535,6 +555,8 @@ void leerTofs() {
     t.st    = st;
     // El status se juzga con lo crudo; la distancia que se usa es la corregida.
     bool valida = estadoUsable(st, mm / 10) && mm > 0;
+    if (&t == &tofL) mm = corregirLateralMm(0, mm);
+    else if (&t == &tofR) mm = corregirLateralMm(1, mm);
     long cm = max(1L, (mm - correccionMm(&t == &tofF, st)) / 10);
     if (valida) cm = min(cm, SIN_PARED_CM);
 
@@ -564,6 +586,140 @@ void leerTofs() {
 
 // Rumbo de la recta después de n giros: n x 90° hacia el lado de la pista.
 // Antes del giro 1 no hay lado todavía y la recta es 0°.
+// ── Encoder (PCNT x4, igual que PurePursuitCarrera) ─────────────────────────
+#define ENC_PIN_A 34
+#define ENC_PIN_B 36
+#define ENC_SIGNO -1
+#if !defined(FOX_SIL)
+pcnt_unit_handle_t encPcnt = NULL;
+bool iniciarEncoder() {
+  pcnt_unit_config_t ucfg = {};
+  ucfg.low_limit  = -30000;
+  ucfg.high_limit =  30000;
+  ucfg.flags.accum_count = 1;
+  if (pcnt_new_unit(&ucfg, &encPcnt) != ESP_OK) return false;
+  pcnt_glitch_filter_config_t fcfg = {};
+  fcfg.max_glitch_ns = 1000;
+  pcnt_unit_set_glitch_filter(encPcnt, &fcfg);
+  pcnt_chan_config_t cfgA = {};
+  cfgA.edge_gpio_num  = ENC_PIN_A;
+  cfgA.level_gpio_num = ENC_PIN_B;
+  pcnt_channel_handle_t chA;
+  pcnt_new_channel(encPcnt, &cfgA, &chA);
+  pcnt_chan_config_t cfgB = {};
+  cfgB.edge_gpio_num  = ENC_PIN_B;
+  cfgB.level_gpio_num = ENC_PIN_A;
+  pcnt_channel_handle_t chB;
+  pcnt_new_channel(encPcnt, &cfgB, &chB);
+  pcnt_channel_set_edge_action(chA, PCNT_CHANNEL_EDGE_ACTION_DECREASE, PCNT_CHANNEL_EDGE_ACTION_INCREASE);
+  pcnt_channel_set_level_action(chA, PCNT_CHANNEL_LEVEL_ACTION_KEEP, PCNT_CHANNEL_LEVEL_ACTION_INVERSE);
+  pcnt_channel_set_edge_action(chB, PCNT_CHANNEL_EDGE_ACTION_INCREASE, PCNT_CHANNEL_EDGE_ACTION_DECREASE);
+  pcnt_channel_set_level_action(chB, PCNT_CHANNEL_LEVEL_ACTION_KEEP, PCNT_CHANNEL_LEVEL_ACTION_INVERSE);
+  pcnt_unit_add_watch_point(encPcnt, ucfg.high_limit);
+  pcnt_unit_add_watch_point(encPcnt, ucfg.low_limit);
+  pcnt_unit_enable(encPcnt);
+  pcnt_unit_clear_count(encPcnt);
+  pcnt_unit_start(encPcnt);
+  return true;
+}
+int32_t leerEncoder() {
+  int v = 0;
+  if (encPcnt) pcnt_unit_get_count(encPcnt, &v);
+  return ENC_SIGNO * (int32_t)v;
+}
+#else
+bool iniciarEncoder() { return true; }
+int32_t leerEncoder() { return sil_encoder_count(); }
+#endif
+float odomMm() { return leerEncoder() / ENC_CUENTAS_POR_MM; }
+
+float odoInicioRecta = 0;          // odometría al terminar el último giro
+float distEsquinaMm[4] = {0, 0, 0, 0};   // por sección: del fin del giro a la caída de pared (mínimo visto)
+bool  encFalla = false;            // el encoder no cuenta: vuelve a la lógica de antes (sin tramos)
+int32_t encArranque = 0;
+
+float distRapidaMm() {
+  if (!RECTA_POR_DISTANCIA || encFalla || turnsCompleted == 0) return 0;
+  float d = distEsquinaMm[turnsCompleted % 4];
+  return d > 0 ? max(DIST_RAPIDA_MIN_MM, d - DIST_MARGEN_MM) : DIST_RAPIDA_L1_MM;
+}
+
+// ── Calibración de los laterales desde el dashboard (CALQ / CALT) ────────────
+// Misma tabla que PurePursuitCarrera (lecturas a 100..800 mm), pero en llaves propias de NVS
+// ("a0"/"a1"): aquí los laterales van en modo Long y en el carrera en Short, leen distinto.
+// Sin tabla guardada no corrige nada. Solo se corrige dentro del rango de la tabla: arriba de
+// la última lectura queda cruda (no tapar la apertura de la esquina, umbralPared 100 cm).
+const int  TOF_CAL_N = 8;
+const int16_t TOF_CAL_REAL[TOF_CAL_N] = {100, 200, 300, 400, 500, 600, 700, 800};
+int16_t tofCalLeido[2][TOF_CAL_N];
+bool tofCalNvs[2] = {false, false};
+void tofCalCargar() {
+  for (int i = 0; i < 2; i++) memcpy(tofCalLeido[i], TOF_CAL_REAL, sizeof(TOF_CAL_REAL));
+  Preferences pr;
+  if (!pr.begin("foxcal", true)) return;
+  for (int i = 0; i < 2; i++) {
+    int16_t t[TOF_CAL_N];
+    char k[4] = {'a', (char)('0' + i), 0, 0};
+    if (pr.getBytesLength(k) == sizeof(t) && pr.getBytes(k, t, sizeof(t)) == sizeof(t)) {
+      memcpy(tofCalLeido[i], t, sizeof(t));
+      tofCalNvs[i] = true;
+    }
+  }
+  pr.end();
+}
+long corregirLateralMm(int i, long mm) {
+  if (!tofCalNvs[i] || mm <= 0) return mm;
+  const int16_t *l = tofCalLeido[i];
+  if (mm > l[TOF_CAL_N - 1]) return mm;
+  if (mm <= l[0]) return mm + (TOF_CAL_REAL[0] - l[0]);
+  int k = 1;
+  while (k < TOF_CAL_N - 1 && mm > l[k]) k++;
+  return lroundf(TOF_CAL_REAL[k - 1] + (float)(mm - l[k - 1]) * (TOF_CAL_REAL[k] - TOF_CAL_REAL[k - 1]) / (float)(l[k] - l[k - 1]));
+}
+void tofCalResponder() {
+  Serial2.print("CALQ");
+  for (int i = 0; i < 2; i++) {
+    Serial2.print(i == 0 ? " L=" : " R=");
+    for (int k = 0; k < TOF_CAL_N; k++) { if (k) Serial2.print('/'); Serial2.print(tofCalLeido[i][k]); }
+  }
+  Serial2.print(" src="); Serial2.print(tofCalNvs[0] ? "nvs" : "fw"); Serial2.print('/'); Serial2.println(tofCalNvs[1] ? "nvs" : "fw");
+}
+void tofCalComando(const char *line) {
+  if (!strncmp(line, "CALQ", 4)) { tofCalResponder(); return; }
+  if (strncmp(line, "CALT,", 5)) return;
+  int i = line[5] - '0';
+  if (i < 0 || i > 1 || line[6] != ',') { Serial2.println("CALT error sensor"); return; }
+  const char *r = line + 7;
+  int16_t t[TOF_CAL_N];
+  bool fw = !strncmp(r, "FW", 2);
+  if (fw) {
+    memcpy(t, TOF_CAL_REAL, sizeof(t));
+  } else {
+    int n = 0;
+    while (n < TOF_CAL_N && *r) {
+      t[n++] = (int16_t)atoi(r);
+      const char *c = strchr(r, ',');
+      if (!c) break;
+      r = c + 1;
+    }
+    if (n != TOF_CAL_N) { Serial2.println("CALT error n"); return; }
+    for (int k = 0; k < TOF_CAL_N; k++)
+      if ((k && t[k] <= t[k - 1]) || t[k] < TOF_CAL_REAL[k] * 3 / 4 || t[k] > TOF_CAL_REAL[k] * 5 / 4) {
+        Serial2.print("CALT error tabla k="); Serial2.println(k); return;
+      }
+  }
+  memcpy(tofCalLeido[i], t, sizeof(t));
+  Preferences pr;
+  if (pr.begin("foxcal", false)) {
+    char k[4] = {'a', (char)('0' + i), 0, 0};
+    if (fw) pr.remove(k); else pr.putBytes(k, t, sizeof(t));
+    pr.end();
+  }
+  tofCalNvs[i] = !fw;
+  Serial2.print("CALT ok "); Serial2.println(i);
+  tofCalResponder();
+}
+
 float rumboRecta(int n) {
   if (!primerGiro) return 0;
   return (direccionIzquierda ? 90.0f : -90.0f) * n;
@@ -857,14 +1013,36 @@ void arrancarCarrera() {
   lastPIDTime  = millis();
   digitalWrite(A1, HIGH); digitalWrite(A2, LOW);
   estado = SIGUIENDO;
-  Log.println("-> ARRANCA");
+  odoInicioRecta = odomMm();
+  encArranque = leerEncoder();
+  encFalla = false;
+  for (int i = 0; i < 4; i++) distEsquinaMm[i] = 0;
+  // Pasillo de salida con los dos laterales (no se sabe en qué parte de la recta arrancó, pero sí el ancho).
+  long anchoIni = (tofL.cm < SIN_PARED_CM && tofR.cm < SIN_PARED_CM) ? tofL.cm + tofR.cm + (long)MAP_SPAN_CM : -1;
+  Log.printf("-> ARRANCA (pasillo de salida %s, L+R=%ld cm)\n", anchoIni < 0 ? "?" : anchoIni < MAP_CORRIDOR_MID_CM ? "angosto 60" : "ancho 100", anchoIni);
 }
 
 void siguiendo(long distL, long distR, long distF) {
   mapMuestra(distL, distR);
+  // Encoder sin cuentas 1.5 s después de arrancar = cable o pin: sin tramos, como antes.
+  if (RECTA_POR_DISTANCIA && !encFalla && millis() - timeStart > 1500 && labs(leerEncoder() - encArranque) < 200) {
+    encFalla = true;
+    Log.println("!! encoder sin cuentas: recta sin tramos (lógica de antes)");
+  }
+  float recorrido = odomMm() - odoInicioRecta;
+  float rapidaMm = distRapidaMm();
+  bool rapida = rapidaMm > 0 && recorrido < rapidaMm;
+  bool busca = rapidaMm > 0 && !rapida;   // tramo lento buscando la caída de la pared
+  static int tramoLog = -1;
+  if (busca && tramoLog != turnsCompleted) {
+    tramoLog = turnsCompleted;
+    Log.printf("TRAMO busca recta %d a %.0f mm (rapido hasta %.0f)\n", turnsCompleted, recorrido, rapidaMm);
+  }
   // Vuelta 1 (y sin mapa listo): misma lógica que antes del MAP — no tocar.
   if (!mapUsarVelocidad()) {
     velocidadMotor = (turnsCompleted == 0) ? VEL_INICIAL : MOTOR_MAX;
+    if (rapida) velocidadMotor = max(velocidadMotor, VEL_RAPIDA);
+    if (busca) velocidadMotor = min(velocidadMotor, VEL_BUSCA);
     if (distF > 0 && distF < FRONT_SLOWDOWN_CM)
       velocidadMotor = min(velocidadMotor, VEL_APROX_CERRADA);
     if (distF > 0 && distF < FRONT_SLOWDOWN2_CM)
@@ -873,7 +1051,7 @@ void siguiendo(long distL, long distR, long distF) {
     mapLogRectaSiNuevo();
     int pwmRecta, frontSlowCm;
     mapRectaLimites(pwmRecta, frontSlowCm);
-    velocidadMotor = pwmRecta;
+    velocidadMotor = busca ? min(pwmRecta, VEL_BUSCA) : rapida ? max(pwmRecta, VEL_RAPIDA) : pwmRecta;
     if (distF > 0 && distF < frontSlowCm)
       velocidadMotor = min(velocidadMotor, VEL_APROX_CERRADA);
     if (distF > 0 && distF < FRONT_SLOWDOWN2_CM)
@@ -886,6 +1064,11 @@ void siguiendo(long distL, long distR, long distF) {
   if (millis() - lastTurnTime <= cooldownGiro || millis() - timeStart <= GRACIA_ARRANQUE_MS) return;
 
   bool giroNormal  = detectarEsquina(distL, distR, distF);
+  if (rapida) giroNormal = false;   // aún no puede haber esquina (la historia del salto sí se llena)
+  if (giroNormal && turnsCompleted > 0 && !encFalla) {
+    float &d = distEsquinaMm[turnsCompleted % 4];
+    d = (d > 0) ? min(d, recorrido) : recorrido;
+  }
   // Antes solo giro 1: en orillas223 el 3 llegó a F=1 sin apertura a tiempo.
   bool forzadoCond = (distF > 0 && distF < FRONT_FORCE_GIRO_CM);
   contadorForzado  = forzadoCond ? min(contadorForzado + 1, FORZADO_DEBOUNCE) : 0;
@@ -900,8 +1083,8 @@ void siguiendo(long distL, long distR, long distF) {
     }
     if (giroForzado && !giroNormal)
       Log.printf("Giro %d FORZADO (pared de enfrente)\n", turnsCompleted + 1);
-    Log.printf("Giro %d %s  (L:%ld R:%ld F:%ld)\n", turnsCompleted + 1,
-                  direccionIzquierda ? "izquierda" : "derecha", distL, distR, distF);
+    Log.printf("Giro %d %s  (L:%ld R:%ld F:%ld) recta %.0f mm\n", turnsCompleted + 1,
+                  direccionIzquierda ? "izquierda" : "derecha", distL, distR, distF, recorrido);
   }
 }
 
@@ -935,6 +1118,7 @@ void girando() {
     integralGyro = 0;
     lastTurnTime   = millis();
     turnsCompleted++;
+    odoInicioRecta = odomMm();
     anguloObjetivo = rumboRecta(turnsCompleted);
     Log.printf("Giro completado %d/%d\n", turnsCompleted, TURNS_PER_RACE);
     if (turnsCompleted <= 4)
@@ -1029,6 +1213,10 @@ void setup() {
     Log.printf("ToF %-4s 0x%02X : %s\n", tofs[i].nombre, tofs[i].dir, tofs[i].ok ? "OK" : "NO RESPONDE");
   }
 
+  Log.println(iniciarEncoder() ? "Encoder OK" : "Encoder NO arrancó (recta sin tramos)");
+  tofCalCargar();
+  Log.printf("Calib laterales: L %s, R %s\n", tofCalNvs[0] ? "NVS" : "sin tabla", tofCalNvs[1] ? "NVS" : "sin tabla");
+
   // BNO al final: arrancar los ToF tarda y el buffer se llenaría.
   Serial1.setRxBufferSize(1024);
   Serial1.begin(115200, SERIAL_8N1, RVC_RX, -1);
@@ -1064,13 +1252,15 @@ void setup() {
 
 // READY de la Pi (botón) arranca; lo demás que mande la Pi se descarta.
 void leerPi() {
-  static char buf[48];
+  static char buf[96];
   static int n = 0;
   while (Serial2.available()) {
     char c = (char)Serial2.read();
     if (c == '\n' || c == '\r') {
       buf[n] = 0;
-      if (n >= 5 && strncmp(buf, "READY", 5) == 0) {
+      if (estado == ESPERANDO && n >= 4 && (!strncmp(buf, "CALQ", 4) || !strncmp(buf, "CALT,", 5))) {
+        tofCalComando(buf);
+      } else if (n >= 5 && strncmp(buf, "READY", 5) == 0) {
         Serial2.println("ACK:READY");
         if (estado == ESPERANDO) { Log.println("READY de la Pi"); arrancarCarrera(); }
       }

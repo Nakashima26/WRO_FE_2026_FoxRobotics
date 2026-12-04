@@ -93,6 +93,11 @@ def main():
     p.tof.sample_period_s_by_id = (0.05,) * 4
     p.tof.max_range_mm_by_id = (4000.0,) * 4
     p.tof.black_wall_max_mm = float(os.environ.get("RA_TOF_NEGRO_MM", 2000))
+    # El 89 % de -1 del frontal medido en carrera es status != 0 (casi todo 2/7); RondaAbierta acepta
+    # SignalFail (2) y WrapTargetFail (7) (estadoUsable), así que aquí el frontal sale válido casi siempre.
+    p.tof.status_ok_prob_by_id = (0.94, 0.98, 0.94, float(os.environ.get("RA_FRONT_OK", 0.9)))
+    # Servo nuevo (2026-12-01): centro 81 como centroServo del firmware (el gemelo traía 74.5 del viejo).
+    p.steering.servo_center_deg = float(os.environ.get("RA_SERVO_CENTRO", 81))
     f = randomize(seed)
     f.signs, f.barriers = [], []
     truth = open_layout_from_seed(seed) if os.environ.get("OPEN_MAP") == "1" else None
@@ -120,6 +125,7 @@ def main():
     mapping_straight = False
     mapping_done = False
     odom_mm = 0.0
+    enc_mm = [0.0]   # encoder: mm hacia adelante (con signo), cuentas = 7.523/mm como el carro
 
     def advance(us):
         nonlocal odom_mm
@@ -127,7 +133,9 @@ def main():
         rem = us / 1e6
         while rem > 1e-12:
             sub = min(rem, 0.001); rem -= sub
+            x0, y0 = veh.x, veh.y
             veh._integrate_substep(sub, fw.servo_angle(), float(fw.motor_pwm()), fw.motor_dir())
+            enc_mm[0] += math.copysign(math.hypot(veh.x - x0, veh.y - y0), veh.v if veh.v else 1.0)
         if wall_map is not None and not mapping_done:
             odom_mm += math.hypot(veh.x - x, veh.y - y)
         t = t_s()
@@ -154,7 +162,7 @@ def main():
                 lateral_tof.clear()
         return mm
 
-    fw.set_callbacks(advance=advance, sonar=lambda _i: 0, gyro=lambda: 0.0, encoder=lambda: 0, tof=tof_cb)
+    fw.set_callbacks(advance=advance, sonar=lambda _i: 0, gyro=lambda: 0.0, encoder=lambda: int(enc_mm[0] * 7.523), tof=tof_cb)
     fw.setup()
     log = pending_log = ""
     while t_s() < 90 and hit[0] is None:
@@ -182,7 +190,10 @@ def main():
                         break
         if "TERMINADO" in log or "NO ARRANCA" in log:
             break
-    lib_path.unlink(missing_ok=True)
+    try:
+        lib_path.unlink(missing_ok=True)
+    except PermissionError:
+        pass   # Windows: la DLL sigue cargada
     m = re.search(r"TERMINADO: (\d+) giros en ([\d.]+) s", log)
     print(f"seed={seed} dir={f.direction} res={'%s giros %s s' % m.groups() if m else 'NO'} choque={hit[0]}")
     if wall_map is not None:
