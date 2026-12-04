@@ -292,6 +292,7 @@ bool  piEsquiveTarde = false; // ld=1: la Pi confirmó tarde un asiento y la rut
 // RUEDA_TOPE_DEG. La Pi ya baja a ROUTE_LATE_CONF_PWM (150, ~0.48 m/s): a tope ~1.7 m/s², lejos del derrape de 774 (0.94 m/s).
 // 1.0 = apagado.
 const float RUTA_TARDE_GANANCIA = 1.5f;
+float rutaTardeAntes = 0.0f;   // log RL (pre10): rueda antes de la ganancia
 bool  rutaTfOk    = false;
 float rutaTx = 0.0f, rutaTy = 0.0f, rutaTh = 0.0f;
 int   rutaSecSalida = -1;    // sección del tapete de la pose de salida (odometría 0,0); -1 = sin transformación aún
@@ -5612,11 +5613,11 @@ void rutaLogDiag(char modo, float rueda, float panic, int servo) {
     cte = rutaCteMm(rutaDbg.x, rutaDbg.y) * (cr >= 0.0f ? 1.0f : -1.0f);
   }
   char b[200];
-  const int n = snprintf(b, sizeof(b), "RL,%lu,%c,%d,%ld,%ld,%ld,%ld,%d,%d,%ld,%ld,%ld,%ld,%d,%d,%d,%ld,%d,%d,%lu\n",
+  const int n = snprintf(b, sizeof(b), "RL,%lu,%c,%d,%ld,%ld,%ld,%ld,%d,%d,%ld,%ld,%ld,%ld,%d,%d,%d,%ld,%d,%d,%lu,%d,%ld\n",
     now, modo, turnsCompleted, lroundf(rutaDbg.x), lroundf(rutaDbg.y), lroundf(rutaDbg.h * 10.0f), lroundf(cte),
     rutaDbg.look, rutaI, lroundf(rutaDbg.pp * 10.0f), lroundf(rutaDbg.isla * 10.0f), lroundf(rutaDbg.refl * 10.0f),
     lroundf(rueda * 10.0f), (int)panic, servo, (int)lroundf(encVelMmS), lroundf(gyroRate * 10.0f),
-    tofMm[0], tofMm[1], rutaLogPerd);
+    tofMm[0], tofMm[1], rutaLogPerd, piEsquiveTarde ? 1 : 0, lroundf(rutaTardeAntes * 10.0f));
 #if !defined(FOX_SIL)   // el shim SIL del gemelo no tiene Serial2.write/availableForWrite
   if (n > 0 && n < (int)sizeof(b) && Serial2.availableForWrite() > n) Serial2.write((const uint8_t *)b, n); else rutaLogPerd++;
 #endif
@@ -5629,6 +5630,7 @@ void rutaLogDiag(char modo, float rueda, float panic, int servo) {
 // t=6.9: 83->17). Al cambiar de modo, la diferencia de rueda se reparte linealmente en RUTA_MODO_MEZCLA_MS.
 const unsigned long RUTA_MODO_MEZCLA_MS = 60;    // 0 = salto directo. 150 en 738 sostuvo +12° a la derecha 80 ms cuando el ESP ya pedía -22° y pegó en la pared N
 float rutaEsquiveTarde(float rueda) {
+  rutaTardeAntes = rueda;
   if (!piEsquiveTarde || RUTA_TARDE_GANANCIA <= 1.0f) return rueda;
   return constrain(rueda * RUTA_TARDE_GANANCIA, -RUEDA_TOPE_DEG, RUEDA_TOPE_DEG);
 }

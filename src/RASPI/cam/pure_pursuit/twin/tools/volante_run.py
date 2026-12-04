@@ -7,14 +7,15 @@ los "jalones" (cambio de servo >= 60 unidades en <= 0.2 s) con el término que l
 Con rango t0:t1 (s desde el primer RL): tabla renglón por renglón.
 
 Columnas RL (ver rutaLogDiag en PurePursuitCarrera.ino):
-  ms,modo,tc,x,y,h10,cte,look,i,pp10,isla10,refl10,rueda10,panic,srv,v,w10,tL,tR,perdidas
+  ms,modo,tc,x,y,h10,cte,look,i,pp10,isla10,refl10,rueda10,panic,srv,v,w10,tL,tR,perdidas[,ld,pre10]
 """
 import json
 import math
 import sys
 
 CAMPOS = ["ms", "modo", "tc", "x", "y", "h10", "cte", "look", "i", "pp10", "isla10", "refl10",
-          "rueda10", "panic", "srv", "v", "w10", "tL", "tR", "perd"]
+          "rueda10", "panic", "srv", "v", "w10", "tL", "tR", "perd", "ld", "pre10"]
+EXTRA = ["ld", "pre10"]   # 2026-12-03: ld = esquive tardío activo, pre10 = rueda antes de RUTA_TARDE_GANANCIA (x10)
 
 
 def carga(path):
@@ -28,6 +29,8 @@ def carga(path):
             if not l.startswith("RL,"):
                 continue
             p = l.split(",")[1:]
+            if len(p) == len(CAMPOS) - len(EXTRA):
+                p = p + ["0"] * len(EXTRA)          # RL viejo (antes del esquive tardío)
             if len(p) != len(CAMPOS):
                 continue
             r = dict(zip(CAMPOS, p))
