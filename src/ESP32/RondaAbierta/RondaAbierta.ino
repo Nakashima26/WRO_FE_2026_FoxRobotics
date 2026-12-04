@@ -213,6 +213,7 @@ const int FRONT_ESQUINA_MAX   = 100;  // la esquina solo cuenta con pared de enf
 // girar, baja FRONT_ESQUINA_MAX a ~90.
 const int FRONT_SLOWDOWN_CM   = 90;
 const int FRONT_SLOWDOWN2_CM  = 60;   // freno fuerte con pared de enfrente cerca (todas las rectas)
+const int FRONT_FORCE_SEGURO_CM = 30;  // forzado con cualquier status (el piso nunca lee tan cerca)
 const int FRONT_FORCE_GIRO_CM = 50;   // forzar giro si el frontal baja de esto (antes solo giro 1; 40 llegaba tarde)
 const int FORZADO_DEBOUNCE    = 3;    // lecturas seguidas (reset duro)
 // orillas223: giro 3 con F=1 — sin forzado tras el giro 1 la apertura interior
@@ -1077,7 +1078,11 @@ void siguiendo(long distL, long distR, long distF) {
     d = (d > 0) ? min(d, recorrido) : recorrido;
   }
   // Antes solo giro 1: en orillas223 el 3 llegó a F=1 sin apertura a tiempo.
-  bool forzadoCond = (distF > 0 && distF < FRONT_FORCE_GIRO_CM);
+  // 12-04 (2 corridas): el frontal leyó el PISO a 46-50 cm (crudo 66-72, status 2) en la recta de salida
+  // y forzó el giro 1 a media recta, hacia el lado equivocado -> pared. El piso siempre sale status 2 y
+  // >= 45 cm; la pared real de cerca sale status 0 (16/0, 23/0). Forzado: status 0, o < FRONT_FORCE_SEGURO_CM.
+  bool forzadoCond = distF > 0 && (distF < FRONT_FORCE_SEGURO_CM ||
+                                   (distF < FRONT_FORCE_GIRO_CM && tofF.st == VL53L1X::RangeValid));
   contadorForzado  = forzadoCond ? min(contadorForzado + 1, FORZADO_DEBOUNCE) : 0;
   bool giroForzado = (contadorForzado >= FORZADO_DEBOUNCE);
 
