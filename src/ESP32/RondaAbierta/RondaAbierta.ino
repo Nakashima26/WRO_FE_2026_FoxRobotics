@@ -221,6 +221,15 @@ const int FORZADO_DEBOUNCE    = 3;    // lecturas seguidas (reset duro)
 // El servo vuelve a recto a GIRO_ANTICIPO_DEG del rumbo de la recta siguiente:
 // lo que falta lo completan la inercia y el gyro PID (que apunta a n x 90° exactos).
 // Si el giro se pasa de 90, súbelo; si queda corto y el PID tarda en completarlo, bájalo.
+// Giro con PD sobre el rumbo de la recta siguiente (2026-12-04). Servo = centro + KP*error - KD*tasa,
+// acotado a los topes: con error grande queda a tope como antes; al acercarse, la D (tasa ~200°/s)
+// lo suelta antes y contravolantea si va a pasarse. Termina con |error| < GIRO_PID_FIN_DEG y
+// |tasa| < GIRO_PID_FIN_TASA. false = giro de antes (tope + salida suave + GIRO_ANTICIPO_DEG).
+const bool  GIRO_PID           = true;
+const float GIRO_PID_KP        = 3.0f;    // unidades de servo por grado (satura con error > ~27°)
+const float GIRO_PID_KD        = 0.30f;   // por °/s: ~0.1 s de adelanto (retraso del servo)
+const float GIRO_PID_FIN_DEG   = 6.0f;
+const float GIRO_PID_FIN_TASA  = 60.0f;
 const int GIRO_ANTICIPO_DEG   = 15;   // 12-04: con 5 se pasaba 12-32° (yaw -203/-212 con objetivo -180) -> isla
 // Salida suave: en los últimos GIRO_SUAVE_DEG del giro el servo baja del tope
 // hacia el centro en proporción a lo que falta, sin bajar de GIRO_SUAVE_MIN del
@@ -1121,13 +1130,24 @@ void girando() {
   // casi sin girar y el gyro PID arranca tranquilo: salir del tope de golpe a
   // ~90°/s metía al PID en un baile que duraba toda la recta.
   int   tope     = direccionIzquierda ? SERVO_TOPE_IZQ : SERVO_TOPE_DER;
-  float restante = 90 - delta;
-  float fraccion = 1.0f;
-  if (GIRO_SUAVE_DEG > 0 && restante < GIRO_SUAVE_DEG)
-    fraccion = max(restante / GIRO_SUAVE_DEG, GIRO_SUAVE_MIN);
-  escribirServo(centroServo + (int)lroundf((tope - centroServo) * fraccion));
+  bool  fin;
+  if (GIRO_PID) {
+    // anguloGyro crece a la izquierda y servo > centro = izquierda (como pidRumbo).
+    float err = rumboRecta(turnsCompleted + 1) - anguloGyro;
+    float u = GIRO_PID_KP * err - GIRO_PID_KD * tasaGiro;
+    u = constrain(u, (float)(SERVO_TOPE_DER - centroServo), (float)(SERVO_TOPE_IZQ - centroServo));
+    escribirServo(centroServo + (int)lroundf(u));
+    fin = (fabsf(err) < GIRO_PID_FIN_DEG && fabsf(tasaGiro) < GIRO_PID_FIN_TASA) || delta >= 90 + GIRO_PID_FIN_DEG;
+  } else {
+    float restante = 90 - delta;
+    float fraccion = 1.0f;
+    if (GIRO_SUAVE_DEG > 0 && restante < GIRO_SUAVE_DEG)
+      fraccion = max(restante / GIRO_SUAVE_DEG, GIRO_SUAVE_MIN);
+    escribirServo(centroServo + (int)lroundf((tope - centroServo) * fraccion));
+    fin = delta >= 90 - GIRO_ANTICIPO_DEG;
+  }
 
-  if (delta >= 90 - GIRO_ANTICIPO_DEG) {
+  if (fin) {
     escribirServo(centroServo);
     wallPrevValido = false; desvio = 0;
     integralGyro = 0;
