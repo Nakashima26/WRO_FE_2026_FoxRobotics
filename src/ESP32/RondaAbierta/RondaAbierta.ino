@@ -228,6 +228,7 @@ const int FORZADO_DEBOUNCE    = 3;    // lecturas seguidas (reset duro)
 // |tasa| < GIRO_PID_FIN_TASA. false = giro de antes (tope + salida suave + GIRO_ANTICIPO_DEG).
 const bool  GIRO_PID           = true;
 const float GIRO_PID_KP        = 3.0f;    // unidades de servo por grado (satura con error > ~27°)
+const float KP_SALIDA = 2.0f, KI_SALIDA = 1.0f;   // PID de rumbo en la recta de salida
 const float GIRO_PID_KD        = 0.30f;   // por °/s. 0.30 con la tasa ya corregida contravolanteaba de más: giros 13-19° cortos (12-04 CCW)
 const long  UMBRAL_PRE_GIRO1_CM = 130;
 // Contravolante máximo (unidades de servo pasando el centro). Sin tope, con la tasa ya corregida el
@@ -879,7 +880,11 @@ void pidRumbo() {
   // A más velocidad, el mismo movimiento de servo gira más rápido al carro: las
   // ganancias se escalan para que el lazo se comporte igual que a PWM_REF_PID.
   float escala = constrain((float)PWM_REF_PID / max(velocidadMotor, 1), 0.5f, 1.2f);
-  float outputGyro = escala * (KpGyro * errorGyro - KdGyro * tasaGiro) + KiGyro * integralGyro;
+  // Recta de salida (antes del giro 1, sin pared que seguir): P más fuerte + I para que no se vaya
+  // chueca. 12-04: con Kp 1 / Ki 0 a PWM 90-120 derivó a -10° con el servo en 88-93 (sesgo del centro).
+  bool salida = (turnsCompleted == 0);
+  float kp = salida ? KP_SALIDA : KpGyro, ki = salida ? KI_SALIDA : KiGyro;
+  float outputGyro = escala * (kp * errorGyro - KdGyro * tasaGiro) + ki * integralGyro;
 
   float outputFinal = constrain(outputGyro, -25, 25);
   escribirServo(centroServo + (int)outputFinal);
