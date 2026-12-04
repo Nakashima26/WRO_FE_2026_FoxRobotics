@@ -3213,6 +3213,24 @@ class RouteMode:
         self._tf_prev = (tx_n, ty_n, th_n, now)
         return tx_n, ty_n, th_n
 
+    def _pi_points(self) -> list:
+        """ps=1: puntos de la ruta nueva adelante del punto más cercano de la Pi (ROUTE_UPLOAD_PI_POINTS_MM),
+        en el marco de la ruta activa del ESP. El ESP sigue con ellos su propio pure pursuit (ver config)."""
+        offs = getattr(C, "ROUTE_UPLOAD_PI_POINTS_MM", ()) or ()
+        f = self.follower
+        if not offs or f is None or f.i < 0:
+            return []
+        r = f.route
+        n = len(r.x)
+        step = r.length_mm / n
+        ds = self.esp_shift - self.route_shift   # ruta (marco route_shift) -> marco de la ruta activa del ESP
+        ax, ay = self.axis
+        out = []
+        for o in offs:
+            j = (f.i + int(round(float(o) / step))) % n
+            out.append((float(r.x[j]) + ds * ax, float(r.y[j]) + ds * ay))
+        return out
+
     def _suffix(self) -> str:
         tf = self.loc.transform() if self.loc is not None else None
         if tf is None:
@@ -3226,6 +3244,9 @@ class RouteMode:
         s = f",rt=1,rtx={tx:.1f},rty={ty:.1f},rth={th:.3f}"
         if self.pi_steer:
             s += f",ps=1,pw={self.pi_wheel:.2f}"
+            pq = self._pi_points()
+            if pq:
+                s += ",pq=" + ";".join(f"{x:.0f};{y:.0f}" for x, y in pq)
         if self.late_dodge:
             s += ",ld=1"
         if self.fixed and getattr(self, "pka", None) is not None:

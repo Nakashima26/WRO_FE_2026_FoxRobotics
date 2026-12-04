@@ -197,6 +197,7 @@ class DigitalMap:
         self.confirmed: dict[tuple[str, str], str] = {}
         self._best: dict[tuple[str, str], float] = {}
         self._x_conflict: dict[tuple[str, str], int] = {}
+        self._card_conflict: dict[tuple[str, str, str], int] = {}
         # Color visible de la lata de 50/150 confirmada por recta: una X de ese color era ella misma.
         self._special: set[tuple[str, str]] = set()
         if self.direction:
@@ -557,6 +558,7 @@ class DigitalMap:
                 continue
             ranked.sort(key=lambda t: t[0])
             self._x_contradicted(ranked[0], color, side)
+            self._card_contradicted(ranked[0], color, side, math.hypot(fwd, lat), wx, wy)
             near = [
                 c for c in ranked
                 if c[0] <= 320.0 and self._seat_ok(c[1], c[2], color, wx, wy)
@@ -906,6 +908,46 @@ class DigitalMap:
             if votes is not None:
                 self._votes[(sec, new)] = votes
             print(f"[DMAP] {key[0]}/{key[1]} -> {sec}/{new} {was} (recolocada: columna opuesta a {sid})", flush=True)
+
+    def _card_contradicted(self, top, color: str, side: bool, ray: float, wx: float, wy: float) -> None:
+        """Lata vista de cerca y de frente sobre un asiento que la carta no deja por otro asiento confirmado de la
+        recta: tras DIGITAL_MAP_CARD_CONFLICT_N vistas se suelta el confirmado que estorba (aunque el mapa esté
+        congelado), y el voto sigue normal. orillas833 (12-03, CW): el rojo de E/X1 visto a 1.5 m girando en la esquina
+        NE se confirmó en E/T3 (el rango lejano girando sale +20-35 %); con E/T3 en el mapa la carta no deja X1 y
+        _seat_ok tiraba en silencio todas las vistas cercanas: la ruta pasó a 147/106/79 mm de la lata y la tumbó en
+        la vuelta 3. Es el caso general de _x_contradicted (X confirmada, lata en una T)."""
+        n_req = int(getattr(C, "DIGITAL_MAP_CARD_CONFLICT_N", 0) or 0)
+        dist, sec, sid = top[0], top[1], top[2]
+        if (n_req <= 0 or side or self.in_stall or sec != self.section or dist > 160.0
+                or abs(self._yaw_step) > 3.0
+                or ray > float(getattr(C, "DIGITAL_MAP_CARD_CONFLICT_RAY_MM", 900.0))):
+            return
+        if (sec, sid) in self.confirmed or (sec == self.parking and sid in PARKING_FORBIDDEN_SEATS):
+            return
+        if sid in ("X1", "X2") and ((sec, color) in self._special or (sid == "X2" and self._x2_taken(color, sec))):
+            return
+        have = {s for (sc, s) in self.confirmed if sc == sec}
+        if not have or self._allows(sec, have | {sid}):
+            return
+        # Los que estorban: quitar uno solo deja la carta posible, y está lejos de lo que se ve.
+        block = [s for s in have
+                 if self._allows(sec, (have - {s}) | {sid})
+                 and math.hypot(wx - self._seat_xy(sec, s)[0], wy - self._seat_xy(sec, s)[1]) > 300.0]
+        if not block:
+            return
+        k = (sec, sid, color)
+        self._card_conflict[k] = self._card_conflict.get(k, 0) + 1
+        if self._card_conflict[k] < n_req:
+            return
+        self._card_conflict[k] = 0
+        for b in block:
+            key = (sec, b)
+            was = self.confirmed.pop(key, None)
+            self._votes.pop(key, None)
+            self._best.pop(key, None)
+            self._row_moves.pop(key, None)
+            print(f"[DMAP] {sec}/{b} {was} SOLTADA: {color} visto {n_req} veces de cerca en {sec}/{sid} "
+                  f"(d={dist:.0f} rayo={ray:.0f}; la carta no deja los dos)", flush=True)
 
     def _seat_ok(self, sec: str, sid: str, color: str, wx: float, wy: float) -> bool:
         """Este asiento no rompe la carta de la recta."""

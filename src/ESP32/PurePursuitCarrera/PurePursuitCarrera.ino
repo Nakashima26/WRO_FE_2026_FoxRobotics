@@ -285,6 +285,14 @@ int   rutaI       = -1;      // índice del punto más cercano (-1 = buscar en t
 bool  piRuta      = false;   // rt=1
 bool  piSteerPi   = false;   // ps=1: mientras sube la ruta, girar con obs de la Pi (ruta nueva) en vez de la ruta vieja
 float piWheelDeg  = 0.0f;    // pw=: rueda de la Pi con la ruta nueva (+ = derecha), la usa ps=1
+// pq=x;y;x;y...: con ps=1, puntos de la ruta nueva adelante del carro (tapete, marco de la ruta activa). El ESP hace
+// su pure pursuit hacia ellos con su propia pose y la predicción RUTA_LAG_S (modo 'Q' en el RL) en vez de usar pw=.
+// orillas832-834 (12-03, CW, esquina NW de la isla): pw= llega ~100 ms tarde y sin predicción; con el carro girando
+// ~95°/s la Pi seguía pidiendo +13..15° a la derecha cuando el ESP ya pedía -18° (832 pegó en la isla, 834 a 72 mm).
+// Sin pq= (Pi vieja o ROUTE_UPLOAD_PI_POINTS_MM vacío) se usa pw= como antes.
+const int PI_PQ_MAX = 8;
+float piPqX[PI_PQ_MAX], piPqY[PI_PQ_MAX];
+int   piPqN = 0;
 bool  piEsquiveTarde = false; // ld=1: la Pi confirmó tarde un asiento y la ruta cambió de lado (carro lejos de la ruta nueva)
 // Esquive tardío (2026-12-03, orillas828 W/T2 rojo confirmado a 506 mm saliendo de S->W en CW): pure pursuit a 250 mm
 // de la ruta nueva pide ~29° (el punto objetivo queda lejos: atan(2·b·d/(L²+d²))) de 53° posibles; el carro pasó a 84 mm
@@ -5652,11 +5660,12 @@ float rutaMezclaModo(char modo, float rueda) {
   return out;
 }
 
-bool rutaSteer(float &ruedaDeg) {
-  if (!piRuta || rutaN < 10 || !rutaTfOk) return false;
-  float x, y;
+// Pose del eje trasero para seguir la ruta (tapete, rumbo en rad): transformación suavizada, ancla de pared a la
+// salida y predicción del retraso de la rueda (RUTA_LAG_S). x0,y0 = antes de la predicción. La usan rutaSteer (E) y
+// rutaSteerPuntos (P), así las dos siguen con la misma pose y el mismo filtro al cambiar de modo.
+void rutaPoseSeguir(float &x, float &y, float &h, float &x0, float &y0) {
   rutaPoseTapete(x, y);
-  float h = (rutaTh - anguloTotal) * DEG_TO_RAD;
+  h = (rutaTh - anguloTotal) * DEG_TO_RAD;
   if (RUTA_TF_SUAVE_S > 0.0f) {
     // Transformación suavizada (ver RUTA_TF_SUAVE_S): misma fórmula que rutaPoseTapete.
     static bool tfIni = false;
@@ -5690,7 +5699,7 @@ bool rutaSteer(float &ruedaDeg) {
 #if FOX_TOF
   if (RUTA_SALIDA_ANCLA_PARED) rutaAnclaParedSalida(x, y, h);
 #endif
-  const float x0 = x, y0 = y;
+  x0 = x; y0 = y;
   rutaDbg.x = x; rutaDbg.y = y; rutaDbg.h = h * RAD_TO_DEG;   // log RL: pose antes de la predicción del retraso
   if (RUTA_LAG_S > 0.0f) {
     // La rueda tarda RUTA_LAG_S en seguir al servo (medido 0.10 s): se apunta desde la pose donde el
@@ -5709,6 +5718,47 @@ bool rutaSteer(float &ruedaDeg) {
     y += vF * RUTA_LAG_S * cosf(hm);
     h -= wF * DEG_TO_RAD * RUTA_LAG_S;
   }
+}
+
+// Modo 'Q' (ps=1 con pq=): pure pursuit del ESP hacia los puntos de la ruta nueva que manda la Pi. Objetivo = el punto de
+// la polilínea a rutaLookMm (el último lookahead del modo E) de la pose predicha, adelante del carro.
+bool rutaSteerPuntos(float &ruedaDeg) {
+  if (piPqN < 2 || !rutaTfOk) return false;
+  float x, y, h, x0, y0;
+  rutaPoseSeguir(x, y, h, x0, y0);
+  const float sh = sinf(h), ch = cosf(h);
+  const float L = rutaLookMm > 0.0f ? rutaLookMm : RUTA_LOOKAHEAD_MM;
+  float tx = piPqX[piPqN - 1], ty = piPqY[piPqN - 1];
+  for (int k = 1; k < piPqN; k++) {
+    const float d1 = hypotf(piPqX[k] - x, piPqY[k] - y);
+    if (d1 < L || (piPqX[k] - x) * sh + (piPqY[k] - y) * ch <= 0.0f) continue;
+    // Entre el punto anterior y este, el que queda a L (bisección sobre el segmento).
+    float lo = 0.0f, hi = 1.0f;
+    const float ax = piPqX[k - 1], ay = piPqY[k - 1], bx = piPqX[k] - ax, by = piPqY[k] - ay;
+    if (hypotf(ax - x, ay - y) < L) {
+      for (int it = 0; it < 12; it++) {
+        const float m = 0.5f * (lo + hi);
+        if (hypotf(ax + bx * m - x, ay + by * m - y) < L) lo = m; else hi = m;
+      }
+    } else {
+      hi = 0.0f;
+    }
+    tx = ax + bx * hi; ty = ay + by * hi;
+    break;
+  }
+  const float dx = tx - x, dy = ty - y;
+  const float fwd = dx * sh + dy * ch, right = dx * ch - dy * sh;
+  float ld2 = fwd * fwd + right * right;
+  if (ld2 < 1.0f) ld2 = 1.0f;
+  ruedaDeg = atanf(RUTA_BATALLA_MM * 2.0f * right / ld2) * RAD_TO_DEG;
+  rutaDbg.pp = ruedaDeg; rutaDbg.look = (int)lroundf(L); rutaDbg.isla = 0.0f; rutaDbg.refl = 0.0f;
+  return true;
+}
+
+bool rutaSteer(float &ruedaDeg) {
+  if (!piRuta || rutaN < 10 || !rutaTfOk) return false;
+  float x, y, h, x0, y0;
+  rutaPoseSeguir(x, y, h, x0, y0);
   float sh = sinf(h), ch = cosf(h);
   if (rutaI < 0 || rutaI >= rutaN) {
     // Primera vez: el punto más cercano que va para donde mira el carro.
@@ -5971,6 +6021,19 @@ void parsePiMessage(String &line) {   // por referencia: el único llamador (rea
     piRuta         = campoPi(line, ",rt=", v) && campoInt(v) != 0;
     piSteerPi      = campoPi(line, ",ps=", v) && campoInt(v) != 0;
     if (campoPi(line, ",pw=", v)) piWheelDeg = campoFloat(v);
+    piPqN = 0;
+    if (piSteerPi && campoPi(line, ",pq=", v)) {
+      const char *q = v;
+      while (piPqN < PI_PQ_MAX) {
+        char *e1; const float px = strtof(q, &e1);
+        if (e1 == q || *e1 != ';') break;
+        char *e2; const float py = strtof(e1 + 1, &e2);
+        if (e2 == e1 + 1) break;
+        piPqX[piPqN] = px; piPqY[piPqN] = py; piPqN++;
+        if (*e2 != ';') break;
+        q = e2 + 1;
+      }
+    }
     piEsquiveTarde = campoPi(line, ",ld=", v) && campoInt(v) != 0;
     rutaVel        = campoPi(line, ",rv=", v) ? (int)campoInt(v) : -1;
     if (campoPi(line, ",rtx=", v)) {
@@ -6559,10 +6622,14 @@ void controlPID(long distL, long distR) {
     float ruedaDeg;
     if (piSteerPi && piRuta && !rutaSola) {
       // ps=1 (ruta nueva subiendo): rueda que calculó la Pi con la ruta nueva, mismo mapeo que la ruta.
-      const float ruedaPi = rutaMezclaModo('P', rutaEsquiveTarde(piWheelDeg));
+      // Con pq= el ESP sigue los puntos de la ruta nueva con su pose (modo Q); si no, la rueda de la Pi (P).
+      float ruedaQ;
+      const bool puntos = rutaSteerPuntos(ruedaQ);
+      const char modoPi = puntos ? 'Q' : 'P';
+      const float ruedaPi = rutaMezclaModo(modoPi, rutaEsquiveTarde(puntos ? ruedaQ : piWheelDeg));
       int servoAngle = constrain(rutaServo(ruedaPi) + (int)wallPanic, SERVO_MIN_DEG, SERVO_MAX_DEG);
       escribirServo(servoAngle);
-      rutaLogDiag('P', ruedaPi, wallPanic, servoAngle);
+      rutaLogDiag(modoPi, ruedaPi, wallPanic, servoAngle);
       if (RUTA_PWM_MAX > 0 && rutaVel >= 0 && velocidadMotor >= MOTOR_MAX) {
         setMotorTope(rutaVel, min(RUTA_PWM_MAX, 255));
       } else {

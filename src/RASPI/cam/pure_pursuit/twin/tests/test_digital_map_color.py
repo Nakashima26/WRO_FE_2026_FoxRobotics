@@ -137,3 +137,20 @@ def test_weak_seat_seen_close_confirms(monkeypatch, track, weak_mm, confirmed):
     for _ in range(6):
         track._vote([green])
     assert (track.confirmed.get(("E", "T4")) == "Green") is confirmed
+
+
+@pytest.mark.parametrize("n_conf, released", [(0, False), (5, True)])
+def test_far_t_released_when_same_color_seen_close_on_x(monkeypatch, track, n_conf, released):
+    """orillas833: el rojo de E/X1 visto a 1.5 m girando quedó en E/T3; la carta tiraba las vistas cercanas de X1."""
+    monkeypatch.setattr(dm.C, "DIGITAL_MAP_RECHECK_COLOR", False)
+    monkeypatch.setattr(dm.C, "DIGITAL_MAP_CARD_CONFLICT_N", n_conf)
+    track._frozen = lambda: True
+    track.section, track._view_heading = "E", 180.0
+    track.pose_xy = (900.0, 700.0)   # en E, de frente, X1 a ~700 mm
+    track.confirmed[("E", "T3")] = "Red"
+    red = _observe(track._seat_xy("E", "X1"), "Red", track.pose_xy, track._view_heading)
+    for _ in range(12):
+        track._vote([red])
+    assert (("E", "T3") in track.confirmed) is not released
+    if released:
+        assert track.confirmed.get(("E", "X1")) == "Red"

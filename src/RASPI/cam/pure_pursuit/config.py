@@ -1782,6 +1782,13 @@ ROUTE_UPLOAD_SLOW = True
 # Mientras sube una ruta que cambia (ver ROUTE_UPLOAD_DIFF_MM), el ESP gira con el obs de la Pi
 # (ruta nueva) en vez de su ruta vieja (ps=1 en el V2) y no se aplica ROUTE_UPLOAD_PWM. False: sin cambio.
 ROUTE_UPLOAD_PI_STEER = True   # 11-27 orillas408: el ESP siguió 0.7 s la ruta vieja sin el rojo E/T2 (subidas cortadas por replanes); banco 384: 34 vs 36 fallas, −0.32 s
+# Con ps=1, además de la rueda (pw=), puntos de la ruta nueva adelante del carro (pq=x;y;x;y..., marco de la ruta
+# activa del ESP): el ESP hace su pure pursuit hacia ellos con SU pose (sin el retraso de la Pi) y su predicción
+# RUTA_LAG_S. orillas832-834 (12-03, CW, esquina NW de la isla): la rueda pw= llega ~100 ms tarde (pose de la Pi ~36 ms
+# detrás del ESP + cuadro + UART) y sin predicción; con el carro girando a ~95°/s la Pi seguía pidiendo +13..15° a la
+# derecha cuando el ESP ya pedía -18°: 832 bajó a -38° y pegó en la isla, 834 pasó a 72 mm, 833 (pw 4-6°) a 126 mm.
+# Lista de distancias a lo largo de la ruta desde el punto más cercano de la Pi (mm); vacía = solo pw=.
+ROUTE_UPLOAD_PI_POINTS_MM = ()
 # Error lateral (mm, odometría) arriba del cual se baja a ROUTE_SLOW_PWM.
 ROUTE_CTE_SLOW_MM = 40.0
 # Frames máximos detenido esperando ver un asiento (luego sigue lento).
@@ -1806,6 +1813,11 @@ DIGITAL_MAP_VOTE_LOG = False   # [DMAP] voto: cada voto a un asiento que todaví
 DIGITAL_MAP_RECHECK_COLOR = False  # exigir evidencia cercana y unívoca para rectificar un asiento
 DIGITAL_MAP_ROW_MOVE_FRAMES = 10  # observaciones cercanas para cambiar de fila un asiento confirmado (0 = inmediato)
 DIGITAL_MAP_X_RESEAT = False   # X soltada por una T de otro color: recolocarla en la columna opuesta (orillas441/537/545)
+# Lata vista de cerca (rayo <= DIGITAL_MAP_CARD_CONFLICT_RAY_MM), de frente y sin girar, a <=160 mm de un asiento que la
+# carta no deja por otro confirmado de la recta: tras N vistas se suelta el confirmado (orillas833: E/T3 confirmada de
+# lejos, la lata real en E/X1). 0 = apagado.
+DIGITAL_MAP_CARD_CONFLICT_N = 0
+DIGITAL_MAP_CARD_CONFLICT_RAY_MM = 900.0
 # Arranque ciego (start_fix.py): el cajón puede estar en cualquier punto de la
 # recta de salida (pegado a la pared exterior). Se arranca suponiéndolo lo más
 # atrás posible y el avance se fija con los sonares (pared del fondo a ≤119 cm).
