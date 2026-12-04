@@ -221,7 +221,7 @@ const int FORZADO_DEBOUNCE    = 3;    // lecturas seguidas (reset duro)
 // El servo vuelve a recto a GIRO_ANTICIPO_DEG del rumbo de la recta siguiente:
 // lo que falta lo completan la inercia y el gyro PID (que apunta a n x 90° exactos).
 // Si el giro se pasa de 90, súbelo; si queda corto y el PID tarda en completarlo, bájalo.
-const int GIRO_ANTICIPO_DEG   = 5;
+const int GIRO_ANTICIPO_DEG   = 15;   // 12-04: con 5 se pasaba 12-32° (yaw -203/-212 con objetivo -180) -> isla
 // Salida suave: en los últimos GIRO_SUAVE_DEG del giro el servo baja del tope
 // hacia el centro en proporción a lo que falta, sin bajar de GIRO_SUAVE_MIN del
 // tope. 0 = como antes (tope hasta el final). Si los giros quedan abiertos o el
@@ -1043,6 +1043,8 @@ void siguiendo(long distL, long distR, long distF) {
   // como antes: la entrada al giro a 90-120 es la de la corrida limpia (gemelo: sin freno en BUSCA
   // entraba a 190 y pegaba en la isla). El giro forzado < FRONT_FORCE_GIRO_CM sigue siempre.
   bool frenoFrontal = !rapida;
+  // Rápido pero aún chueco (rebase del giro): lento, como cuando el freno del piso lo dejaba a 120/90.
+  bool chueco = rapida && !acelera;
   static int tramoLog = -1;
   if (busca && tramoLog != turnsCompleted) {
     tramoLog = turnsCompleted;
@@ -1052,6 +1054,7 @@ void siguiendo(long distL, long distR, long distF) {
   if (!mapUsarVelocidad()) {
     velocidadMotor = (turnsCompleted == 0) ? VEL_INICIAL : MOTOR_MAX;
     if (acelera) velocidadMotor = max(velocidadMotor, VEL_RAPIDA);
+    if (chueco)  velocidadMotor = min(velocidadMotor, VEL_APROX_CERRADA);
     if (busca) velocidadMotor = min(velocidadMotor, VEL_BUSCA);
     if (!frenoFrontal) {}
     else if (distF > 0 && distF < FRONT_SLOWDOWN2_CM) velocidadMotor = min(velocidadMotor, VEL_APROX2);
@@ -1060,7 +1063,7 @@ void siguiendo(long distL, long distR, long distF) {
     mapLogRectaSiNuevo();
     int pwmRecta, frontSlowCm;
     mapRectaLimites(pwmRecta, frontSlowCm);
-    velocidadMotor = busca ? min(pwmRecta, VEL_BUSCA) : acelera ? max(pwmRecta, VEL_RAPIDA) : pwmRecta;
+    velocidadMotor = busca ? min(pwmRecta, VEL_BUSCA) : acelera ? max(pwmRecta, VEL_RAPIDA) : chueco ? min(pwmRecta, VEL_APROX_CERRADA) : pwmRecta;
     if (!frenoFrontal) {}
     else if (distF > 0 && distF < FRONT_SLOWDOWN2_CM) velocidadMotor = min(velocidadMotor, VEL_APROX2);
     else if (distF > 0 && distF < frontSlowCm)        velocidadMotor = min(velocidadMotor, VEL_APROX_CERRADA);
