@@ -125,7 +125,7 @@ const int SERVO_TOPE_DER = 1;     // giro a tope
 const int SERVO_TOPE_IZQ = 156;   // tope mecánico izquierdo
 
 // ── Velocidades (PWM 0-255) — números del carro viejo, calibrar en pista ─────
-const int MOTOR_MAX         = 220;   // rectas
+const int MOTOR_MAX         = 200;   // 12-04: 220 -> 200 (pedido tras el choque de 03:24); también tope de setMotor   // rectas
 const int VEL_INICIAL       = 180;   // antes del giro 1 (y todo el giro 1)
 const int VEL_APROX_CERRADA = 120;   // pared de enfrente < FRONT_SLOWDOWN_CM
 const int VEL_APROX2        = 90;    // giro 1: pared de enfrente < FRONT_SLOWDOWN2_CM
@@ -144,14 +144,14 @@ const bool  RECTA_POR_DISTANCIA = true;
 const float DIST_RAPIDA_L1_MM   = 700.0f;
 const float DIST_RAPIDA_MIN_MM  = 700.0f;
 const float DIST_MARGEN_MM      = 450.0f;   // 12-04 03:24: con 250 la recta 6 midió 1696 en la vuelta 1 y cayó a 1503 en la 2 -> llegó a la esquina a 245 y chocó de frente
-const int   VEL_RAPIDA          = 220;  // 245 de verdad (antes recortado a 220) llegaba a la esquina sin frenar   // tramo rápido (los frenos por frontal siguen aplicando)
+const int   VEL_RAPIDA          = 200;  // 245 de verdad (antes recortado a 220) llegaba a la esquina sin frenar   // tramo rápido (los frenos por frontal siguen aplicando)
 const float RAPIDA_ERR_RUMBO_DEG = 20.0f;  // 8 frenaba con el vaivén normal de pared (-10..-18) tras el giro PD   // acelerar a VEL_RAPIDA solo con el rumbo ya asentado tras el giro
 const int   VEL_BUSCA           = 190;   // tramo de búsqueda de la caída
 const float ENC_CUENTAS_POR_MM  = 7.523f;   // N30 7 CPR, igual que PurePursuitCarrera
 // Vueltas 2–3 con MAP (pasillo 60|100 cm por sección, tras esquina 4).
 // frontSlow: distF < X → frena; X MÁS BAJO = frena MÁS TARDE (más cerca de la pared).
-const int MAP_ANCHO_PWM         = 220;
-const int MAP_ANGOSTO_PWM       = 220;   // nunca más lento que sin mapa
+const int MAP_ANCHO_PWM         = 200;
+const int MAP_ANGOSTO_PWM       = 200;   // nunca más lento que sin mapa
 const int MAP_ANCHO_SLOW_CM     = 90;    // 2026-11-24: 70 llegaba a la esquina a >1 m/s (giro 5 chocó con F=15);
                                          // la pared del fondo depende del pasillo SIGUIENTE, no del actual
 const int MAP_ANGOSTO_SLOW_CM   = 90;    // = FRONT_SLOWDOWN_CM
