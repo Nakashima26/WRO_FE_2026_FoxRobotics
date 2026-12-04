@@ -227,7 +227,11 @@ const int FORZADO_DEBOUNCE    = 3;    // lecturas seguidas (reset duro)
 // |tasa| < GIRO_PID_FIN_TASA. false = giro de antes (tope + salida suave + GIRO_ANTICIPO_DEG).
 const bool  GIRO_PID           = true;
 const float GIRO_PID_KP        = 3.0f;    // unidades de servo por grado (satura con error > ~27°)
-const float GIRO_PID_KD        = 0.30f;   // por °/s: ~0.1 s de adelanto (retraso del servo)
+const float GIRO_PID_KD        = 0.30f;   // por °/s. 0.30 con la tasa ya corregida contravolanteaba de más: giros 13-19° cortos (12-04 CCW)
+const long  UMBRAL_PRE_GIRO1_CM = 130;
+// Contravolante máximo (unidades de servo pasando el centro). Sin tope, con la tasa ya corregida el
+// final del giro metía 15-20 de contra y por el retraso del servo el carro regresaba 10-19° (giros cortos).
+const float GIRO_PID_CONTRA_MAX = 8.0f;
 const float GIRO_PID_FIN_DEG   = 6.0f;
 const float GIRO_PID_FIN_TASA  = 60.0f;
 const int GIRO_ANTICIPO_DEG   = 15;   // 12-04: con 5 se pasaba 12-32° (yaw -203/-212 con objetivo -180) -> isla
@@ -775,7 +779,10 @@ bool detectarEsquina(long distL, long distR, long distF) {
   // solo el INTERIOR: la esquina es donde se acaba la pared interior. Con el
   // exterior también contando, un exterior sin dato (o congelado -> 200)
   // dejaba la esquina en manos del frontal nada más.
-  bool abierto = !primerGiro ? (distL > umbralPared || distR > umbralPared || saltoL || saltoR)
+  // Antes del giro 1 el umbral sube a UMBRAL_PRE_GIRO1_CM: 12-04 03:4x (CCW) arrancó pegado a la derecha
+  // (R 24) y el lado lejano leía 92-107 de pared real -> esquina falsa a 875 mm. La apertura real lee
+  // 150-200; el salto (saltoL/R) sigue igual.
+  bool abierto = !primerGiro ? (distL > UMBRAL_PRE_GIRO1_CM || distR > UMBRAL_PRE_GIRO1_CM || saltoL || saltoR)
                              : (direccionIzquierda ? (distL > umbralPared || saltoL)
                                                    : (distR > umbralPared || saltoR));
   bool apertura = paredFrente && abierto;
@@ -1138,6 +1145,7 @@ void girando() {
     float err = rumboRecta(turnsCompleted + 1) - anguloGyro;
     float u = GIRO_PID_KP * err - GIRO_PID_KD * tasaGiro;
     u = constrain(u, (float)(SERVO_TOPE_DER - centroServo), (float)(SERVO_TOPE_IZQ - centroServo));
+    if (direccionIzquierda) u = max(u, -GIRO_PID_CONTRA_MAX); else u = min(u, GIRO_PID_CONTRA_MAX);
     escribirServo(centroServo + (int)lroundf(u));
     fin = (fabsf(err) < GIRO_PID_FIN_DEG && fabsf(tasaGiro) < GIRO_PID_FIN_TASA) || delta >= 90 + GIRO_PID_FIN_DEG;
   } else {
