@@ -143,9 +143,10 @@ const int VEL_GIRO_FINAL    = 220;   // GIRANDO, resto
 const bool  RECTA_POR_DISTANCIA = true;
 const float DIST_RAPIDA_L1_MM   = 700.0f;
 const float DIST_RAPIDA_MIN_MM  = 700.0f;
-const float DIST_MARGEN_MM      = 450.0f;   // 12-04 03:24: con 250 la recta 6 midió 1696 en la vuelta 1 y cayó a 1503 en la 2 -> llegó a la esquina a 245 y chocó de frente
+const float DIST_MARGEN_MM      = 600.0f;   // 450: giro 6 (12-04 CCW) la caída llegó 135 mm antes que en la vuelta 1 y solo hubo 0.2 s a 120 antes de girar   // 12-04 03:24: con 250 la recta 6 midió 1696 en la vuelta 1 y cayó a 1503 en la 2 -> llegó a la esquina a 245 y chocó de frente
 const int   VEL_RAPIDA          = 220;  // 245 de verdad (antes recortado a 220) llegaba a la esquina sin frenar   // tramo rápido (los frenos por frontal siguen aplicando)
 const float RAPIDA_ERR_RUMBO_DEG = 20.0f;  // 8 frenaba con el vaivén normal de pared (-10..-18) tras el giro PD   // acelerar a VEL_RAPIDA solo con el rumbo ya asentado tras el giro
+const int   VEL_GIRO_MAX        = 190;   // tope de PWM dentro del giro (antes 210-230: llegaba con la viada y no cerraba)
 const int   VEL_BUSCA           = 190;   // tramo de búsqueda de la caída
 const float ENC_CUENTAS_POR_MM  = 7.523f;   // N30 7 CPR, igual que PurePursuitCarrera
 // Vueltas 2–3 con MAP (pasillo 60|100 cm por sección, tras esquina 4).
@@ -1131,6 +1132,7 @@ void girando() {
   float delta = signo * (anguloGyro - rumboRecta(turnsCompleted));
 
   mapGiroVelocidad(delta, velocidadMotor);
+  velocidadMotor = min(velocidadMotor, VEL_GIRO_MAX);
 
   setMotor(velocidadMotor);
 
