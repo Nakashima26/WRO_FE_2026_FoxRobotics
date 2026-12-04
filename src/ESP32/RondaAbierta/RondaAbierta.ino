@@ -376,7 +376,7 @@ void escribirServo(int angulo) {
 }
 
 void setMotor(int velocidad) {
-  ledcWrite(PWMA, constrain(velocidad, 0, MOTOR_MAX));
+  ledcWrite(PWMA, constrain(velocidad, 0, max(MOTOR_MAX, VEL_RAPIDA)));   // VEL_RAPIDA (245) pasaba recortado a 220
 }
 
 void frenar() {
@@ -418,8 +418,10 @@ void leerBno() {
     if (yawInicial) {
       float d = BNO_SIGNO * BNO_ESCALA * normaliza(yaw - yawPrev);
       anguloGyro += d;
-      float dt = (ahora - bnoPrevMs) / 1000.0f;
-      if (dt > 0.002f && dt < 0.1f) tasaGiro += (d / dt - tasaGiro) * 0.5f;   // EMA ligera
+      // Cada paquete RVC son 10 ms de giro (100 Hz fijo). Con el reloj del ESP se subestimaba: si el
+      // loop tardaba (ToF, 40-80 ms) llegaban varios paquetes juntos, el 1º con dt grande y el resto
+      // con dt 0 (descartados) -> tasa ~1/3 de la real (12-04: el PD del giro casi no contravolanteaba).
+      tasaGiro += (d / 0.010f - tasaGiro) * 0.3f;   // EMA ligera, por paquete
     }
     yawPrev = yaw;
     yawInicial = true;
