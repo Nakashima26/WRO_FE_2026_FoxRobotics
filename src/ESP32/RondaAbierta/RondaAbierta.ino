@@ -653,6 +653,8 @@ int32_t leerEncoder() { return sil_encoder_count(); }
 float odomMm() { return leerEncoder() / ENC_CUENTAS_POR_MM; }
 
 float odoInicioRecta = 0;          // odometría al terminar el último giro
+float rectaSalidaMm = 0;           // vuelta 1: arranque -> caída de la recta de salida (volver al punto de salida)
+float odoFrenoFinal = -1;          // odometría al frenar el final (log de cuánto se desliza)
 float distEsquinaMm[4] = {0, 0, 0, 0};   // por sección: del fin del giro a la caída de pared (mínimo visto)
 bool  encFalla = false;            // el encoder no cuenta: vuelve a la lógica de antes (sin tramos)
 int32_t encArranque = 0;
@@ -1043,6 +1045,7 @@ void arrancarCarrera() {
   encArranque = leerEncoder();
   encFalla = false;
   for (int i = 0; i < 4; i++) distEsquinaMm[i] = 0;
+  rectaSalidaMm = 0; odoFrenoFinal = -1;
   // Pasillo de salida con los dos laterales (no se sabe en qué parte de la recta arrancó, pero sí el ancho).
   long anchoIni = (tofL.cm < SIN_PARED_CM && tofR.cm < SIN_PARED_CM) ? tofL.cm + tofR.cm + (long)MAP_SPAN_CM : -1;
   Log.printf("-> ARRANCA (pasillo de salida %s, L+R=%ld cm)\n", anchoIni < 0 ? "?" : anchoIni < MAP_CORRIDOR_MID_CM ? "angosto 60" : "ancho 100", anchoIni);
@@ -1104,6 +1107,7 @@ void siguiendo(long distL, long distR, long distF) {
     float &d = distEsquinaMm[turnsCompleted % 4];
     d = (d > 0) ? min(d, recorrido) : recorrido;
   }
+  if (giroNormal && turnsCompleted == 0 && !encFalla) rectaSalidaMm = recorrido;
   // Antes solo giro 1: en orillas223 el 3 llegó a F=1 sin apertura a tiempo.
   // 12-04 (2 corridas): el frontal leyó el PISO a 46-50 cm (crudo 66-72, status 2) en la recta de salida
   // y forzó el giro 1 a media recta, hacia el lado equivocado -> pared. El piso siempre sale status 2 y
@@ -1202,7 +1206,10 @@ float finalObjetivoMm() {
   int wPrev = mapPasilloCm[3] > 0 ? mapPasilloCm[3] : 100;
   int wNext = mapPasilloCm[1] > 0 ? mapPasilloCm[1] : 100;
   float cara = 3000.0f - 10.0f * (wPrev + wNext);
-  return constrain(d - cara / 2.0f, FINAL_MIN_MM, max(FINAL_MIN_MM, d - FINAL_ANTES_CAIDA_MM));
+  // 12-04 (31.3 s): mitad de cara = 1041 mm quedó muy adelante del arranque. Con dato de la vuelta 1,
+  // volver al punto de salida: D - (arranque -> caída en vuelta 1). Ahí 1941 - 1380 = 561.
+  float obj = rectaSalidaMm > 0 ? d - rectaSalidaMm : d - cara / 2.0f;
+  return constrain(obj, FINAL_MIN_MM, max(FINAL_MIN_MM, d - FINAL_ANTES_CAIDA_MM));
 }
 
 void terminando(long distL, long distR) {
@@ -1211,8 +1218,8 @@ void terminando(long distL, long distR) {
   if (entrada != terminandoEntryMs) {
     entrada = terminandoEntryMs;
     objetivo = finalObjetivoMm();
-    Log.printf("FINAL: %s %.0f mm (D=%.0f, pasillos %d/%d)\n", objetivo > 0 ? "encoder" : "tiempo",
-               objetivo, distEsquinaMm[0], mapPasilloCm[3], mapPasilloCm[1]);
+    Log.printf("FINAL: %s %.0f mm (D=%.0f, salida %.0f, pasillos %d/%d)\n", objetivo > 0 ? "encoder" : "tiempo",
+               objetivo, distEsquinaMm[0], rectaSalidaMm, mapPasilloCm[3], mapPasilloCm[1]);
   }
   float recorrido = odomMm() - odoInicioRecta;
   velocidadMotor = objetivo > 0 ? VEL_FINAL : MOTOR_MAX;
@@ -1223,6 +1230,7 @@ void terminando(long distL, long distR) {
   if (listo) {
     Log.printf("FINAL: frena a %.0f mm del giro\n", recorrido);
     imprimirResumenRecta();
+    odoFrenoFinal = odomMm();
     frenar();
     escribirServo(centroServo);
     estado = TERMINADO;
@@ -1434,7 +1442,18 @@ void loop() {
   leerComandos();
 
   enviarTelemetria();
-  if (estado == TERMINADO) return;
+  if (estado == TERMINADO) {
+    static unsigned long tParo = 0;
+    if (odoFrenoFinal >= 0 && !encFalla) {   // 1.5 s después de frenar: cuánto se deslizó
+      if (!tParo) tParo = millis();
+      if (millis() - tParo > 1500) {
+        Log.printf("FINAL: paro a %.0f mm del giro (deslizo %.0f)\n", odomMm() - odoInicioRecta,
+                   odomMm() - odoFrenoFinal);
+        odoFrenoFinal = -1; tParo = 0;
+      }
+    }
+    return;
+  }
 
   // El giro se revisa en cada vuelta (ángulo a 100 Hz) y el gyro PID corre con
   // cada dato nuevo del BNO.
