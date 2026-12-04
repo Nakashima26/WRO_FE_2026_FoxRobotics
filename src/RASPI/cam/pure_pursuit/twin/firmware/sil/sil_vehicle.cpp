@@ -47,8 +47,9 @@ extern "C" void sil_native_advance(uint64_t us, uint64_t now_us, const double *a
     e[2] = 0.0 + s[3] * sub;
     e[3] = -(s[2] - h0) / sub;
     double slip = e[4];
-    slip += std::min(e[5], e[6] * std::fabs((s[3] - v0) / sub));
+    slip += std::copysign(std::min(e[5], std::fabs(e[6] * ((s[3] - v0) / sub))), e[6]);
     if (e[9] > 1e-6) slip += e[7] * std::pow(std::fabs(s[9]) / e[9], exponent);
+    slip += e[11] * std::fabs(s[6]);
     slip = std::max(0.0, slip);
     e[0] += (s[6] * sub) * e[8] * slip;
     double ticks = std::trunc(e[0]); e[0] -= ticks; e[1] += ticks;

@@ -29,6 +29,7 @@ import numpy as np
 
 from . import config as C
 from .wro_field import INNER_HALF_MM, OUTER_HALF_MM, SEATS, SIGN_MM, _barrier_corners, section_to_world, w_axis
+_ALL_SEATS = [section_to_world(_s, *SEATS[_t]) for _s in "NESW" for _t in SEATS]
 
 # tipo de superficie
 _WALL, _ISLAND, _SIGN, _BARRIER = 0, 1, 2, 3
@@ -282,6 +283,11 @@ class Localizer:
             d1, c1, sx, sy = d[0]
             d2 = d[1][0] if len(d) > 1 else 1e9
             if c1 != color or d1 > float(getattr(C, "LOC_CAM_ASSOC_MM", 200.0)) or d2 < d1 + 150.0:
+                continue
+            m = getattr(C, "LOC_CAM_ALL_SEATS_MM", None)
+            if m is not None and min((math.hypot(ax - wx, ay - wy) for ax, ay in _ALL_SEATS
+                                      if math.hypot(ax - sx, ay - sy) > 1.0), default=1e9) < d1 + float(m):
+                # Gemelo A2 12-03: el rojo real en S/T4 sin confirmar se asociaba al fantasma S/T2R (200 mm) y corría la pose 190 mm.
                 continue
             ex, ey = sx - x, sy - y
             fe, le = ex * sh + ey * ch, ex * ch - ey * sh          # esperado en el marco del carro

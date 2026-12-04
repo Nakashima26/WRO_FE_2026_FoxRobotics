@@ -1390,6 +1390,8 @@ PP_SERVO_PER_WHEEL = 1.0
 # (prio=1: el ESP aplica el steer sin gyro-hold ni PID de pared).
 ROUTE_FOLLOW = False
 ROUTE_LOOKAHEAD_MM = 200.0
+ROUTE_LOOKAHEAD_STRAIGHT_MM = None   # mm: lookahead en recta (rumbo de la ruta cambia < ROUTE_LOOKAHEAD_STRAIGHT_DEG hasta ahí); None = siempre ROUTE_LOOKAHEAD_MM
+ROUTE_LOOKAHEAD_STRAIGHT_DEG = 6.0
 # Castigo a la curvatura en la ruta (por mm · κ²): más alto = curvas más abiertas.
 ROUTE_W_KAPPA = 3.0e4
 ROUTE_FAST_PLAN = True  # planificador más barato, misma ruta bit a bit que False: DP nativa con G/MASK transpuestos, malla en caché, madera del cajón solo en poses cercanas, lock infactible descartado sin DP (los reintentos reusan el cálculo siempre)
@@ -1473,7 +1475,9 @@ ROUTE_FIX_PIX_LINE_DH_DEG = 6.0
 ROUTE_FIX_PIX_LINE_DH_STEP = 1.0
 ROUTE_FIX_PIX_LINE_MIN_NA = 0.45
 LINE_PIX_FAR_MM = 600.0   # tope lejano (mm del eje trasero) de la franja de pixeles del voto (corner_lines._center_pix)
+ROUTE_FIX_LINE_WEIGH_TOF = False  # conserva la cinta con ToF disperso y prefiere el pico firme ante un voto aislado fuera de rango
 # Decide con la cinta en cuanto sus últimos N votos cuadran (IQR <= esto); None = espera al final de la recta.
+ROUTE_FIX_EARLY_GEOMETRIC_LINE = False  # tres vistas coherentes de la recta de cinta antes del primer giro
 ROUTE_FIX_LINE_DECIDE_N = 5
 ROUTE_FIX_LINE_DECIDE_IQR_MM = 60.0
 ROUTE_FIX_LINE_DECIDE_SPAN_MM = None   # rango máx de esos votos (None = sin chequeo)
@@ -1827,6 +1831,8 @@ ROUTE_START_BLIND = True
 ROUTE_FIX_MASS = 0.97
 ROUTE_FIX_WIN_MM = 20.0
 ROUTE_FIX_MIN_INFORM = 4
+ROUTE_FIX_STABLE_INFORM = None  # fija sin línea si el pico no se movió (±WIN, masa >= ROUTE_FIX_STABLE_MASS) en N lecturas informativas
+ROUTE_FIX_STABLE_MASS = 0.75
 
 # 2026-08-28: Excepción "interior pass". Cuando el obstáculo se esquiva hacia
 # el mismo lado que la pista va a girar, la Pi mandaba intr=1 y el ESP32 dejaba
@@ -2080,6 +2086,7 @@ LOC_CAM_FWD_MAX_MM = 900.0
 LOC_CAM_FWD_BIAS_MM = 0.0      # sesgo del pie a lo largo: b0 + K*fwd (764/765/767: -70 + 0.062*fwd)
 LOC_CAM_FWD_BIAS_K = 0.0
 LOC_CAM_ASSOC_MM = 200.0
+LOC_CAM_ALL_SEATS_MM = None   # mm: el pie debe quedar más cerca del asiento confirmado que de cualquier otro asiento (+margen)
 ROUTE_FIX_FRONT_SKIP_SIGN = False   # arranque: no usar el ToF frontal mientras la cámara ve una señal enfrente (758/761/764)
 ROUTE_FIX_FRONT_MIN_MM = None      # arranque: frontal más corto que esto se ignora aunque la cámara no haya ubicado la señal
 # Patinaje (localizer._slip_scale): avance con el volante girado sin que el rumbo cambie no cuenta (769/771).

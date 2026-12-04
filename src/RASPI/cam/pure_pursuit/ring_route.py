@@ -890,6 +890,13 @@ class RouteFollower:
         i = self._nearest(x, y, heading_deg)
         step = r.length_mm / n
         j = (i + int(round(self.L / step))) % n
+        ls = getattr(C, "ROUTE_LOOKAHEAD_STRAIGHT_MM", None)
+        if ls and ls > self.L:
+            # recta (rumbo casi igual hasta ls): mirar más lejos baja la ganancia y la oscilación
+            j2 = (i + int(round(ls / step))) % n
+            dh = (r.heading_deg[j2] - r.heading_deg[i] + 180.0) % 360.0 - 180.0
+            if abs(dh) < float(getattr(C, "ROUTE_LOOKAHEAD_STRAIGHT_DEG", 6.0)):
+                j = j2
         tx, ty = r.x[j], r.y[j]
         self.last_target = (float(tx), float(ty))
         h = math.radians(heading_deg)

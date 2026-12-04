@@ -2,9 +2,12 @@
 start_fix.StartFix)."""
 
 import numpy as np
+import pytest
 
 from pure_pursuit import config as C
 from pure_pursuit import wro_field as W
+from pure_pursuit.digital_map import DigitalMap
+from pure_pursuit.route_mode import RouteMode
 from pure_pursuit.start_fix import StartFix, guess_w0
 
 
@@ -87,3 +90,39 @@ def test_box_hits_matches_raycast():
         d1, k1, c1 = raycast(o, d, sf._static)
         d2, k2, c2 = _box_hits(o, d)
         assert np.allclose(d1, d2) and (k1 == k2).all() and np.allclose(c1, c2)
+
+
+@pytest.mark.parametrize("votes", [(), (-300.0, -360.0, -301.0)])
+def test_incoherent_or_missing_tape_keeps_tof_fallback(monkeypatch, votes):
+    monkeypatch.setattr(C, "ROUTE_FOLLOW", True)
+    monkeypatch.setattr(C, "ROUTE_START_BLIND", True)
+    monkeypatch.setattr(C, "ROUTE_FIX_LINE", True)
+    monkeypatch.setattr(C, "ROUTE_FIX_LINE_DECIDE_N", 5)
+    monkeypatch.setattr(RouteMode, "_past_straight", lambda *args: False)
+    tof_delta = None
+    monkeypatch.setattr(StartFix, "converged", lambda self: tof_delta)
+
+    def drive(enabled):
+        nonlocal tof_delta
+        monkeypatch.setattr(C, "ROUTE_FIX_EARLY_GEOMETRIC_LINE", enabled)
+        dm = DigitalMap()
+        dm.set_direction("CCW")
+        mode = RouteMode()
+        mode._line_d.extend(votes)
+        mode._line_vote_src.extend(["linea"] * len(votes))
+
+        tof_delta = None
+        ack = "ACK:V2,est=S,tc=0,px=100,py=0,yaw=0,dF=95"
+        dm.update(ack, [])
+        mode.step(dm, "S", ack, True)
+        assert not mode.fixed
+
+        tof_delta = -300.0
+        ack = "ACK:V2,est=S,tc=0,px=108,py=0,yaw=0,dF=94"
+        dm.update(ack, [])
+        mode.step(dm, "S", ack, True)
+        assert mode.fixed
+        assert mode.shift == tof_delta
+        return mode.park_w, mode.loc.pose()
+
+    assert drive(True) == drive(False)

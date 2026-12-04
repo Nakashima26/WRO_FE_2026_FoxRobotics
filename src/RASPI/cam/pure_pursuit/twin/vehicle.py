@@ -132,7 +132,7 @@ class Vehicle:
 
         # Juego: las ruedas no se mueven hasta que el cuerno se aleja más de backlash_deg.
         eff = self.wheel_servo_deg
-        b = st.backlash_deg
+        b = st.backlash_deg if direction > 0 else st.backlash_rev_deg
         if servo - eff > b:
             eff = servo - b
             self.wheel_servo_deg = eff

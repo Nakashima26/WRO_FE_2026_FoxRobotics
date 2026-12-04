@@ -106,6 +106,7 @@ class ToF:
         self._last_sample_t: dict[int, float] = {}
         self._held_mm: dict[int, int] = {}
         self._valid_threshold = self._calibrate_threshold()
+        self.park_roi = False   # el sim lo sube cuando empieza el parking (pkf >= 0)
 
     def _calibrate_threshold(self) -> float:
         """Señal normalizada mínima: pared negra a black_wall_max_mm, incidencia normal."""
@@ -134,9 +135,13 @@ class ToF:
         ox, oy = robot_to_world(mount.right_mm, mount.forward_mm, pose.x, pose.y, pose.heading_deg)
         origin = np.array([ox, oy], dtype=np.float64)
 
+        half = p.half_fov_deg
+        if p.roi_fov:
+            roi = 16 if sensor_id == 3 or (sensor_id in p.park_roi_ids and self.park_roi) else 8
+            half = math.degrees(math.atan(roi / 16.0 * math.tan(math.radians(p.roi16_half_deg))))
         angles, dirs_body = _body_dirs(
-            mount.direction_deg - p.half_fov_deg,
-            mount.direction_deg + p.half_fov_deg + 0.5 * p.ray_step_deg,
+            mount.direction_deg - half,
+            mount.direction_deg + half + 0.5 * p.ray_step_deg,
             p.ray_step_deg,
         )
         h = math.radians(pose.heading_deg)
@@ -217,12 +222,14 @@ class Encoder:
         self._frac = 0.0
         self._slip_bias = 1.0 + float(rng.normal(0.0, params.slip_bias_sigma))
 
-    def update(self, ds_true: float, wheel_deg: float, accel: float, steering_max_deg: float) -> None:
+    def update(self, ds_true: float, wheel_deg: float, accel: float, steering_max_deg: float,
+               wheel_speed_mm_s: float = 0.0) -> None:
         p = self.params
         slip = self._slip_bias
-        slip += min(p.slip_c_acc_cap, p.slip_c_acc * abs(accel))
+        slip += math.copysign(min(p.slip_c_acc_cap, abs(p.slip_c_acc * accel)), p.slip_c_acc)
         if steering_max_deg > 1e-6:
             slip += p.slip_c_scrub * (abs(wheel_deg) / steering_max_deg) ** 2
+        slip += p.slip_c_speed * abs(wheel_speed_mm_s)
         slip = max(0.0, slip)
         # Acumulador fraccional: redondear cada sub-paso de 1 ms sesgaba la cuenta.
         self._frac += ds_true * p.counts_per_mm * slip
