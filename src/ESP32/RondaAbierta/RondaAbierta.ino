@@ -1192,10 +1192,10 @@ void girando() {
 // 3000 - pasillo anterior - pasillo siguiente (MAP; sin dato = 100). La caída está al final de la
 // cara, así que la mitad queda a D - cara/2 del fin del giro. Todo ancho: D ~1040, cara 1000 -> ~540 mm.
 // Sin encoder o sin D: los TERMINANDO_MS de antes.
-const int   VEL_FINAL           = 150;
+const int   VEL_FINAL           = 220;   // = MOTOR_MAX (150 era muy lento)
 const float FINAL_MIN_MM        = 200.0f;
 const float FINAL_ANTES_CAIDA_MM = 300.0f;   // nunca más cerca que esto de la caída (la siguiente esquina)
-const float FINAL_FRENO_MM      = 40.0f;     // lo que se desliza al frenar desde VEL_FINAL
+const float FINAL_FRENO_MM      = 100.0f;    // lo que se desliza al frenar desde VEL_FINAL (estimado a 220)
 float finalObjetivoMm() {
   float d = distEsquinaMm[0];
   if (!RECTA_POR_DISTANCIA || encFalla || d <= 0) return -1;
