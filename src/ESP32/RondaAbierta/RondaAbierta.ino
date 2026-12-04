@@ -113,7 +113,7 @@ const unsigned long TERMINANDO_MS  = 300;     // recta tras el último giro hast
 // ── Servo ─────────────────────────────────────────────────────────────────────
 // Centro medido 2026-10-21 con encoder + BNO (CalibFox): 75/77/79 van casi
 // recto (juego de ±2 en la dirección); 75 se iba a la derecha en la recta.
-int       centroServo    = 75;    // medido 2026-10-23/24 (antes 77)
+int       centroServo    = 81;    // servo nuevo 2026-12-01 (ServoCentro 81; PurePursuitCarrera centroServo 81). Antes 75 (servo viejo, 2026-10-23/24)
 const int SERVO_MIN      = 1;     // topes mecánicos del carro: 1..156
 const int SERVO_MAX      = 156;
 const int SERVO_TOPE_DER = 1;     // giro a tope
