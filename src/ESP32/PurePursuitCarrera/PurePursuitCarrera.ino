@@ -1107,6 +1107,13 @@ const float INICIO_R_CONTRA_MM         = 130.0f; // radio efectivo de la contrav
 const float INICIO_RECTO_MAX_MM        = 700.0f; // fase 2: tope de avance recto (red de seguridad)
 const unsigned long INICIO_RECTO_TIMEOUT_MS = 3000; // fase 2: ídem por tiempo
 const int  INICIO_RECTO_DF_MIN_CM      = 15;   // fase 2: corta si el frontal ya ve la isla así de cerca
+// 2026-12-05 (orillas940): con isal=2 el sonar marcaba 28-37 cm al empezar la contravuelta (nunca < 15) y el lateral por
+// odometría dejó la nariz a 188 mm de la isla; la contravuelta se come 85-205 mm de frente y tocó (mín tF 24).
+// Real 847-941 adentro: tF al empezar la contra 188-342 -> mín 24-145. Corta la recta cuando el ToF frontal fresco,
+// menos lo que avanza en su edad + INICIO_TF_LEAD_S, ya está a <= INICIO_TF_CONTRA_MM. 0 = apagado.
+const int   INICIO_TF_CONTRA_MM        = 320;
+const float INICIO_TF_LEAD_S           = 0.05f;
+const float INICIO_TF_VENTANA_MM        = 250.0f; // solo en los últimos mm del lateral previsto: antes el frontal ve la X1 de la fila (gemelo acomodos 0/6 cortaba en lat 70)
 // 2026-11-25 (orillas243-254): con isal=2 la inercia deja el swing en 74-88° en vez de 90° y la fase 2 iba con el
 // servo al centro: a ~78° (254) el carro avanza ~0.2 mm a lo largo por mm de lateral y se arrima a la señal de la
 // fila (rozó el verde W/T2). Con KP > 0, la fase 2 adentro sostiene INICIO_ANG_ADENTRO_DEG con el gyro.
@@ -7471,11 +7478,18 @@ void loop() {
           float lead = ls * fabsf(vMmS) * sinf(deltaIni * PI / 180.0f);
           float latPred = lat + INICIO_R_CONTRA_MM * (1.0f - cosf(deltaIni * PI / 180.0f)) + lead;
           float objetivo = inicioAdentro ? INICIO_LAT_ADENTRO_MM : INICIO_LAT_AFUERA_MM;
+          const int tf = tofMm[3];
+          const unsigned long tfEdad = millis() - PARK_S_TOFT(3);
+          const bool tfCorta = inicioAdentro && INICIO_TF_CONTRA_MM > 0 && latPred >= objetivo - INICIO_TF_VENTANA_MM && tf > 0 && tf < 1000 && tfEdad <= 80UL
+                               && (float)tf - fabsf(vMmS) * (tfEdad / 1000.0f + INICIO_TF_LEAD_S) <= (float)INICIO_TF_CONTRA_MM;
+          const bool dfCorta = inicioAdentro && distF > 0 && distF < INICIO_RECTO_DF_MIN_CM;
           bool tope = (odomMmF - inicioOdomRecto >= INICIO_RECTO_MAX_MM)
                       || (millis() - inicioFaseMs >= INICIO_RECTO_TIMEOUT_MS)
-                      || (inicioAdentro && distF > 0 && distF < INICIO_RECTO_DF_MIN_CM);
+                      || dfCorta || tfCorta;
           fin = (latPred >= objetivo) || tope;
           if (fin) {
+            parkPEvf("INICIO2 %s lat%d pred%d tF%d dF%d v%d", latPred >= objetivo ? "LAT" : tfCorta ? "TF" : dfCorta ? "DF" : "TOPE",
+                     (int)lat, (int)latPred, tf, (int)distF, (int)vMmS);
             Serial.print("INICIO fase 2 fin: lat="); Serial.print(lat, 0);
             Serial.print(" pred="); Serial.print(latPred, 0);
             Serial.print(" obj="); Serial.print(objetivo, 0);
