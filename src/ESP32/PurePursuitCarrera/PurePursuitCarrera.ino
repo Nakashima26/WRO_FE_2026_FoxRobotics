@@ -1927,7 +1927,7 @@ PARK_AJ float        PARK_GEOM_TOL_CM            = 12.0f;   // |ext - PARK_PARED
 PARK_AJ float        PARK_GEOM_ANG_DEG           = 25.0f;   // |error de carril| maximo para tomar el mando (412: la ruta ya giraba al verde S/T1, err 21 -> U y no se estaciono)
 PARK_AJ int          PARK_GEOM_FRENO_PWM         = 160;     // fase 44: reversa para frenar
 PARK_AJ float        PARK_GEOM_V_REV             = 120.0f;  // mm/s: por debajo, a la busqueda en reversa (fase 42)
-PARK_AJ int          PARK_GEOM_BUSCA_PWM         = 100;  // 12-01 vuelve a 100 (692: con 130 y RAPIDO hasta pka-200 cruzaba la madera a PWM 200 en loseta)     // fase 42 cerca de la madera (100: gateaba 1.2-2.2 s a ~150 mm/s en 620-655)
+PARK_AJ int          PARK_GEOM_BUSCA_PWM         = 120;  // 12-04: 100 -> 120 (852-903: gateaba 1.2-2 s a ~125 mm/s; el cruce de 692 fue con RAPIDO hasta pka-200, no por BUSCA)  // 12-01 vuelve a 100 (692: con 130 y RAPIDO hasta pka-200 cruzaba la madera a PWM 200 en loseta)     // fase 42 cerca de la madera (100: gateaba 1.2-2.2 s a ~150 mm/s en 620-655)
 PARK_AJ int          PARK_GEOM_RAPIDO_PWM        = 200;     // fase 42 lejos de la madera (along > pka + LENTO_MM)
 PARK_AJ float        PARK_GEOM_LENTO_MM          = -100.0f; // lento desde pka + esto (620-655: la madera real cae en eco mediana -155 de pka; con -100 gateaba 1.2-2.2 s)  (gemelo detecta en pka-132; carro 366-371 en pka-259..-471: con +100 la reversa iba a ~80 mm/s 6 s en 371)
 PARK_AJ float        PARK_GEOM_W_REV             = 181.0f;  // w del eje al ver la cara de atras de la madera en reversa con el eje a 300 mm de la pared (gemelo, 21 corridas)
@@ -2137,6 +2137,7 @@ PARK_AJ float PARK_R_RECTA_MAX_MM = 230.0f;  // reversa recta: corta por ToF tra
 // Ronda 2 (orillas602 con PWM 100): corte igual (T1 59.1, Y0 a 1 mm, frenado 4.3/3.6 mm), pero el lazo solo baja
 // ~160 mm/s2 (149->97 en 39 mm) y en 70/1 el ToF trasero no tiene eco los primeros 66-92 mm (6/6 corridas, 1a lectura 412-896).
 const int   PARK_R_PWM_LIBRE       = 120;    // mando en lazo cerrado (vMando REV: 3.61*(120-61) = 213 mm/s)
+PARK_AJ bool PARK_R_T0_LIBRE      = true;   // 12-04: tramo 0 (adelante, recto) tambien a PARK_R_PWM_LIBRE con frenado al corte XS (852-903: 135 mm en ~1 s a PARK_G_PWM)
 const int   PARK_R_PWM_LIBRE_T1    = 100;    // 70/1 a tope: 141 mm/s = lo que iba en 605-615 (121-143); a 213 patina con pila llena (618-620)
 const float PARK_LIBRE_DECEL       = 700.0f; // mm/s2 para la zona de frenado; real sin motor: ~820 desde 200, ~1100 desde 90
 const float PARK_LIBRE_MARGEN_MM   = 15.0f;  // + a la zona: llega a la rapidez de hoy antes del corte
@@ -8545,7 +8546,9 @@ void loop() {
           parkPisoMov = (int)lroundf(PARK_PL_PISO_RECTO + f * (PARK_PL_PISO_LOCK - PARK_PL_PISO_RECTO));
           parkArranquePwm = max(PARK_PL_ARRANQUE_PWM, parkPisoMov);
           const int base = (parkRLeg == 0) ? PARK_G_PWM : ((dir > 0) ? PARK_PL_PWM_FWD : PARK_PL_PWM_REV);
-          const int mando = (parkRLeg == 0) ? base : parkMandoLibre(base, remLibre, dir, 70 * 16 + parkRLeg);
+          if (parkRLeg == 0 && parkRSepN >= 2) remLibre = parkRXs - parkPX;   // XS ya calculado; antes de eso va a base
+          const int mando = (parkRLeg == 0) ? ((PARK_R_T0_LIBRE && remLibre >= 0.0f) ? parkMandoLibre(base, remLibre, dir, 70 * 16) : base)
+                                            : parkMandoLibre(base, remLibre, dir, 70 * 16 + parkRLeg);
           setMotor(min(mando + extra, 255));
           parkArranquePwm = 0; parkPisoMov = 0;
         }
