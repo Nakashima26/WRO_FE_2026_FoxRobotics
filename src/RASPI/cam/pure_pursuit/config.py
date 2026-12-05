@@ -2033,7 +2033,7 @@ ROUTE_FULL_W_KAPPA = None         # peso de curvatura del plan con el mapa compl
 ROUTE_FULL_W_CLEAR = 2.0          # peso de holgura del plan con el mapa completo
 ROUTE_FULL_HARD_CLEAR_MM = None   # None = ROUTE_HARD_CLEAR_MM
 ROUTE_FULL_SIGN_EXTRA_MM = 40.0   # mapa completo: holgura extra solo blanda contra señales (RouteParams.sign_extra_mm). orillas941 rozó S/T2G en vuelta 2 (tR 7); gemelo acomodo 938-941: mín vueltas 2-3 62 -> 82 mm; en dura (+60) el plan salía infactible
-ROUTE_MAP_HEADING_LEAD_S = 0.11   # el mapa (y la sorpresa) proyectan con el rumbo + tasa de giro x esto: la pose cambia por ACK (~10 Hz) y el cuadro es más nuevo. 932-941: error angular de votos = -0.11 s x tasa (girando >80°/s: 15°); con 0.11 en giro 44% -> 62% de votos a <160 de su asiento, 936 E/X1 d 245 -> 140. 0 = apagado
+ROUTE_MAP_HEADING_LEAD_S = 0.0   # el mapa (y la sorpresa) proyectan con el rumbo + tasa de giro x esto: la pose cambia por ACK (~10 Hz) y el cuadro es más nuevo. 932-941: error angular de votos = -0.11 s x tasa (girando >80°/s: 15°); con 0.11 en giro 44% -> 62% de votos a <160 de su asiento, 936 E/X1 d 245 -> 140. 0 = apagado
 ROUTE_L23_LATENCY_S = 0.06        # vueltas 2-3: adelanto del frenado del perfil (None = ROUTE_PROFILE_LATENCY_S)
 # Opt-in por vuelta dentro de L23 (corte tc = ROUTE_LAP23_BRAKE_TC_MAX, default 8). None = ROUTE_L23_*.
 ROUTE_LAP23_BRAKE_TC_MAX = 8
