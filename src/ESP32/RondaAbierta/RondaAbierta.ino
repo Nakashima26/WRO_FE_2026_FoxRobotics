@@ -203,6 +203,9 @@ const int PWM_REF_PID = 255;
 // ── Esquinas ──────────────────────────────────────────────────────────────────
 const int umbralPared         = 100;  // cm: lateral más lejos que esto = se abrió la esquina
 const int esquinaDebounce     = 2;    // lecturas
+// Recta de salida (antes del giro 1): sin candado por encoder (no se sabe dónde arrancó), así que la
+// apertura tiene que durar más: una pared de otro material que se pierde 1-2 lecturas no es la esquina.
+const int ESQ_DEBOUNCE_GIRO1  = 4;    // lecturas (~200 ms)
 const int FRONT_ESQUINA_MAX   = 100;  // la esquina solo cuenta con pared de enfrente < esto
                                       // (era el tope del HC-SR04; el ToF ve más lejos,
                                       // así que se puede subir si entra tarde en esquinas anchas)
@@ -256,6 +259,15 @@ const uint32_t TOF_BUDGET_US  = 50000;   // 50 ms por medición -> ~20 Hz
 const uint8_t  TOF_ROI        = 8;
 const bool     TOF_LAT_SHORT  = false;  // laterales en modo Short (false = todos en Long como antes)
 const int      TOF_PERIODO_MS = 50;
+// Perfiles (12-04, por si la pared de la sede no es negra mate): se eligen desde el dashboard
+// (Calibrar ToF -> Perfil, comando CALP,n), se guardan en NVS ("foxcal"/"pa") y se aplican al momento.
+//  0 normal : todo Long, 50 ms (lo de siempre, pared negra mate)
+//  1 oscura : todo Long, 80 ms (más luz por lectura = más alcance y menos fallas; ~12 Hz)
+//  2 luz    : laterales Short 50 ms (aguanta sol / halógenas, alcance ~1.3 m); frontal Long 50 ms
+// Al cambiar de perfil cambia lo que lee el sensor: recalibrar la curva de los laterales.
+const int TOF_N_PERFILES = 3;
+const char* const TOF_PERFIL_NOM[TOF_N_PERFILES] = {"normal", "oscura", "luz"};
+uint8_t tofPerfil = 0;
 const unsigned long CONTROL_MS = 50;     // ritmo de filtros + lógica (un dato de ToF nuevo)
 const long     SIN_PARED_CM   = 200;     // lectura inválida / muy lejos = "sin pared" (como el HC-SR04)
 // Solo el FRONTAL: una lectura inválida no se vuelve "sin pared" de inmediato.
@@ -302,6 +314,8 @@ struct Tof {
   unsigned long msValida;  // millis() de la última lectura válida
   long        crudo;     // lo que dio el sensor en la última lectura, sin filtrar (para el log)
   uint8_t     st;        // range_status de esa lectura
+  float       sig;       // señal pico de la última lectura (kcps): qué tanta luz regresa de la pared
+  float       amb;       // luz de fondo (kcps): sol / halógenas bajan el alcance
   long        candidato; // acercamiento brusco esperando confirmación (-1 = ninguno)
   uint8_t     stCandidato;
   unsigned long msDato;      // millis() del último dato (válido o no)
@@ -438,6 +452,26 @@ void leerBno() {
   }
 }
 
+// Modo / presupuesto / periodo según el perfil (ver TOF_N_PERFILES).
+void configurarTof(Tof& t) {
+  bool lateral = &t != &tofF;
+  bool corto = lateral && (TOF_LAT_SHORT || tofPerfil == 2);
+  uint32_t budget = tofPerfil == 1 ? 80000 : TOF_BUDGET_US;
+  int periodo = tofPerfil == 1 ? 80 : TOF_PERIODO_MS;
+  t.s.setDistanceMode(corto ? VL53L1X::Short : VL53L1X::Long);
+  t.s.setROISize(TOF_ROI, TOF_ROI);
+  t.s.setMeasurementTimingBudget(budget);
+  t.s.startContinuous(periodo);
+}
+
+void tofPerfilCargar() {
+  Preferences pr;
+  if (!pr.begin("foxcal", true)) return;
+  uint8_t v = pr.getUChar("pa", 0);
+  pr.end();
+  tofPerfil = v < TOF_N_PERFILES ? v : 0;
+}
+
 bool arrancarTof(Tof& t) {
   digitalWrite(t.xshut, HIGH);
   delay(10);
@@ -446,10 +480,7 @@ bool arrancarTof(Tof& t) {
   t.s.setAddress(t.dir);
   // Laterales en Short como en PurePursuit (TOF_LAT_TRAS_SHORT): alcance ~1.3 m (el pasillo mide 1 m),
   // más estable con luz ambiente; más allá da inválido = "sin pared" (la esquina). El frontal sigue en Long.
-  t.s.setDistanceMode((TOF_LAT_SHORT && &t != &tofF) ? VL53L1X::Short : VL53L1X::Long);
-  t.s.setROISize(TOF_ROI, TOF_ROI);
-  t.s.setMeasurementTimingBudget(TOF_BUDGET_US);
-  t.s.startContinuous(TOF_PERIODO_MS);
+  configurarTof(t);
   t.cm = SIN_PARED_CM;
   t.msValida = 0;
   t.candidato = -1;
@@ -572,6 +603,8 @@ void leerTofs() {
     uint8_t st = t.s.ranging_data.range_status;
     t.crudo = mm / 10;
     t.st    = st;
+    t.sig   = t.s.ranging_data.peak_signal_count_rate_MCPS * 1000.0f;
+    t.amb   = t.s.ranging_data.ambient_count_rate_MCPS * 1000.0f;
     // El status se juzga con lo crudo; la distancia que se usa es la corregida.
     bool valida = estadoUsable(st, mm / 10) && mm > 0;
     if (&t == &tofL) mm = corregirLateralMm(0, mm);
@@ -654,8 +687,44 @@ float odomMm() { return leerEncoder() / ENC_CUENTAS_POR_MM; }
 
 float odoInicioRecta = 0;          // odometría al terminar el último giro
 float distEsquinaMm[4] = {0, 0, 0, 0};   // por sección: del fin del giro a la caída de pared (mínimo visto)
+float distEsquinaMaxMm[4] = {0, 0, 0, 0};   // lo mismo, máximo visto (giro por encoder si el ToF no ve la caída)
 bool  encFalla = false;            // el encoder no cuenta: vuelve a la lógica de antes (sin tramos)
 int32_t encArranque = 0;
+
+// ── Candados por encoder contra paredes raras (12-04, sede nueva con pared de otro material) ──
+// Una pared brillante o de otro material puede "desaparecer" para el lateral a media recta (el rayo
+// rebota hacia otro lado) y eso se ve igual que la caída de la esquina; el frontal casi siempre cumple
+// (lee el piso a 50-70). Con el encoder:
+//  - Vuelta 1 (giros 1..3): la cara de la isla mide >= 1000 mm y la caída llega a >= ~1040 del fin del
+//    giro (medido: 1037-1954). Antes de ESQ_MIN_L1_MM no hay esquina.
+//  - Vueltas 2-3: solo cerca de lo medido (mínimo - ESQ_TOL_MM). La caída varió ~135 mm entre vueltas.
+//  - Vueltas 2-3: si a máximo + ESQ_ENC_EXTRA_MM el ToF no vio la caída, gira por encoder.
+//  - Recta de salida (antes del giro 1): no se sabe dónde arrancó, sin candado.
+// El giro forzado por el frontal (pared real de frente) no se toca.
+const bool  ESQ_CANDADO_ENC  = true;
+const float ESQ_MIN_L1_MM    = 800.0f;
+const float ESQ_TOL_MM       = 250.0f;
+const float ESQ_L1_HOLGURA_MM = 150.0f;
+const float ESQ_L1_ANGOSTO_CM = 72.0f;
+const float ESQ_ENC_EXTRA_MM = 250.0f;
+
+float esquinaMinMm() {
+  if (!ESQ_CANDADO_ENC || !RECTA_POR_DISTANCIA || encFalla || turnsCompleted == 0) return -1;
+  float d = distEsquinaMm[turnsCompleted % 4];
+  if (d > 0) return d - ESQ_TOL_MM;
+  // Vuelta 1: la cara de esta isla mide 3000 - pasillo anterior - siguiente (<= 100) y la caída llega a
+  // cara + 37..217 mm del fin del giro (12-04: 1037/1217 con anterior 100, 1859/1941 con anterior 60).
+  // Solo con el anterior CLARAMENTE angosto (60 mide 62-65, 100 mide 115-119): si el mapa se equivoca
+  // y dice 60 en un pasillo de 100, el mínimo (1250) quedaría DESPUÉS de la esquina real (~1040).
+  float wPrev = mapCorrCm[(turnsCompleted + 3) % 4];
+  float porMapa = (wPrev > 0 && wPrev < ESQ_L1_ANGOSTO_CM) ? 3000.0f - 600.0f - 1000.0f - ESQ_L1_HOLGURA_MM : 0;
+  return max(ESQ_MIN_L1_MM, porMapa);
+}
+float esquinaMaxMm() {
+  if (!ESQ_CANDADO_ENC || !RECTA_POR_DISTANCIA || encFalla || turnsCompleted < 4) return -1;
+  float d = distEsquinaMaxMm[turnsCompleted % 4];
+  return d > 0 ? d + ESQ_ENC_EXTRA_MM : -1;
+}
 
 float distRapidaMm() {
   if (!RECTA_POR_DISTANCIA || encFalla || turnsCompleted == 0) return 0;
@@ -705,6 +774,19 @@ void tofCalResponder() {
 }
 void tofCalComando(const char *line) {
   if (!strncmp(line, "CALQ", 4)) { tofCalResponder(); return; }
+  if (!strncmp(line, "CALP", 4)) {   // CALP? = consulta; CALP,n = cambia el perfil de los ToF
+    if (line[4] == ',') {
+      int v = atoi(line + 5);
+      if (v < 0 || v >= TOF_N_PERFILES) { Serial2.println("CALP error perfil"); return; }
+      tofPerfil = (uint8_t)v;
+      Preferences pr;
+      if (pr.begin("foxcal", false)) { pr.putUChar("pa", tofPerfil); pr.end(); }
+      for (int i = 0; i < N_TOF; i++) if (tofs[i].ok) { tofs[i].s.stopContinuous(); configurarTof(tofs[i]); }
+      Log.printf("ToF perfil %d (%s)\n", tofPerfil, TOF_PERFIL_NOM[tofPerfil]);
+    }
+    Serial2.printf("CALP perfil=%d nombre=%s fw=open\n", tofPerfil, TOF_PERFIL_NOM[tofPerfil]);
+    return;
+  }
   if (strncmp(line, "CALT,", 5)) return;
   int i = line[5] - '0';
   if (i < 0 || i > 1 || line[6] != ',') { Serial2.println("CALT error sensor"); return; }
@@ -769,6 +851,17 @@ bool saltoApertura(const long *h, long d) {
   return d - mn >= ESQ_SALTO_CM;
 }
 
+// Mediana de las últimas ESQ_MEDIANA_N lecturas de la historia (incluida la de ahora).
+const int ESQ_MEDIANA_N = 4;
+long medianaUltimas(const long *h) {
+  int n = min(histN, ESQ_MEDIANA_N);
+  if (n <= 0) return 0;
+  long v[ESQ_MEDIANA_N];
+  for (int k = 0; k < n; k++) v[k] = h[(histI - 1 - k + ESQ_HIST) % ESQ_HIST];
+  for (int a = 1; a < n; a++) for (int b = a; b > 0 && v[b] < v[b - 1]; b--) { long t = v[b]; v[b] = v[b - 1]; v[b - 1] = t; }
+  return n % 2 ? v[n / 2] : (v[n / 2 - 1] + v[n / 2]) / 2;
+}
+
 bool detectarEsquina(long distL, long distR, long distF) {
   if (histGiros != turnsCompleted) { histGiros = turnsCompleted; histN = 0; histI = 0; }
   bool saltoL = saltoApertura(histL, distL), saltoR = saltoApertura(histR, distR);
@@ -788,9 +881,10 @@ bool detectarEsquina(long distL, long distR, long distF) {
                              : (direccionIzquierda ? (distL > umbralPared || saltoL)
                                                    : (distR > umbralPared || saltoR));
   bool apertura = paredFrente && abierto;
-  if (apertura) contadorEsquina = min(contadorEsquina + 1, (int)esquinaDebounce);
-  else          contadorEsquina = max(contadorEsquina - 1, 0);
-  return contadorEsquina >= esquinaDebounce;
+  int deb = primerGiro ? esquinaDebounce : ESQ_DEBOUNCE_GIRO1;
+  if (apertura) contadorEsquina = min(contadorEsquina + 1, deb);
+  else          contadorEsquina = primerGiro ? max(contadorEsquina - 1, 0) : 0;   // giro 1: seguidas
+  return contadorEsquina >= deb;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1042,7 +1136,7 @@ void arrancarCarrera() {
   odoInicioRecta = odomMm();
   encArranque = leerEncoder();
   encFalla = false;
-  for (int i = 0; i < 4; i++) distEsquinaMm[i] = 0;
+  for (int i = 0; i < 4; i++) { distEsquinaMm[i] = 0; distEsquinaMaxMm[i] = 0; }
   // Pasillo de salida con los dos laterales (no se sabe en qué parte de la recta arrancó, pero sí el ancho).
   long anchoIni = (tofL.cm < SIN_PARED_CM && tofR.cm < SIN_PARED_CM) ? tofL.cm + tofR.cm + (long)MAP_SPAN_CM : -1;
   Log.printf("-> ARRANCA (pasillo de salida %s, L+R=%ld cm)\n", anchoIni < 0 ? "?" : anchoIni < MAP_CORRIDOR_MID_CM ? "angosto 60" : "ancho 100", anchoIni);
@@ -1100,9 +1194,24 @@ void siguiendo(long distL, long distR, long distF) {
 
   bool giroNormal  = detectarEsquina(distL, distR, distF);
   if (rapida) giroNormal = false;   // aún no puede haber esquina (la historia del salto sí se llena)
+  static int ignoradaLog = -1;
+  float minEsq = esquinaMinMm();
+  if (giroNormal && minEsq > 0 && recorrido < minEsq) {
+    giroNormal = false;
+    contadorEsquina = 0;
+    if (ignoradaLog != turnsCompleted) {
+      ignoradaLog = turnsCompleted;
+      Log.printf("!! ESQ ignorada a %.0f mm (antes de %.0f): pared que se pierde, no la esquina (L:%ld R:%ld)\n",
+                 recorrido, minEsq, distL, distR);
+    }
+  }
+  float maxEsq = esquinaMaxMm();
+  bool giroEncoder = !giroNormal && maxEsq > 0 && recorrido > maxEsq;
   if (giroNormal && turnsCompleted > 0 && !encFalla) {
     float &d = distEsquinaMm[turnsCompleted % 4];
     d = (d > 0) ? min(d, recorrido) : recorrido;
+    float &dm = distEsquinaMaxMm[turnsCompleted % 4];
+    dm = max(dm, recorrido);
   }
   // Antes solo giro 1: en orillas223 el 3 llegó a F=1 sin apertura a tiempo.
   // 12-04 (2 corridas): el frontal leyó el PISO a 46-50 cm (crudo 66-72, status 2) en la recta de salida
@@ -1113,13 +1222,18 @@ void siguiendo(long distL, long distR, long distF) {
   contadorForzado  = forzadoCond ? min(contadorForzado + 1, FORZADO_DEBOUNCE) : 0;
   bool giroForzado = (contadorForzado >= FORZADO_DEBOUNCE);
 
-  if (giroNormal || giroForzado) {
+  if (giroNormal || giroForzado || giroEncoder) {
     imprimirResumenRecta();
     estado = GIRANDO;
     if (!primerGiro) {
-      direccionIzquierda = (distL > distR);
+      // Mediana de las últimas lecturas (no una sola): una pared que se pierde un instante del lado
+      // exterior daba 200 de ese lado y el giro 1 salía al revés.
+      direccionIzquierda = (medianaUltimas(histL) > medianaUltimas(histR));
       primerGiro         = true;
     }
+    if (giroEncoder && !giroForzado)
+      Log.printf("Giro %d POR ENCODER: %.0f mm sin ver la caida (max medido %.0f)\n", turnsCompleted + 1,
+                 recorrido, distEsquinaMaxMm[turnsCompleted % 4]);
     if (giroForzado && !giroNormal)
       Log.printf("Giro %d FORZADO (pared de enfrente)\n", turnsCompleted + 1);
     Log.printf("Giro %d %s  (L:%ld R:%ld F:%ld) recta %.0f mm\n", turnsCompleted + 1,
@@ -1259,6 +1373,8 @@ void setup() {
   Wire.setClock(I2C_HZ);
 
   bool todosOk = true;
+  tofPerfilCargar();
+  Log.printf("ToF perfil %d (%s)\n", tofPerfil, TOF_PERFIL_NOM[tofPerfil]);
   for (int i = 0; i < N_TOF; i++) {
     tofs[i].ok = arrancarTof(tofs[i]);
     todosOk &= tofs[i].ok;
@@ -1310,7 +1426,7 @@ void leerPi() {
     char c = (char)Serial2.read();
     if (c == '\n' || c == '\r') {
       buf[n] = 0;
-      if ((estado == ESPERANDO || estado == TERMINADO) && n >= 4 && (!strncmp(buf, "CALQ", 4) || !strncmp(buf, "CALT,", 5))) {
+      if ((estado == ESPERANDO || estado == TERMINADO) && n >= 4 && (!strncmp(buf, "CALQ", 4) || !strncmp(buf, "CALT,", 5) || !strncmp(buf, "CALP", 4))) {
         tofCalComando(buf);
       } else if (n >= 5 && strncmp(buf, "READY", 5) == 0) {
         Serial2.println("ACK:READY");
@@ -1374,7 +1490,8 @@ void enviarTelemetria() {
     // Sin trasero en la open: B=-1, h '-' e i '0' en su lugar (orden L/R/B/F como el carrera).
     // fw/bld: qué firmware trae el ESP; map/mc: pasillos medidos en la vuelta 1 (0 = sin medir).
     Log.printf("PRE L=%ld R=%ld B=-1 F=%ld h=%c/%c/-/%c i=%c%c0%c rst=%d rl=%ld/%ld/-1/%ld"
-               " fw=open bld=%s dir=%s tc=%d mapok=%d map=%d/%d/%d/%d mc=%.0f/%.0f/%.0f/%.0f\n",
+               " fw=open bld=%s dir=%s tc=%d mapok=%d map=%d/%d/%d/%d mc=%.0f/%.0f/%.0f/%.0f"
+               " sq=%.0f/%.0f/-1/%.0f am=%.0f/%.0f/-1/%.0f ts=%d/%d/-1/%d tp=%d\n",
                tofMmTele(tofL), tofMmTele(tofR), tofMmTele(tofF),
                tofL.ok ? 'o' : 'n', tofR.ok ? 'o' : 'n', tofF.ok ? 'o' : 'n',
                tofL.ok ? '1' : '0', tofR.ok ? '1' : '0', tofF.ok ? '1' : '0',
@@ -1382,7 +1499,8 @@ void enviarTelemetria() {
                tofL.crudo * 10, tofR.crudo * 10, tofF.crudo * 10,
                buildTag(), dir, turnsCompleted, mapListo ? 1 : 0,
                mapPasilloCm[0], mapPasilloCm[1], mapPasilloCm[2], mapPasilloCm[3],
-               mapCorrCm[0], mapCorrCm[1], mapCorrCm[2], mapCorrCm[3]);
+               mapCorrCm[0], mapCorrCm[1], mapCorrCm[2], mapCorrCm[3],
+               tofL.sig, tofR.sig, tofF.sig, tofL.amb, tofR.amb, tofF.amb, tofL.st, tofR.st, tofF.st, tofPerfil);
   } else {
     const char* est = estado == GIRANDO ? "G" : estado == TERMINANDO ? "T" : "S";
     Log.printf("ACK:V2,fw=open,est=%s,dir=%s,tc=%d,tpr=%d,sec=%d,mapok=%d,map=%d/%d/%d/%d,"

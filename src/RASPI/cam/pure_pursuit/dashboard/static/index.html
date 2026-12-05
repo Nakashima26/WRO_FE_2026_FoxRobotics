@@ -158,6 +158,36 @@
       <pre id="esp-rx" class="log small"></pre>
     </div>
   </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-h">Calidad de pared <span class="muted">(¿los ToF leen bien ESTA pared?)</span></div>
+      <ol class="steps">
+        <li>Carro <b>quieto</b> (antes del botón o ya TERMINADO), <b>paralelo</b> a la pared, a ~30 cm de cada lado si se puede (o a la distancia que tengas), y algo enfrente a ~50 cm para el frontal.</li>
+        <li><b>En casa, una vez</b> (pared negra mate que ya funciona): <b>Probar pared</b> y luego <b>Guardar como referencia</b>.</li>
+        <li><b>En la sede</b>: <b>Probar pared</b> derecho y otra vez con el carro <b>girado ~25°</b> (la pared brillante falla en ángulo). Verde = como en casa. Amarillo/rojo = cambia de perfil abajo, <b>recalibra la curva</b> (arriba) y vuelve a probar.</li>
+      </ol>
+      <div class="sensors" id="wall-live"></div>
+      <div class="row">
+        <button id="btn-wall-test" class="ok">Probar pared (3 s)</button>
+        <button id="btn-wall-ref">Guardar como referencia</button>
+      </div>
+      <table class="tbl" id="wall-result"></table>
+      <p class="muted small" id="wall-ref-info"></p>
+    </div>
+
+    <div class="card">
+      <div class="card-h">Perfil de los ToF <span class="muted">(se guarda en el ESP; sin compilar)</span></div>
+      <p class="small">Perfil actual: <b id="tof-perfil-cur">—</b></p>
+      <div class="row" id="tof-perfil-btns"></div>
+      <ul class="small">
+        <li><b>normal</b>: lo de siempre (pared negra mate).</li>
+        <li><b>oscura / muy oscura</b>: más tiempo por lectura → más señal y alcance, menos fallas. El sensor lee un poco más lento.</li>
+        <li><b>luz</b> (solo open): laterales en Short → aguanta sol o lámparas halógenas; alcanza ~1.3 m.</li>
+      </ul>
+      <p class="small bad">Cada firmware (open / obstáculos) guarda su perfil y su curva por separado: hazlo con cada uno flasheado. Después de cambiar de perfil, <b>recalibra la curva</b>.</p>
+    </div>
+  </div>
 </section>
 
 <!-- ───────────── COLOR ───────────── -->

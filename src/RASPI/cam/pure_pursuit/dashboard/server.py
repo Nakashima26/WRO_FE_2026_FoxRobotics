@@ -550,8 +550,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"msg": surprise_set(bool(b.get("on"))), "on": surprise_get()})
             if p == "/api/esp":
                 line = str(b.get("line", ""))
-                if not line.startswith(("CALQ", "CALT")):
-                    return self._json({"error": "solo CALQ / CALT"}, 400)
+                if not line.startswith(("CALQ", "CALT", "CALP")):
+                    return self._json({"error": "solo CALQ / CALT / CALP"}, 400)
                 TELE.send({"esp": line})
                 return self._json({"msg": "enviado"})
             if p == "/api/snap":

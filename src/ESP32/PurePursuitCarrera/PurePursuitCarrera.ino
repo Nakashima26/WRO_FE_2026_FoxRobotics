@@ -514,9 +514,22 @@ int32_t leerEncoder() {
 }
 #endif
 #endif
+// Perfiles de ToF (12-04, por si la pared de la sede no es negra mate): dashboard -> CALP,n, NVS "foxcal"/"pc".
+//  0 normal     : laterales/trasero Short 20 ms, frontal Long 33 ms (lo de siempre)
+//  1 oscura     : Short 33 ms, frontal Long 50 ms (más luz por lectura: más alcance, menos fallas)
+//  2 muy oscura : Short 50 ms, frontal Long 50 ms (~20 Hz)
+// Al cambiar de perfil cambia lo que lee el sensor: recalibrar la curva de los laterales.
+const int TOF_N_PERFILES = 3;
+const char* const TOF_PERFIL_NOM[TOF_N_PERFILES] = {"normal", "oscura", "muy_oscura"};
+uint8_t tofPerfil = 0;
 #if FOX_TOF
 int tofMm[TOF_N] = {-1, -1, -1, -1};
 int tofRaw[TOF_N] = {-1, -1, -1, -1};   // sin corregirToF (dashboard: calibración de los laterales)   // 0=L 1=R 2=trasero 3=frontal
+// Calidad de la lectura (dashboard, "Calidad de pared"): de la última medición, con cualquier status.
+int tofRx[TOF_N]  = {-1, -1, -1, -1};   // distancia cruda aunque el status no sirva (mm)
+int tofSig[TOF_N] = {0, 0, 0, 0};       // señal pico (kcps): qué tanta luz regresa de la pared
+int tofAmb[TOF_N] = {0, 0, 0, 0};       // luz de fondo (kcps)
+int tofSt[TOF_N]  = {-1, -1, -1, -1};   // range_status
 // Diagnóstico del I2C (ltf= en el ACK): lo más que tardó la lectura de cada ToF desde el
 // ACK anterior, en µs. En el carro el loop dura 40 ms en casi todos los ACK (lpm=40.0, igual
 // parado que andando: no es el encoder) y el trasero no responde (tB=-1 siempre); un
@@ -3157,8 +3170,45 @@ void tofCalResponder() {
   }
   Serial2.print(" src="); Serial2.print(tofCalNvs[0] ? "nvs" : "fw"); Serial2.print('/'); Serial2.println(tofCalNvs[1] ? "nvs" : "fw");
 }
+void tofPerfilCargar() {
+#if !defined(FOX_SIL)
+  Preferences pr;
+  if (!pr.begin("foxcal", true)) return;
+  uint8_t v = pr.getUChar("pc", 0);
+  pr.end();
+  tofPerfil = v < TOF_N_PERFILES ? v : 0;
+#endif
+}
+void tofPerfilAplicar() {
+#if FOX_TOF && !defined(FOX_SIL)
+  VL53L1X *dev[TOF_N] = {&tofL, &tofR, &tofB, &tofF};
+  for (int i = 0; i < TOF_N; i++) {
+    if (!tofOk[i]) continue;
+    const uint16_t ms = i < 3 ? tofLatMs() : tofFrenteMs();
+    dev[i]->stopContinuous();
+    dev[i]->setMeasurementTimingBudget((uint32_t)ms * 1000UL);
+    dev[i]->startContinuous(ms);
+  }
+#endif
+}
 void tofCalComando(const String &line) {
   if (line.startsWith("CALQ")) { tofCalResponder(); return; }
+  if (line.startsWith("CALP")) {   // CALP? = consulta; CALP,n = cambia el perfil de los ToF
+    if (line.startsWith("CALP,")) {
+      int v = line.substring(5).toInt();
+      if (v < 0 || v >= TOF_N_PERFILES) { Serial2.println("CALP error perfil"); return; }
+      tofPerfil = (uint8_t)v;
+#if !defined(FOX_SIL)
+      Preferences pr;
+      if (pr.begin("foxcal", false)) { pr.putUChar("pc", tofPerfil); pr.end(); }
+#endif
+      tofPerfilAplicar();
+      Serial.print("ToF perfil "); Serial.println(TOF_PERFIL_NOM[tofPerfil]);
+    }
+    Serial2.print("CALP perfil="); Serial2.print(tofPerfil); Serial2.print(" nombre="); Serial2.print(TOF_PERFIL_NOM[tofPerfil]);
+    Serial2.println(" fw=obs");
+    return;
+  }
   if (!line.startsWith("CALT,")) return;
   int p = 5, c = line.indexOf(',', p);
   if (c < 0) { Serial2.println("CALT error formato"); return; }
@@ -3211,8 +3261,10 @@ void tofCalComando(const String &line) {
 // laterales/trasero devuelven estado inválido (-1). El lazo principal debe tardar
 // menos que el periodo para aprovecharlo (ver pulseIn bloqueante de los HC-SR04).
 const bool TOF_LAT_TRAS_SHORT      = true;   // false = todos en Long como antes
-const uint16_t TOF_LAT_TRAS_MS     = 20;     // presupuesto = periodo, modo Short
-const uint16_t TOF_FRENTE_MS       = 33;     // presupuesto = periodo, modo Long
+const uint16_t TOF_LAT_TRAS_MS     = 20;     // presupuesto = periodo, modo Short (perfil 0; ver tofPerfil)
+const uint16_t TOF_FRENTE_MS       = 33;     // presupuesto = periodo, modo Long (perfil 0)
+uint16_t tofLatMs()    { return tofPerfil == 2 ? 50 : tofPerfil == 1 ? 33 : TOF_LAT_TRAS_MS; }
+uint16_t tofFrenteMs() { return tofPerfil >= 1 ? 50 : TOF_FRENTE_MS; }
 // ROI de los laterales/trasero (SPADs por lado, 4..16). El default de la librería es 16: con el
 // sensor a la altura del carro el cono ve el piso y lee corto de lejos (estática 2026-10-21, ToF
 // izq. contra pared negra: ROI 16 da −50 mm a 60 cm y −190 a 80; ROI 8 da −8 y −40). Corridas
@@ -3236,7 +3288,7 @@ static bool initUnToF(VL53L1X &dev, int xshut, uint8_t addr, const char *nombre,
   }
   dev.setAddress(addr);
   const bool usaShort = corto && TOF_LAT_TRAS_SHORT;
-  const uint16_t ms = usaShort ? TOF_LAT_TRAS_MS : (corto ? 33 : TOF_FRENTE_MS);
+  const uint16_t ms = usaShort ? tofLatMs() : (corto ? 33 : tofFrenteMs());
   dev.setDistanceMode(usaShort ? VL53L1X::Short : VL53L1X::Long);
   if (usaShort && roi > 0) dev.setROISize(roi, roi);
   if (!dev.setMeasurementTimingBudget((uint32_t)ms * 1000UL)) {
@@ -3335,6 +3387,10 @@ void leerToF() {
     if (dev[i]->dataReady()) {
       uint16_t mm = dev[i]->read(false);
       uint8_t st = dev[i]->ranging_data.range_status;
+      tofRx[i]  = (int)mm;
+      tofSt[i]  = st;
+      tofSig[i] = (int)lroundf(dev[i]->ranging_data.peak_signal_count_rate_MCPS * 1000.0f);
+      tofAmb[i] = (int)lroundf(dev[i]->ranging_data.ambient_count_rate_MCPS * 1000.0f);
       // Laterales/trasero (Short, i < 3): el status 2 (poca señal) también es la distancia correcta
       // (estática 2026-10-21, NOTAS_TOF.md: a 60-80 cm TODO sale status 2 con −8/−40 mm de error).
       // Solo status 0 dejaba 4-12 % de lecturas válidas con ROI 8 (2026-11-12). El frontal (Long)
@@ -3716,7 +3772,7 @@ void tofLatConoPark() {
     if (!tofOk[i]) continue;
     lat[i]->stopContinuous();
     lat[i]->setROISize(TOF_LAT_ROI_PARK, TOF_LAT_ROI_PARK);
-    lat[i]->startContinuous(TOF_LAT_TRAS_MS);
+    lat[i]->startContinuous(tofLatMs());
   }
   Serial.println("ToF laterales: ROI de parking");
 #endif
@@ -5941,6 +5997,16 @@ void enviarPRE() {
   Serial2.print(" rst="); Serial2.print((int)esp_reset_reason());
   Serial2.print(" rl=");   // crudas (sin la tabla de calibración)
   for (int i = 0; i < TOF_N; i++) { if (i) Serial2.print('/'); Serial2.print(tofRaw[i]); }
+  // Calidad (dashboard "Calidad de pared"): crudo con cualquier status, señal, luz de fondo, status, perfil.
+  Serial2.print(" rx=");
+  for (int i = 0; i < TOF_N; i++) { if (i) Serial2.print('/'); Serial2.print(tofRx[i]); }
+  Serial2.print(" sq=");
+  for (int i = 0; i < TOF_N; i++) { if (i) Serial2.print('/'); Serial2.print(tofSig[i]); }
+  Serial2.print(" am=");
+  for (int i = 0; i < TOF_N; i++) { if (i) Serial2.print('/'); Serial2.print(tofAmb[i]); }
+  Serial2.print(" ts=");
+  for (int i = 0; i < TOF_N; i++) { if (i) Serial2.print('/'); Serial2.print(tofSt[i]); }
+  Serial2.print(" tp="); Serial2.print(tofPerfil);
 #if FOX_ENCODER
   Serial2.print(" enc="); Serial2.print(leerEncoder());   // banco: escala del encoder empujando a mano
 #endif
@@ -6849,6 +6915,8 @@ void setup() {
 #endif
 #if FOX_TOF && !defined(FOX_SIL)
   Wire.setClock(400000);
+  tofPerfilCargar();
+  Serial.print("ToF perfil "); Serial.println(TOF_PERFIL_NOM[tofPerfil]);
   initToF();
 #endif
 

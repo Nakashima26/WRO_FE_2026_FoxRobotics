@@ -65,6 +65,7 @@ def build(ino_text: str) -> Path:
     lib = OUT / f"libra_{os.getpid()}.dylib"
     subprocess.run([*B._cxx(), "-std=c++17", "-O1", "-fPIC", "-shared", "-Wno-everything", f"-I{HERE / 'inc'}",
                     f"-I{B._SIL}", "-DFOX_SIL=1", *(["-DRA_FRONT_INFLA=1"] if os.environ.get("RA_VIEJO") else []),
+                    *([f"-DRA_PIERDE={int(os.environ['RA_PIERDE'])}"] if os.environ.get("RA_PIERDE") else []),
                     str(B._SIL / "sil_core.cpp"), str(B._SIL / "sil_vehicle.cpp"), str(cpp), "-o", str(lib)], check=True)
     cpp.unlink()
     return lib
@@ -194,6 +195,8 @@ def main():
         lib_path.unlink(missing_ok=True)
     except PermissionError:
         pass   # Windows: la DLL sigue cargada
+    if os.environ.get("RA_LOG"):
+        print(log)
     m = re.search(r"TERMINADO: (\d+) giros en ([\d.]+) s", log)
     print(f"seed={seed} dir={f.direction} res={'%s giros %s s' % m.groups() if m else 'NO'} choque={hit[0]}")
     if wall_map is not None:

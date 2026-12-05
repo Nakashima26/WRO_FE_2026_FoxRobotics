@@ -511,7 +511,7 @@ class PPRuntime:
         line = cmd.get("esp")
         if isinstance(line, str) and line:   # el ESP solo lo acepta antes de rodar o ya TERMINADO
             line = line.strip()[:200]
-            if line.startswith(("CALQ", "CALT")):
+            if line.startswith(("CALQ", "CALT", "CALP")):
                 self.serial_link.send_line(line)
                 print(f"[TELE] al ESP: {line}", flush=True)
         if cmd.get("snap") and frame is not None:

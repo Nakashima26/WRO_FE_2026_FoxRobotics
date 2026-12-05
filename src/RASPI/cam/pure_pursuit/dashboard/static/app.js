@@ -135,7 +135,7 @@ function drawState() {
 
   ensureField();
   if ($("#tab-live").classList.contains("on")) { drawMap(); drawRadar(); drawSensors(); drawChecklist(); drawLoc(); }
-  if ($("#tab-tof").classList.contains("on")) drawTofLive();
+  if ($("#tab-tof").classList.contains("on")) { drawTofLive(); drawWallLive(); }
   if ($("#tab-sys").classList.contains("on")) drawSys();
   if ($("#tab-esp").classList.contains("on")) drawEsp();
   if ($("#tab-runs").classList.contains("on")) { drawMap($("#rep-map")); repDrawChart(); }
@@ -490,6 +490,104 @@ function drawTofLive() {
   box.innerHTML = [["L", 0], ["R", 1], ["B", 2], ["F", 3]].map(([k, i]) =>
     `<div class="sensor ${raw[i] > 0 ? "" : "bad"}"><div class="n">${k} crudo · corregido</div><div class="v">${raw[i] ?? "—"} <small>· ${p[k] ?? "—"} mm</small></div></div>`).join("");
 }
+// ── Calidad de pared (señal de los ToF) ─────────────────────────────────────
+// PRE trae por sensor (L/R/B/F): rx = distancia cruda con cualquier status, sq = señal (kcps),
+// am = luz de fondo (kcps), ts = status, tp = perfil, fw = open|obs. Firmware viejo: sin sq.
+// "Reflectividad" = señal x (distancia / 1 m)^2: la señal cae ~1/d², así se compara con la
+// referencia de casa aunque el carro no quede exactamente a la misma distancia.
+const WALL_K = ["L", "R", "B", "F"];
+const PERFILES = { open: ["normal", "oscura", "luz"], obs: ["normal", "oscura", "muy_oscura"] };
+const ST_NOM = { 0: "ok", 1: "sigma", 2: "señal baja", 3: "ok (cerca)", 4: "sin eco", 5: "hw", 6: "ok", 7: "wrap", 255: "—" };
+let wallRef = null;   // {"open_0": {L: refl, R: ..., t}, "obs_0": {...}}
+api("/api/calib").then((r) => { wallRef = ((r.data || {}).tof_ref) || {}; drawWallRefInfo(); }).catch(() => {});
+function stUsable(fw, i, st, mm) {
+  if (st === 0 || st === 3 || st === 6) return true;
+  if (fw === "open") return st === 2 || st === 7;          // RondaAbierta acepta "señal baja" y wrap
+  return i < 3 && st === 2 && mm > 0 && mm <= 900;          // obstáculos: Short status 2 hasta 90 cm
+}
+function refl(sig, mm) { return sig > 0 && mm > 0 ? sig * (mm / 1000) ** 2 : 0; }
+function refKey(p) { return `${p.fw || "?"}_${p.tp ?? 0}`; }
+function drawWallLive() {
+  const p = (S.tele || {}).pre, box = $("#wall-live");
+  const fw = p && p.fw, perf = PERFILES[fw] || [];
+  $("#tof-perfil-cur").textContent = !p ? "—" : p.tp == null ? "— (firmware sin perfiles: flashea el nuevo)" : `${p.tp} · ${perf[p.tp] || "?"} (${fw})`;
+  const btns = $("#tof-perfil-btns"), want = perf.join(",");
+  if (btns.dataset.k !== want) {
+    btns.dataset.k = want;
+    btns.innerHTML = perf.map((n, i) => `<button data-perfil="${i}">${n}</button>`).join("");
+    $$("[data-perfil]").forEach((b) => b.onclick = async () => {
+      if (!confirm(`¿Cambiar los ToF al perfil "${b.textContent}"? Después recalibra la curva y vuelve a probar la pared.`)) return;
+      await sendEsp(`CALP,${b.dataset.perfil}`);
+    });
+  }
+  $$("[data-perfil]").forEach((b) => b.classList.toggle("ok", !!p && +b.dataset.perfil === p.tp));
+  if (!p || !p.sq) {
+    box.innerHTML = `<div class="sensor bad" style="grid-column: span 4"><div class="n">Sin datos de señal</div><div class="v small">Firmware sin "sq=" en el PRE (flashea el nuevo) o el carro ya arrancó.</div></div>`;
+    return;
+  }
+  box.innerHTML = WALL_K.map((k, i) => {
+    const mm = (p.rx || [])[i], sig = p.sq[i], amb = (p.am || [])[i], st = (p.ts || [])[i];
+    if (sig < 0 || st < 0) return "";
+    const ok = stUsable(fw, i, st, mm);
+    return `<div class="sensor ${ok ? "" : "bad"}"><div class="n">${k} · ${ST_NOM[st] ?? st}</div><div class="v">${mm > 0 ? mm : "—"} <small>mm</small></div><div class="n">señal ${sig} · luz ${amb} kcps</div></div>`;
+  }).join("");
+}
+function drawWallRefInfo() {
+  const ks = Object.keys(wallRef || {});
+  $("#wall-ref-info").textContent = ks.length
+    ? `Referencias guardadas: ${ks.map((k) => `${k} (${(wallRef[k].t || "").slice(0, 10)})`).join(", ")}`
+    : "Sin referencia: prueba en tu pared de casa (la que ya funciona) y pica Guardar como referencia.";
+}
+let wallLast = null;   // última prueba: {key, sens: {L: reflectividad, ...}}
+$("#btn-wall-test").onclick = async () => {
+  try {
+    const t0 = Date.now() / 1000;
+    toast("midiendo 3 s, no muevas el carro…");
+    await new Promise((r) => setTimeout(r, 3000));
+    const pre = (await api(`/api/pre?since=${t0}`)).pre.map(([, d]) => d).filter((d) => d.sq);
+    if (pre.length < 6) return toast("Pocas lecturas con señal (¿firmware nuevo? ¿carro quieto antes del botón o ya TERMINADO?)", true);
+    const fw = pre[0].fw, key = refKey(pre[0]), ref = (wallRef || {})[key] || {};
+    const sens = {};
+    const rows = WALL_K.map((k, i) => {
+      const xs = pre.map((d) => ({ mm: (d.rx || [])[i], sig: d.sq[i], amb: (d.am || [])[i], st: (d.ts || [])[i] })).filter((x) => x.st >= 0);
+      if (!xs.length) return "";
+      const pct = 100 * xs.filter((x) => stUsable(fw, i, x.st, x.mm)).length / xs.length;
+      const mms = xs.filter((x) => x.mm > 0).map((x) => x.mm), sd = std(mms), med = median(mms);
+      const sig = median(xs.map((x) => x.sig)), amb = median(xs.map((x) => x.amb));
+      const r = refl(sig, med), rr = ref[k] ? r / ref[k] : null;
+      sens[k] = r;
+      let lvl = "ok";
+      const why = [];
+      const peor = (l) => { if (l === "bad" || (l === "warn" && lvl === "ok")) lvl = l; };
+      if (pct < 70) { peor("bad"); why.push(`solo ${pct.toFixed(0)}% lecturas útiles`); } else if (pct < 95) { peor("warn"); why.push(`${pct.toFixed(0)}% útiles`); }
+      if (sd > 25) { peor("bad"); why.push(`brinca ±${sd.toFixed(0)} mm`); } else if (sd > 12) { peor("warn"); why.push(`brinca ±${sd.toFixed(0)} mm`); }
+      if (rr != null) {
+        if (rr < 0.3) { peor("bad"); why.push(`señal ${(rr * 100).toFixed(0)}% de la de casa`); }
+        else if (rr < 0.6) { peor("warn"); why.push(`señal ${(rr * 100).toFixed(0)}% de la de casa`); }
+        else if (rr > 3) { peor("warn"); why.push(`señal ${rr.toFixed(1)}× la de casa (pared clara/brillante): recalibra la curva`); }
+      }
+      if (amb > sig && amb > 2000) { peor("warn"); why.push("mucha luz de fondo (sol / halógena)"); }
+      const txt = { ok: "VERDE", warn: "AMARILLO", bad: "ROJO" }[lvl];
+      return `<tr><td>${k}</td><td><b style="color:var(--${lvl})">${txt}</b></td><td>${med ? med.toFixed(0) : "—"} ±${sd.toFixed(0)}</td>` +
+        `<td>${pct.toFixed(0)}%</td><td>${sig.toFixed(0)}</td><td>${rr == null ? "sin ref" : (rr * 100).toFixed(0) + "%"}</td><td>${amb.toFixed(0)}</td>` +
+        `<td class="small">${why.join(" · ") || (rr == null ? "lee estable" : "como en casa")}</td></tr>`;
+    }).join("");
+    wallLast = { key, sens };
+    $("#wall-result").innerHTML = `<tr><th>ToF</th><th>resultado</th><th>mm</th><th>útiles</th><th>señal</th><th>vs casa</th><th>luz</th><th></th></tr>` + rows;
+  } catch (e) { toast(e.message, true); }
+};
+$("#btn-wall-ref").onclick = async () => {
+  if (!wallLast) return toast("Primero Probar pared (en tu pared de casa, la que ya funciona)", true);
+  if (!confirm(`¿Guardar esta prueba como la referencia "${wallLast.key}" (pared buena)?`)) return;
+  try {
+    const d = (await api("/api/calib")).data || {};
+    d.tof_ref = d.tof_ref || {};
+    d.tof_ref[wallLast.key] = { ...wallLast.sens, t: new Date().toISOString() };
+    await api("/api/calib", { data: d });
+    wallRef = d.tof_ref; drawWallRefInfo(); toast("referencia guardada");
+  } catch (e) { toast(e.message, true); }
+};
+
 $("#btn-tof-cap").onclick = async () => {
   const rL = parseFloat($("#tof-real-L").value), rR = parseFloat($("#tof-real-R").value);
   if (!(rL > 0) && !(rR > 0)) return toast("Escribe la distancia real de al menos un lado", true);
@@ -553,6 +651,8 @@ function espRx(line) {
   if (m) { espTable = { L: m[1].split("/").map(Number), R: m[2].split("/").map(Number), src: [m[3], m[4]] }; drawTofCal(); }
   if (line.startsWith("CALT ok")) toast("ESP: tabla guardada");
   if (line.startsWith("CALT error")) toast("ESP rechazó la tabla: " + line, true);
+  if (line.startsWith("CALP perfil=")) toast("ESP: perfil de ToF " + (line.match(/nombre=(\S+)/) || [, "?"])[1]);
+  if (line.startsWith("CALP error")) toast("ESP rechazó el perfil: " + line, true);
 }
 async function sendEsp(line) {
   if (!S.tele.pre) return toast("El ESP no está mandando PRE: solo acepta antes del botón o ya TERMINADO.", true);
