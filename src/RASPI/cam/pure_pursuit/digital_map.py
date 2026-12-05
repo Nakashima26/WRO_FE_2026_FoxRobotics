@@ -664,9 +664,17 @@ class DigitalMap:
         """Asientos de la columna de sid cuya fila queda a <= tol_mm de la mediana lateral observada
         para ese color (las dos si cayó entre filas). Sin observaciones, solo sid."""
         obs = self._row_obs.get((sec, _COL[sid], color))
-        if not obs:
+        nmed = int(getattr(C, "DIGITAL_MAP_ROW_MEDIAN_N", 0) or 0)
+        unsure = False
+        if getattr(C, "DIGITAL_MAP_ROW_UNSURE_BOTH", False) and nmed > 0:
+            # orillas987/988: E/T2 rojo confirmado como E/T4 desde > 1 m; la fila buena salió a 300-590 mm y lo rozó.
+            # Sin nmed lecturas cercanas la fila no se sabe: las dos filas de la columna.
+            near = self._row_obs_near.get((sec, _COL[sid], color)) or []
+            unsure = len(near) < nmed
+            obs = near or obs
+        if not obs and not unsure:
             return [sid]
-        m = float(np.median(obs))
+        m = float(np.median(obs)) if obs else 0.0
         out = []
         for other, ocol in _COL.items():
             if ocol != _COL[sid]:
@@ -674,7 +682,7 @@ class DigitalMap:
             if other != sid and sec == self.parking and other in PARKING_FORBIDDEN_SEATS:
                 continue   # reglamento: fila exterior vacía en la recta del cajón; el fantasma ahí más las maderas dejaba la ruta infactible (29/40 fallas)
             ox, oy = self._seat_xy(sec, other)
-            if abs(self._section_frame(ox, oy, sec)[1] - m) <= tol_mm:
+            if unsure or abs(self._section_frame(ox, oy, sec)[1] - m) <= tol_mm:
                 out.append(other)
         return out or [sid]
 

@@ -1827,6 +1827,7 @@ DIGITAL_MAP_RECHECK_COLOR = False  # exigir evidencia cercana y unívoca para re
 DIGITAL_MAP_ROW_MOVE_FRAMES = 10  # observaciones cercanas para cambiar de fila un asiento confirmado (0 = inmediato)
 DIGITAL_MAP_ROW_MOVE_NEXT = False   # True: también cambia de fila latas confirmadas de la recta siguiente (orillas976)
 DIGITAL_MAP_ROW_MEDIAN_MAX_MM = None   # mm de rayo: la mediana de fila (ROW_MEDIAN_N) solo con lecturas a <= esto; None = todas
+DIGITAL_MAP_ROW_UNSURE_BOTH = False   # True: confirmada/provisional sin ROW_MEDIAN_N lecturas a <= ROW_MEDIAN_MAX_MM -> row_candidates da las dos filas (fantasmas de ROUTE_CONF_GHOST_TC y ROUTE_HALF_SEEN) (orillas987/988)
 DIGITAL_MAP_X_RESEAT = False   # X soltada por una T de otro color: recolocarla en la columna opuesta (orillas441/537/545)
 # Lata vista de cerca (rayo <= DIGITAL_MAP_CARD_CONFLICT_RAY_MM), de frente y sin girar, a <=160 mm de un asiento que la
 # carta no deja por otro confirmado de la recta: tras N vistas se suelta el confirmado (orillas833: E/T3 confirmada de

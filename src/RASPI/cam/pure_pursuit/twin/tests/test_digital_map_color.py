@@ -186,3 +186,26 @@ def test_next_section_row_fixed_by_close_median(monkeypatch, fix, expected):
     assert m.confirmed.get(("E", expected)) == "Red"
     other = "T2" if expected == "T4" else "T4"
     assert ("E", other) not in m.confirmed
+
+
+def test_row_unsure_until_close_readings(monkeypatch):
+    """orillas987/988: sin lecturas cercanas la fila no se sabe -> row_candidates da las dos."""
+    import json, os
+    cfg = json.load(open(os.path.join(os.path.dirname(dm.__file__), "carrera.json"), encoding="utf-8"))
+    for k, v in cfg.items():
+        if k.startswith("DIGITAL_MAP_"):
+            monkeypatch.setattr(dm.C, k, v, raising=False)
+    monkeypatch.setattr(dm.C, "DIGITAL_MAP_DIRECTION", "CW")
+    monkeypatch.setattr(dm.C, "DIGITAL_MAP_PARKING", "W")
+    m = dm.DigitalMap()
+    m.section, m._tc, m.in_stall, m._deferred = "N", 1, False, None
+    m.pose_xy, m._view_heading = (-110.0, 1220.0), 135.0
+    far = _observe(m._seat_xy("E", "T4"), "Red", m.pose_xy, m._view_heading)
+    for _ in range(6):
+        m._vote([far])
+    assert sorted(m.row_candidates("E", "T4", "Red", 150.0)) == ["T2", "T4"]
+    m.pose_xy, m._view_heading = (245.0, 740.0), 128.0
+    near = _observe(m._seat_xy("E", "T2"), "Red", m.pose_xy, m._view_heading)
+    for _ in range(25):
+        m._vote([near])
+    assert m.row_candidates("E", "T2", "Red", 150.0) == ["T2"]
