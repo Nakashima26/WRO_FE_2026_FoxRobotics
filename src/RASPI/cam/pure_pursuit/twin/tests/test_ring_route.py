@@ -136,3 +136,18 @@ def test_holgura_extra_de_senales_solo_blanda():
     from pure_pursuit.route_mode import _prm_for
     assert _prm_for([]).sign_extra_mm == C.ROUTE_FULL_SIGN_EXTRA_MM
     assert _prm_for([("N", "T1")]).sign_extra_mm == 0.0
+
+
+def test_rumbo_del_mapa_se_adelanta_con_la_tasa_de_giro(monkeypatch):
+    from pure_pursuit import route_mode as RM
+    rm = RouteMode.__new__(RouteMode)
+    reloj = iter([10.0, 10.0, 10.1, 10.12, 10.6])
+    monkeypatch.setattr(RM.time, "monotonic", lambda: next(reloj))
+    monkeypatch.setattr(C, "ROUTE_MAP_HEADING_LEAD_S", 0.11)
+    assert rm._map_heading_lead(90.0) == 0.0           # primera pose: sin tasa
+    assert rm._map_heading_lead(90.0) == 0.0           # misma pose (entre ACKs)
+    assert rm._map_heading_lead(80.0) == pytest.approx(-100.0 * 0.11)   # -10° en 0.1 s
+    assert rm._map_heading_lead(80.0) == pytest.approx(-100.0 * 0.11)   # entre ACKs conserva la tasa
+    assert rm._map_heading_lead(80.0) == 0.0           # >0.3 s sin cambio: tasa vieja, se olvida
+    monkeypatch.setattr(C, "ROUTE_MAP_HEADING_LEAD_S", 0.0)
+    assert rm._map_heading_lead(10.0) == 0.0

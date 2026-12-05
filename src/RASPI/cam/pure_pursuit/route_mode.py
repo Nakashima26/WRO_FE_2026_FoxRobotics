@@ -2827,6 +2827,24 @@ class RouteMode:
                 best = (err, sec)
         return None if best is None else best[1]
 
+    def _map_heading_lead(self, hd: float) -> float:
+        """Grados que se adelanta el rumbo con que el mapa proyecta lo que ve. La pose cambia solo con cada ACK
+        (~10 Hz) y el cuadro es más nuevo: 932-941, 434 votos, error angular = -0.11 s x tasa de giro
+        (recto 0.2°, girando a >80°/s 15°; 936 nunca asentó E/X1 a d 170-243, 938 no confirmó N/T4 en la vuelta 1)."""
+        lead_s = float(getattr(C, "ROUTE_MAP_HEADING_LEAD_S", 0.0) or 0.0)
+        if lead_s <= 0.0:
+            return 0.0
+        now = time.monotonic()
+        prev = getattr(self, "_map_h_prev", None)
+        if prev is None or now - prev[0] > 0.3:
+            self._map_rate = 0.0
+            self._map_h_prev = (now, hd)
+        elif hd != prev[1]:
+            dh = ((hd - prev[1] + 180.0) % 360.0) - 180.0
+            self._map_rate = max(-250.0, min(250.0, dh / max(0.02, now - prev[0])))
+            self._map_h_prev = (now, hd)
+        return self._map_rate * lead_s
+
     def _sync_map(self, dm, ack, pose) -> None:
         """El mapa digital proyecta lo que ve con SU pose (odometría sin corregir
         en modo ruta) y con la recta del conteo de giros del ESP: con la deriva
@@ -2842,7 +2860,7 @@ class RouteMode:
         dm.pose_xy = (x, y)
         h0 = _heading(dm.parking, dm.direction)
         dm._yaw_fix = ((hd - h0 + yaw + 180.0) % 360.0) - 180.0
-        dm._view_heading = hd
+        dm._view_heading = (hd + self._map_heading_lead(hd)) % 360.0
         dm.heading = hd
         if getattr(C, "ROUTE_MAP_SECTION_FROM_POSE", False):
             sec = self._section_at(dm.direction, x, y, hd)
