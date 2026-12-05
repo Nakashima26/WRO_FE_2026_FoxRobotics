@@ -1088,6 +1088,10 @@ const bool INICIO_REVERSA              = false; // true = fases 4-8 de antes (re
 // Servo a tope ANTES de mover el carro: con la llanta interior a ~53° (R ~140 mm) el arco
 // necesita ~95 mm libres delante de la nariz; arrancar mientras el servo viaja (~73° a
 // ~600°/s) se come ese margen y la esquina delantera toca la madera de enfrente.
+// Antes del botón el servo se va a tope hacia la salida del cajón (según los ToF laterales).
+// false = el servo se queda al centro hasta el botón (por si girarlo antes del arranque no es legal);
+// al arrancar gira y espera 100 ms antes de rodar, como antes de esta función.
+const bool INICIO_PRE_SERVO = true;
 const unsigned long INICIO_SERVO_ESPERA_MS = 300;   // 100 -> 300: en real (orillas512-515) los primeros ~50 mm salian casi rectos (yaw<6) con el servo aun viajando; a 60 grados iba ~75 mm mas adelante y topaba la lata de T2
 // Aun así, con R ~140 mm la esquina delantera exterior toca la madera de enfrente a ~36° de
 // giro (por ~6 mm). A los INICIO_3P_ANG_DEG da una reversa corta con el servo al otro tope
@@ -7000,6 +7004,7 @@ void setup() {
       int lado = 0;
       if (l > 0 && l < 200 && (r <= 0 || r > 350)) lado = 1;          // pared a la izq -> sale a la DER (= INIT dL<dR)
       else if (r > 0 && r < 200 && (l <= 0 || l > 350)) lado = -1;
+      if (!INICIO_PRE_SERVO) lado = 0;
       if (lado != preServoLado) {
         preServoLado = lado; preServoMs = millis();
         escribirServo(lado == 0 ? centroServo : (lado > 0 ? SERVO_MIN_DEG : SERVO_MAX_DEG));
