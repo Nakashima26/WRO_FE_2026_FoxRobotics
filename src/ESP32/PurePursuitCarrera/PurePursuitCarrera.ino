@@ -2084,6 +2084,9 @@ PARK_AJ float PARK_S_T1              = 63.0f;  // orillas445 a mano: 63 (era 55 
 PARK_AJ float PARK_S_T1_ANT_S        = 0.20f;  // pasa a recto antes: theta + tasa*esto >= T1 (orillas438: el servo siguio 32->45)
 PARK_AJ float PARK_S_RECTA_TB_MM     = 110.0f; // orillas445: 110
 PARK_AJ float PARK_S_ATRAS_K         = 0.5f;   // mm por grado: inclinado la esquina toca antes (455: toco a 35 grados con tB 38)
+// 2026-12-05 orillas991 (y 989): la 52 acabó a ~30° con tB 24-27 y la esquina de la cola tocó la madera de atrás: el corte de arriba
+// no ve lo que avanza en la latencia (~200 mm/s) ni la esquina (6.3 cm*sin). true = también corta con parkColaEsqMm (lo del zigzag PL).
+const bool    PARK_S_ATRAS_ESQ       = true;
 PARK_AJ int   PARK_S_QUIETO_MS       = 400;    // tramo sin giro del BNO (a tope) o sin encoder (recto) -> contacto, se corta
 // // ToF trasero que corta la recta (sim: 100 da la ventana mas ancha de 22 a 30 cm)
 PARK_AJ float PARK_S_RECTA_MAX_MM    = 380.0f; // tope de la recta si el ToF trasero no lee
@@ -10514,7 +10517,7 @@ void loop() {
           else if (mm >= PARK_S_RECTA_MAX_MM) { fin = true; why = "MAX"; }
         } else if (parkSLeg == 2) {
           if (th <= ((parkGSesion && PARK_G_AUTO == 2) ? PARK_R_T2 : PARK_S_T2)) { fin = true; why = "T2"; }
-          else if (tb <= PARK_S_ATRAS_MM + PARK_S_ATRAS_K * fabsf(th)) { fin = true; why = "ATRAS"; }
+          else if (tb <= PARK_S_ATRAS_MM + PARK_S_ATRAS_K * fabsf(th) || (PARK_S_ATRAS_ESQ && parkColaEsqMm(th) <= PARK_PL_MTOF_MM)) { fin = true; why = "ATRAS"; }
           else if (mm >= PARK_S_REV_MAX_MM + (tbOk ? constrain((tb - PARK_S2_TB_FIN) / PARK_S2_TB_POR_MM, 0.0f, PARK_S2_EXTRA_MAX_MM) : 0.0f)) { fin = true; why = "MM"; }   // orillas567/568: esquina trasera pegada, ruedas patinan 230+ mm hasta TIMEOUT (buenas: ~115)
         } else {
           // acomodo: SOLO theta, ToF real y fresco o tope de mm. Un ToF frontal invalido o lejano = aun no llega.
@@ -10522,7 +10525,7 @@ void loop() {
           if (fabsf(th) <= PARK_S_TOK * 0.5f + lead) { fin = true; why = "TH"; }
           else if (parkSDir > 0 && tf <= PARK_S_FRENTE_MM + PARK_S_FRENTE_LAG_S * max(encVelMmS, 0.0f)) { fin = true; why = "FRENTE"; }
           else if (parkSDir > 0 && !tfOk && tbOk && tb * cosf(th * DEG_TO_RAD) >= PARK_S_FRENTE_TB_MM) { fin = true; why = "FRENTE tB"; }   // sin ToF frontal: carro 18 en cajon 27
-          else if (parkSDir < 0 && tb <= PARK_S_ATRAS_MM + PARK_S_ATRAS_K * fabsf(th)) { fin = true; why = "ATRAS"; }
+          else if (parkSDir < 0 && (tb <= PARK_S_ATRAS_MM + PARK_S_ATRAS_K * fabsf(th) || (PARK_S_ATRAS_ESQ && parkColaEsqMm(th) <= PARK_PL_MTOF_MM))) { fin = true; why = "ATRAS"; }
           else if (mm >= (parkSDir > 0 ? PARK_S_AVANCE_MAX_MM : PARK_S_REV_MAX_MM)) { fin = true; why = "MM"; }
         }
         if (!fin && millis() - parkFaseMs >= 4000UL) { fin = true; why = "TIMEOUT"; }
