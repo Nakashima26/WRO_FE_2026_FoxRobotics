@@ -455,6 +455,11 @@ class SurpriseInterpreter:
                 if (candidate is not None and not clipped_tall and abs(candidate-height) > float(C.SURPRISE_HEIGHT_TOL_MM)
                         and not near_tall):
                     candidate = None
+                # orillas1020: un rojo normal con la cima perdida contra la luz midió 61-68 y se declaró 50. Con la
+                # calibración a3aa6829 el 50 real mide 39-51 de 260 a 990 mm (1013-1021, también girando a 117°/s).
+                small_max = getattr(C, "SURPRISE_SMALL_MAX_MM", None)
+                if candidate == 50 and small_max is not None and height > float(small_max):
+                    candidate = None
                 # 946-953: verdes normales leídos 126-139 (la pared negra infla la caja verde) se volteaban a rojo y se
                 # pasaban del lado equivocado 3 vueltas (947, 951); las altas reales (rojas) miden 141-163.
                 if candidate == 150 and color == "Green" and height is not None and height < float(C.SURPRISE_GREEN_TALL_MIN_MM):

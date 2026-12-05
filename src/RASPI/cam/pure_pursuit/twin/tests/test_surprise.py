@@ -600,3 +600,16 @@ def test_orillas954_red_tall_read_over_180_far(monkeypatch, red_min, z, foot, ex
         out = interpreter.interpret(positions, bev, image.shape, dm)
     assert all(o["confirmed_mm"] == expected for o in interpreter.observations)
     assert bool(out["Green"]) is (expected == 150)
+
+
+@pytest.mark.parametrize('z,expected', [(50.0, 50), (56.0, 50), (62.0, None)])
+def test_small_max_rejects_normal_with_lost_top(monkeypatch, z, expected):
+    # orillas1020: rojo normal sin cima medido 61-68 se declaró 50; el 50 real mide 39-51.
+    import pure_pursuit.surprise as S
+    monkeypatch.setattr(C, 'SURPRISE_SMALL_MAX_MM', 57.0, raising=False)
+    monkeypatch.setattr(S, 'estimate_height', lambda *a, **k: z)
+    params = TwinParams(); cam = CameraModel(params.camera, params); bev, _ = cam.build_bev()
+    interpreter = SurpriseInterpreter()
+    for _ in range(C.SURPRISE_CONFIRM_FRAMES + 1):
+        interpreter.interpret({'Red': [(300, 300, 60, 60)], 'Green': []}, bev, (480, 640, 3))
+    assert interpreter.observations[-1]['confirmed_mm'] == expected
