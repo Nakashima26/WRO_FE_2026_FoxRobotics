@@ -75,3 +75,12 @@ def test_recta_sin_senal_no_aplica_reglas():
     out = RouteMode()._rule_empty({(sec0, "T2"): "Red"})
     assert not any(s == sec1 for (s, _t) in out)
     assert out and all(s == sec0 for (s, _t) in out)
+
+
+def test_x_sin_confirmar_sale_si_su_recta_tiene_otra_confirmada():
+    from pure_pursuit.route_mode import _x_sola
+    conf = {("S", "T2"): "Green", ("S", "T3"): "Red", ("E", "T1"): "Green"}
+    plan = {**conf, ("S", "X2"): "Green", ("W", "X1"): "Green", ("E", "T4"): "Red"}
+    # orillas961: S/X2G congelada con S/T2G+S/T3R; W/X1 sola se queda; las T provisionales no se tocan.
+    assert _x_sola(plan, conf) == [("S", "X2")]
+    assert _x_sola({("W", "X1"): "Green"}, {("W", "X1"): "Green"}) == []

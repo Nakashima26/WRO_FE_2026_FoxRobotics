@@ -82,6 +82,12 @@ def _grip_pwm(steer_deg: float) -> int:
     return max(lo, min(hi, pwm))
 
 
+def _x_sola(plan_seats: dict, conf: dict) -> list:
+    """X no confirmadas en una recta con otra señal confirmada: ninguna carta las deja (la X va sola)."""
+    return [k for k in plan_seats if k not in conf and k[1].startswith("X")
+            and any(sec == k[0] and seat != k[1] for sec, seat in conf)]
+
+
 def _rv_mando(rv) -> int:
     """PWM de la Pi (escala del N20, puede pasar de 255) -> PWM del ESP con la escala de mando N30
     (vMando: igual hasta ROUTE_MANDO_CODO_PWM, recto hasta ROUTE_MANDO_V_255 a 255). None = sin traducir."""
@@ -1106,6 +1112,16 @@ class RouteMode:
                 if frozen_only:
                     plan_seats = {**plan_seats, **frozen_only}
                     plan_unknown = [k for k in plan_unknown if k not in frozen_only]
+        if getattr(C, "ROUTE_X_SOLA", False):
+            # orillas961/962 (CW): S/X2G de un voto débil a 1.8 m quedó congelada hasta la vuelta 3; con S/T2G y S/T3R
+            # confirmadas la ruta la rodeaba por fuera y luego se metía por dentro de S/T3R a 50 cm: la rozaba.
+            drop = _x_sola(plan_seats, conf)
+            for k in drop:
+                plan_seats.pop(k)
+                self.__dict__.get("_map_freeze", {}).pop(k, None)
+            if drop and drop != getattr(self, "_x_sola_prev", None):
+                print("[ROUTE] X sin confirmar con otra señal en su recta, fuera: " + " ".join(f"{s}/{o}" for s, o in sorted(drop)), flush=True)
+            self._x_sola_prev = drop
         if getattr(C, "ROUTE_COLUMN_CONFLICT", False):
             # Por regla nunca hay dos señales en la misma columna (T2/T4, T1/T3, X1/X2). Un provisional o fantasma
             # que contradice a la confirmada de su columna toma el color de la confirmada (run 182: S/T2 Green

@@ -2059,6 +2059,7 @@ ROUTE_L23_CLEAR_CURVE_NO_FF = False  # no restar BRAKE_FF en el muestreo donde a
 ROUTE_L23_CLEAR_CURVE_CURVE_K_PURSUIT = False  # sobre de curvatura del alivio con κ pursuit (tc≥LAP2 cut)
 ROUTE_MAP_FREEZE_PARK = True      # el congelado también cubre la recta del cajón
 ROUTE_MAP_FREEZE = True           # vueltas 2-3: el mapa del planificador no pierde señales (ver route_mode)
+ROUTE_X_SOLA = False              # X no confirmada fuera del plan si su recta ya tiene otra confirmada (la X va sola; orillas961/962)
 ROUTE_MAP_FREEZE_TC = 0           # desde qué esquina congela (antes fijo 4); 0 = desde que ubica el cajón (orillas135/137: soltaba el rojo de S/T1 antes de la esquina 1)
 ROUTE_L23_PWM0 = 45.5             # LAZO_PWM0_FWD
 ROUTE_L23_MAX_PWM = None          # vueltas 2-3: techo del perfil en recta (None = ROUTE_PROFILE_MAX_PWM)
