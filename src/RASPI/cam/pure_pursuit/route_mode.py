@@ -142,6 +142,7 @@ def _prm_for(unknown, tc=0.0):
             v = getattr(C, "ROUTE_FULL_" + k.upper(), None)
             if v is not None:
                 setattr(prm, k, float(v))
+        prm.sign_extra_mm = float(getattr(C, "ROUTE_FULL_SIGN_EXTRA_MM", 0.0) or 0.0)
         if getattr(C, "ROUTE_FULL_HARD_CLEAR_MM", None) is not None:
             prm.hard_clear_mm = float(C.ROUTE_FULL_HARD_CLEAR_MM)
     return prm

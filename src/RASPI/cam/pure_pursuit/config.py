@@ -2032,6 +2032,7 @@ ROUTE_FULL_SOFT_CLEAR_MM = 100.0   # holgura blanda del plan con el mapa complet
 ROUTE_FULL_W_KAPPA = None         # peso de curvatura del plan con el mapa completo (None = ROUTE_W_KAPPA)
 ROUTE_FULL_W_CLEAR = 2.0          # peso de holgura del plan con el mapa completo
 ROUTE_FULL_HARD_CLEAR_MM = None   # None = ROUTE_HARD_CLEAR_MM
+ROUTE_FULL_SIGN_EXTRA_MM = 40.0   # mapa completo: holgura extra solo blanda contra señales (RouteParams.sign_extra_mm). orillas941 rozó S/T2G en vuelta 2 (tR 7); gemelo acomodo 938-941: mín vueltas 2-3 62 -> 82 mm; en dura (+60) el plan salía infactible
 ROUTE_L23_LATENCY_S = 0.06        # vueltas 2-3: adelanto del frenado del perfil (None = ROUTE_PROFILE_LATENCY_S)
 # Opt-in por vuelta dentro de L23 (corte tc = ROUTE_LAP23_BRAKE_TC_MAX, default 8). None = ROUTE_L23_*.
 ROUTE_LAP23_BRAKE_TC_MAX = 8

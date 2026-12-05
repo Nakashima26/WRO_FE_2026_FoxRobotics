@@ -123,3 +123,16 @@ def test_reglas_de_asientos():
     # misma columna (T2) vacía, la otra columna sigue sin resolver
     assert ("E", "T2") in empty and ("E", "X1") in empty
     assert ("E", "T1") not in empty and ("E", "T3") not in empty
+
+
+def test_holgura_extra_de_senales_solo_blanda():
+    """orillas938-941: +40 blando contra señales aleja la ruta sin volverla infactible (en duro +60 sí lo era)."""
+    seats = {("W", "X1"): "Green", ("S", "T3"): "Red", ("S", "T2"): "Green", ("E", "T1"): "Green",
+             ("E", "T2"): "Green", ("N", "T3"): "Green", ("N", "T4"): "Red"}
+    base = RR.plan("CCW", seats, "W", prm=RR.RouteParams(soft_clear_mm=100.0, w_clear=2.0))
+    mas = RR.plan("CCW", seats, "W", prm=RR.RouteParams(soft_clear_mm=100.0, w_clear=2.0, sign_extra_mm=40.0))
+    assert base.report["feasible"] and mas.report["feasible"]
+    assert mas.report["sign_mm"] >= base.report["sign_mm"] + 15.0
+    from pure_pursuit.route_mode import _prm_for
+    assert _prm_for([]).sign_extra_mm == C.ROUTE_FULL_SIGN_EXTRA_MM
+    assert _prm_for([("N", "T1")]).sign_extra_mm == 0.0

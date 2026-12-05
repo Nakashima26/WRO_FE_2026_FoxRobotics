@@ -90,6 +90,7 @@ class RouteParams:
     step_mm: float = 10.0           # muestreo de la ruta final
     corner_exit_clear_mm: float = 0.0  # reserva blanda ante señales al salir de curva
     corner_exit_inside_extra_mm: float = 0.0  # reserva adicional si se pasa hacia la isla
+    sign_extra_mm: float = 0.0      # holgura extra solo blanda (castigo) contra señales; la dura sigue en hard_clear_mm
 
 
 def _order(direction: str, start: str = "N") -> list[str]:
@@ -205,7 +206,7 @@ _GEOM_CACHE: dict = {}
 _GRID_CACHE: dict = {}             # gridkey -> malla de estaciones y poses (solo lectura)
 _GT_CACHE: dict = {}               # gkey -> (G, MASK) transpuestos para fox_route_dp_sparse_t
 _RANGE_CACHE: dict = {}            # gkey -> (ALO, AHI) para fox_route_dp_sparse
-_SIGN_CACHE: dict = {}             # (gridkey, cx, cy) -> (celdas planas, dsg) donde la señal baja la holgura
+_SIGN_CACHE: dict = {}             # (gridkey, cx, cy, sign_extra_mm) -> (celdas planas, dsg) donde la señal baja la holgura
 _VIS_CACHE: dict = {}              # (gridkey, ux, uy, ...) -> celdas planas visibles por la cámara
 _NATIVE_DP = True                  # False: bucle de la DP en numpy (sin fox_route_dp)
 
@@ -471,9 +472,10 @@ def _plan(direction: str, seats: dict, parking: str | None = None,
                 inside = color is not None and (color == "Red") == (direction == "CW")
                 exit_signs[xy] = prm.corner_exit_clear_mm + (prm.corner_exit_inside_extra_mm if inside else 0.0)
     exit_clear = np.full_like(clear, np.inf) if exit_signs else None
+    sign_pen = np.full_like(clear, np.inf) if prm.sign_extra_mm > 0.0 else None
     r_sign = SIGN_MM / 2.0 * math.sqrt(2.0)
     for cx, cy in centers:
-        sk = (gridkey, float(cx), float(cy))
+        sk = (gridkey, float(cx), float(cy), prm.sign_extra_mm)
         if sk not in _SIGN_CACHE:
             ks = np.flatnonzero(np.hypot(O[:, 0] - cx, O[:, 1] - cy) < 1150.0)
             idx = np.empty(0, np.intp)
@@ -481,13 +483,16 @@ def _plan(direction: str, seats: dict, parking: str | None = None,
             if len(ks) > 0:
                 dsg = _rect_dist_pose(np.array([cx]), np.array([cy]), xx[ks], yy[ks], hd[ks], shd[ks], chd[ks])[..., 0] - r_sign
                 # clear <= base siempre: solo se guardan las celdas donde la señal puede bajar la holgura
-                low = dsg < _STATIC_CACHE[gridkey][ks]
+                low = dsg - prm.sign_extra_mm < _STATIC_CACHE[gridkey][ks]
                 idx = np.ravel_multi_index((ks[np.nonzero(low)[0]],) + np.nonzero(low)[1:], clear.shape)
                 dsg = dsg[low]
             _SIGN_CACHE[sk] = (idx, dsg)
         idx, dsg = _SIGN_CACHE[sk]
         cf = clear.reshape(-1)
         cf[idx] = np.minimum(cf[idx], dsg)
+        if sign_pen is not None:
+            sp = sign_pen.reshape(-1)
+            sp[idx] = np.minimum(sp[idx], dsg - prm.sign_extra_mm)
         if (cx, cy) in exit_signs:
             # El caché descarta celdas donde gana la pared; para la reserva
             # necesitamos la distancia a la señal incluso en esas celdas.
@@ -497,6 +502,8 @@ def _plan(direction: str, seats: dict, parking: str | None = None,
             )[..., 0] - r_sign
             exit_clear[ks] = np.minimum(exit_clear[ks], distances - exit_signs[cx, cy])
     bad = clear < prm.hard_clear_mm
+    if sign_pen is not None:
+        np.minimum(clear, sign_pen, out=clear)   # solo el castigo ve la holgura extra de señales
     if exit_clear is not None:
         # Anticipar la separación al elegir el arco. El umbral duro y
         # las restricciones de lado se calculan con la huella original.
