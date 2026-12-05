@@ -1498,6 +1498,17 @@ class PPRuntime:
         if ack and re.search(r",pkf=(5\d|6[01]|70)(?:[,.]|$)", ack):   # parking guiado (60/61/70/50-59): grabar toda la maniobra
             self._rec_t_mov = now
             return False
+        # Ronda abierta (fw=open): su ACK no trae px/py, así que nunca contaba como "se movió" y grababa
+        # hasta llenar la SD (12-04: orillas889 siguió hasta las 16:23, disco al 100 %). Rodando manda ACK
+        # con est=S/G/T; ya TERMINADO solo manda PRE (sin ACK) -> a los REC_STOP_QUIETO_S se corta.
+        # _ack_reciente() devuelve el último ACK aunque ya no lleguen: solo cuenta uno NUEVO (cambia yaw/ToF
+        # cada 100 ms); el último (est=T) se queda repetido tras TERMINADO.
+        if ack and ",fw=open," in ack:
+            nuevo = ack != getattr(self, "_rec_open_ack", None)
+            self._rec_open_ack = ack
+            if nuevo and re.search(r",est=[SGT](?:,|$)", ack):
+                self._rec_t_mov = now
+                return False
         # Movimiento por la pose del encoder (px/py del ACK; vel= llega siempre en 0).
         pos = None
         if ack and "px=" in ack and "py=" in ack:
