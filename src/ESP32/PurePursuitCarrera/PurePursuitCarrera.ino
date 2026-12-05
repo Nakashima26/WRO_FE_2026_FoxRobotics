@@ -2171,6 +2171,10 @@ PARK_AJ float PARK_R_DERIVA_K     = 0.05f;   // grados por mm de recta
 PARK_AJ float PARK_R_DERIVA_MAX   = 8.0f;
 PARK_AJ float PARK_R_RECTA_DY_MM  = 0.91f;   // dy por mm de la recta (~66 grados)
 float parkRSep = -1.0f, parkRT1 = 61.0f, parkRExtra0 = 0.0f;
+// Piso del SEP con la pared de la reversa M2 (ToF, mm): buenas 898-908 base-SEP 20-34; 910/911 (llego 7-9 cm mas lejos) 118/144:
+// el tramo 0 corta justo tras la madera y el EMA aun trae la madera -> y0 al minimo y quedo 135-150 mm afuera. 0 = apagado.
+PARK_AJ float PARK_R_SEP_BASE_MARGEN = 50.0f;
+float parkRSepBase = -1.0f;
 // Pose por encoder + BNO desde la bajada de la madera 2: x a lo largo (+ adelante), y hacia la isla (+).
 // La reversa recta corta en x <= PARK_R_X0_MM: el corte por ToF trasero (170) dejaba siempre x0 ~ -35..-47 (473-498)
 // y la reversa contraria se quedaba a 20-30 grados; las buenas arrancaron en x0 -10..-26 (476/486).
@@ -3959,6 +3963,7 @@ void iniciarParkGuiado() {
 void iniciarParkGuiadoEnMadera2() {
   parkGHook = false; parkGSesion = true;
   parkRSep = -1.0f; parkRSepN = 0; parkRExtra0 = 0.0f; parkRT1 = PARK_S_T1 - PARK_R_T1_ANT_DEG;   // como la fase 60 de la prueba
+  parkRSepBase = -1.0f;
   parkGPared = -1.0f;   // SEP del replay con todas las lecturas, como antes (gemelo: la pared del escaneo como filtro dejaba SEP n0 -> T1 61, 8 -> 5 estacionados)
   parkFase = 70; parkRLeg = 0; parkRMov = true; parkROd0 = odomMmF; parkFaseMs = millis();
   // Carrera (sin U: directo o GEOM): anguloGyro ya es relativo al carril (0 = paralelo, lo fijan parkIniciarGeom/vigilarSinU).
@@ -8562,7 +8567,8 @@ void loop() {
             parkRSep = (parkRSepN == 0) ? r : 0.6f * parkRSep + 0.4f * r; parkRSepN++;
             if (parkRSepN >= 2) {
               parkRExtra0 = 0.0f;
-              parkRY0 = constrain(parkRSep - PARK_R_D_MM, PARK_R_Y0_MIN_MM, PARK_R_Y0_MAX_MM);
+              const float sepU = (PARK_R_SEP_BASE_MARGEN > 0.0f && parkRSepBase > 0.0f) ? max(parkRSep, parkRSepBase - PARK_R_SEP_BASE_MARGEN) : parkRSep;
+              parkRY0 = constrain(sepU - PARK_R_D_MM, PARK_R_Y0_MIN_MM, PARK_R_Y0_MAX_MM);
               // T1 segun la deriva esperada de la recta; el arco del tramo 1 (radio fijo) escala dx/dy con T1.
               const float t1Base = PARK_S_T1 - PARK_R_T1_ANT_DEG;
               const float sB = sinf(t1Base * DEG_TO_RAD), cB = 1.0f - cosf(t1Base * DEG_TO_RAD);
@@ -8571,7 +8577,7 @@ void loop() {
                 const float lRecta = max(0.0f, parkRY0 - dy1) / PARK_R_RECTA_DY_MM;
                 const float deriva = min(PARK_R_DERIVA_A + PARK_R_DERIVA_K * lRecta, PARK_R_DERIVA_MAX);
                 parkRT1 = min(t1Base, PARK_R_TH0_OBJ_DEG - deriva)
-                          - max(0.0f, (PARK_R_SEP_CERCA_MM - parkRSep) * 0.1f * PARK_R_T1_POR_CM);
+                          - max(0.0f, (PARK_R_SEP_CERCA_MM - sepU) * 0.1f * PARK_R_T1_POR_CM);
                 parkRT1 = max(parkRT1, PARK_R_T1_MIN_DEG);
                 dx1 = PARK_R_DX_EXT_MM * sinf(parkRT1 * DEG_TO_RAD) / sB;
                 dy1 = PARK_R_DY_EXT_MM * (1.0f - cosf(parkRT1 * DEG_TO_RAD)) / cB;
@@ -8599,7 +8605,7 @@ void loop() {
           parkPEv(why);
           { char mp[40]; snprintf(mp, sizeof(mp), "POSE x %d y %d", (int)lroundf(parkPX), (int)lroundf(parkPY)); parkPEv(mp); }
           if (parkRLeg == 0) {
-            char m[56]; snprintf(m, sizeof(m), "SEP %d n%d xs %d y0 %d T1 %.1f", (int)lroundf(parkRSep), parkRSepN, (int)lroundf(parkRXs), (int)lroundf(-parkRY0), parkRT1);
+            char m[64]; snprintf(m, sizeof(m), "SEP %d n%d xs %d y0 %d T1 %.1f b%d", (int)lroundf(parkRSep), parkRSepN, (int)lroundf(parkRXs), (int)lroundf(-parkRY0), parkRT1, (int)lroundf(parkRSepBase));
             parkPEv(m); Serial.println(m);
           }
           Serial.print("R tramo "); Serial.print(parkRLeg); Serial.print(" fin ("); Serial.print(why); Serial.print(") mm=");
@@ -10048,6 +10054,7 @@ void loop() {
               parkPEvf("M2 tof reversa rel%d eco%d r%d base%d err%.1f", (int)rel, (int)ecoRel, (int)r, (int)(parkRevBase * 10.0f), err);
               parkM2ReversaActiva = false;
               iniciarParkGuiadoEnMadera2(); parkROd0 -= PARK_G_REV_EDGE_MM; parkPX = PARK_G_REV_EDGE_MM;
+              parkRSepBase = parkRevBase * 10.0f;
             }
           }
           break;
