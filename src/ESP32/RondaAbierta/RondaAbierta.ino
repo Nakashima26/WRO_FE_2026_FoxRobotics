@@ -1126,6 +1126,7 @@ void arrancarCarrera() {
   anguloGyro     = 0;
   anguloObjetivo = 0;
   wallPrevValido = false; desvio = 0; trimRumbo = 0;
+  contadorEsquina = 0; contadorForzado = 0;
   mapReiniciar();
   integralGyro = 0;
   timeStart    = millis();
@@ -1283,6 +1284,11 @@ void girando() {
     wallPrevValido = false; desvio = 0;
     integralGyro = 0;
     lastTurnTime   = millis();
+    // Cada recta empieza sin cuentas: el contador del giro 1 (debounce 4) se quedaba en 4 y en la recta 2
+    // (debounce 2) la primera revisión tras el cooldown ya "era esquina" -> giro falso (12-04 16:3x, a 972 mm
+    // con la pared interior a 36 cm).
+    contadorEsquina = 0;
+    contadorForzado = 0;
     turnsCompleted++;
     odoInicioRecta = odomMm();
     anguloObjetivo = rumboRecta(turnsCompleted);
