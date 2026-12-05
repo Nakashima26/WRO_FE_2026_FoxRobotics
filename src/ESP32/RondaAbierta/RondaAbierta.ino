@@ -688,6 +688,7 @@ float odomMm() { return leerEncoder() / ENC_CUENTAS_POR_MM; }
 float odoInicioRecta = 0;          // odometría al terminar el último giro
 float distEsquinaMm[4] = {0, 0, 0, 0};   // por sección: del fin del giro a la caída de pared (mínimo visto)
 float distEsquinaMaxMm[4] = {0, 0, 0, 0};   // lo mismo, máximo visto (giro por encoder si el ToF no ve la caída)
+int   distEsquinaN[4] = {0, 0, 0, 0};        // cuántas veces se midió (giro por encoder solo con >= 2 que coinciden)
 bool  encFalla = false;            // el encoder no cuenta: vuelve a la lógica de antes (sin tramos)
 int32_t encArranque = 0;
 
@@ -720,10 +721,14 @@ float esquinaMinMm() {
   float porMapa = (wPrev > 0 && wPrev < ESQ_L1_ANGOSTO_CM) ? 3000.0f - 600.0f - 1000.0f - ESQ_L1_HOLGURA_MM : 0;
   return max(ESQ_MIN_L1_MM, porMapa);
 }
+// Solo con la recta medida en 2+ vueltas que coinciden (< ESQ_ENC_SPREAD_MM): con una sola medida, un giro
+// falso temprano en la vuelta 1 haría girar temprano también por encoder.
+const float ESQ_ENC_SPREAD_MM = 300.0f;
 float esquinaMaxMm() {
   if (!ESQ_CANDADO_ENC || !RECTA_POR_DISTANCIA || encFalla || turnsCompleted < 4) return -1;
-  float d = distEsquinaMaxMm[turnsCompleted % 4];
-  return d > 0 ? d + ESQ_ENC_EXTRA_MM : -1;
+  int s = turnsCompleted % 4;
+  if (distEsquinaN[s] < 2 || distEsquinaMaxMm[s] - distEsquinaMm[s] > ESQ_ENC_SPREAD_MM) return -1;
+  return distEsquinaMaxMm[s] + ESQ_ENC_EXTRA_MM;
 }
 
 float distRapidaMm() {
@@ -784,7 +789,8 @@ void tofCalComando(const char *line) {
       for (int i = 0; i < N_TOF; i++) if (tofs[i].ok) { tofs[i].s.stopContinuous(); configurarTof(tofs[i]); }
       Log.printf("ToF perfil %d (%s)\n", tofPerfil, TOF_PERFIL_NOM[tofPerfil]);
     }
-    Serial2.printf("CALP perfil=%d nombre=%s fw=open\n", tofPerfil, TOF_PERFIL_NOM[tofPerfil]);
+    Serial2.print("CALP perfil="); Serial2.print(tofPerfil); Serial2.print(" nombre=");
+    Serial2.print(TOF_PERFIL_NOM[tofPerfil]); Serial2.println(" fw=open");
     return;
   }
   if (strncmp(line, "CALT,", 5)) return;
@@ -1137,7 +1143,7 @@ void arrancarCarrera() {
   odoInicioRecta = odomMm();
   encArranque = leerEncoder();
   encFalla = false;
-  for (int i = 0; i < 4; i++) { distEsquinaMm[i] = 0; distEsquinaMaxMm[i] = 0; }
+  for (int i = 0; i < 4; i++) { distEsquinaMm[i] = 0; distEsquinaMaxMm[i] = 0; distEsquinaN[i] = 0; }
   // Pasillo de salida con los dos laterales (no se sabe en qué parte de la recta arrancó, pero sí el ancho).
   long anchoIni = (tofL.cm < SIN_PARED_CM && tofR.cm < SIN_PARED_CM) ? tofL.cm + tofR.cm + (long)MAP_SPAN_CM : -1;
   Log.printf("-> ARRANCA (pasillo de salida %s, L+R=%ld cm)\n", anchoIni < 0 ? "?" : anchoIni < MAP_CORRIDOR_MID_CM ? "angosto 60" : "ancho 100", anchoIni);
@@ -1213,6 +1219,7 @@ void siguiendo(long distL, long distR, long distF) {
     d = (d > 0) ? min(d, recorrido) : recorrido;
     float &dm = distEsquinaMaxMm[turnsCompleted % 4];
     dm = max(dm, recorrido);
+    distEsquinaN[turnsCompleted % 4]++;
   }
   // Antes solo giro 1: en orillas223 el 3 llegó a F=1 sin apertura a tiempo.
   // 12-04 (2 corridas): el frontal leyó el PISO a 46-50 cm (crudo 66-72, status 2) en la recta de salida
