@@ -526,7 +526,7 @@ function drawWallLive() {
     return;
   }
   box.innerHTML = WALL_K.map((k, i) => {
-    const mm = (p.rx || [])[i], sig = p.sq[i], amb = (p.am || [])[i], st = (p.ts || [])[i];
+    const mm = (p.rx || p.rl || [])[i], sig = p.sq[i], amb = (p.am || [])[i], st = (p.ts || [])[i];   // open: sin rx, su rl es el crudo con cualquier status
     if (sig < 0 || st < 0) return "";
     const ok = stUsable(fw, i, st, mm);
     return `<div class="sensor ${ok ? "" : "bad"}"><div class="n">${k} · ${ST_NOM[st] ?? st}</div><div class="v">${mm > 0 ? mm : "—"} <small>mm</small></div><div class="n">señal ${sig} · luz ${amb} kcps</div></div>`;
@@ -549,7 +549,7 @@ $("#btn-wall-test").onclick = async () => {
     const fw = pre[0].fw, key = refKey(pre[0]), ref = (wallRef || {})[key] || {};
     const sens = {};
     const rows = WALL_K.map((k, i) => {
-      const xs = pre.map((d) => ({ mm: (d.rx || [])[i], sig: d.sq[i], amb: (d.am || [])[i], st: (d.ts || [])[i] })).filter((x) => x.st >= 0);
+      const xs = pre.map((d) => ({ mm: (d.rx || d.rl || [])[i], sig: d.sq[i], amb: (d.am || [])[i], st: (d.ts || [])[i] })).filter((x) => x.st >= 0);
       if (!xs.length) return "";
       const pct = 100 * xs.filter((x) => stUsable(fw, i, x.st, x.mm)).length / xs.length;
       const mms = xs.filter((x) => x.mm > 0).map((x) => x.mm), sd = std(mms), med = median(mms);
@@ -572,7 +572,7 @@ $("#btn-wall-test").onclick = async () => {
         `<td>${pct.toFixed(0)}%</td><td>${sig.toFixed(0)}</td><td>${rr == null ? "sin ref" : (rr * 100).toFixed(0) + "%"}</td><td>${amb.toFixed(0)}</td>` +
         `<td class="small">${why.join(" · ") || (rr == null ? "lee estable" : "como en casa")}</td></tr>`;
     }).join("");
-    wallLast = { key, sens };
+    wallLast = Object.values(sens).some((v) => v > 0) ? { key, sens } : null;   // sin distancia no hay referencia que guardar
     $("#wall-result").innerHTML = `<tr><th>ToF</th><th>resultado</th><th>mm</th><th>útiles</th><th>señal</th><th>vs casa</th><th>luz</th><th></th></tr>` + rows;
   } catch (e) { toast(e.message, true); }
 };
