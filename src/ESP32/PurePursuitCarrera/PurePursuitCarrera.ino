@@ -8678,7 +8678,9 @@ void loop() {
         if (parkRLeg == 0) {   // separacion: lecturas de pared (no madera) despues de la madera 2
           const int sd = parkParedEsIzquierda ? 0 : 1;
           const float r = (float)tofMm[sd];
-          if (PARK_S_TOFT(sd) != parkRSepMs && r > 0.0f && r >= parkGPared - PARK_G_SUBIDA_MM && r < 700.0f) {
+          // 1009: el tramo 0 recruza la madera 2 (parkGPared=-1 deja entrar todo): SEP 209 vs base 333 -> y0 133, quedo 3 cm afuera. Sin lecturas < base-margen: y0 158-170 en 962/991/998/1002/1009, las buenas igual.
+          if (PARK_S_TOFT(sd) != parkRSepMs && r > 0.0f && r >= parkGPared - PARK_G_SUBIDA_MM && r < 700.0f
+              && !(PARK_R_SEP_BASE_MARGEN > 0.0f && parkRSepBase > 0.0f && r < parkRSepBase - PARK_R_SEP_BASE_MARGEN)) {
             parkRSepMs = PARK_S_TOFT(sd);
             parkRSep = (parkRSepN == 0) ? r : 0.6f * parkRSep + 0.4f * r; parkRSepN++;
             if (parkRSepN >= 2) {
