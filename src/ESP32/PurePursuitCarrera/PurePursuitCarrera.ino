@@ -8549,7 +8549,7 @@ void loop() {
           parkArranquePwm = max(PARK_PL_ARRANQUE_PWM, parkPisoMov);
           const int base = (parkRLeg == 0) ? PARK_G_PWM : ((dir > 0) ? PARK_PL_PWM_FWD : PARK_PL_PWM_REV);
           if (parkRLeg == 0 && parkRSepN >= 2) remLibre = parkRXs - parkPX;   // XS ya calculado; antes de eso va a base
-          const int mando = (parkRLeg == 0) ? ((PARK_R_T0_LIBRE && remLibre >= 0.0f) ? parkMandoLibre(base, remLibre, dir, 70 * 16) : base)
+          const int mando = (parkRLeg == 0) ? ((PARK_R_T0_LIBRE && remLibre >= 0.0f) ? max(base, PARK_R_PWM_LIBRE) : base)   /* 904: con la zona de frenado gateaba 50 mm a PARK_G_PWM; el corte XS ya descuenta el coast (2700 mm/s2) */
                                             : parkMandoLibre(base, remLibre, dir, 70 * 16 + parkRLeg);
           setMotor(min(mando + extra, 255));
           parkArranquePwm = 0; parkPisoMov = 0;
