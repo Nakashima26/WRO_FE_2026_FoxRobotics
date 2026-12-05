@@ -1087,7 +1087,13 @@ const int  INICIO_RECTO_DF_MIN_CM      = 15;   // fase 2: corta si el frontal ya
 // odometría dejó la nariz a 188 mm de la isla; la contravuelta se come 85-205 mm de frente y tocó (mín tF 24).
 // Real 847-941 adentro: tF al empezar la contra 188-342 -> mín 24-145. Corta la recta cuando el ToF frontal fresco,
 // menos lo que avanza en su edad + INICIO_TF_LEAD_S, ya está a <= INICIO_TF_CONTRA_MM. 0 = apagado.
-const int   INICIO_TF_CONTRA_MM        = 0;   // 942-943: el frontal vio la W/X1 y cortó a lat 324-330 (pred 543: la ventana incluye la contra); apagado
+const int   INICIO_TF_CONTRA_MM        = 240; // 942-943 (320) cortó a tF crudo 339-345: era la isla (isla prevista por tL inicial - lat - tF = 91-146, igual que 983-986), salida sobrada. 240 = red si el cajón queda más cerca
+// 2026-12-05 (orillas983-986; 938-986 adentro CCW: dL mín 1-9 cm, 940/957/985/986 chocan): el sostén de rumbo de la fase 2 oscila (pico 98-103°,
+// baja a 70-80°) y corta la recta con el servo hacia la isla (srv 121-126). El servo tarda ~0.2 s en cruzar a tope contrario y el carro sigue
+// girando hacia la isla 3-16° y se acerca 120-204 mm (942-943, cortadas con el servo al centro: 26-100 mm). En los últimos
+// INICIO_RECTO_SUELTA_MM del lateral previsto el sostén casi no gira hacia la isla (endereza hacia afuera sin tope).
+const float INICIO_RECTO_SUELTA_MM     = 120.0f;
+const float INICIO_RECTO_SUELTA_DEG    = 10.0f;  // ahí el sostén gira hacia la isla a lo más esto (servo°); el gemelo (corr ~8) no cambia
 const float INICIO_TF_LEAD_S           = 0.05f;
 const float INICIO_TF_VENTANA_MM        = 250.0f; // solo en los últimos mm del lateral previsto: antes el frontal ve la X1 de la fila (gemelo acomodos 0/6 cortaba en lat 70)
 // 2026-11-25 (orillas243-254): con isal=2 la inercia deja el swing en 74-88° en vez de 90° y la fase 2 iba con el
@@ -7169,10 +7175,13 @@ void loop() {
       //   contravuelta, R·(1-cos ang), llegue al objetivo. Sin reversa ya no hace
       //   falta el tramo fijo de antes (INICIO_MID_MS queda solo para INICIO_REVERSA).
       if (inicioFase == 2) {
+        static bool cercaContra = false;   // lazo anterior: latPred a <= INICIO_RECTO_SUELTA_MM del objetivo
+        if (millis() - inicioFaseMs < 30) cercaContra = false;
         motorAdelante();
         if (inicioAdentro && INICIO_RECTO_HOLD_KP > 0.0f) {
           float corr = constrain(INICIO_RECTO_HOLD_KP * ((float)INICIO_ANG_ADENTRO_DEG - deltaIni),
                                  -INICIO_RECTO_HOLD_MAX, INICIO_RECTO_HOLD_MAX);   // >0: falta girar hacia el lado de salida
+          if (cercaContra && corr > INICIO_RECTO_SUELTA_DEG) corr = INICIO_RECTO_SUELTA_DEG;   // no llega a la contravuelta con el servo a tope hacia la isla
           escribirServo((int)lroundf(centroServo + (inicioGirarDer ? -corr : corr)));
         } else {
           escribirServo(centroServo);
@@ -7205,6 +7214,7 @@ void loop() {
                       || (millis() - inicioFaseMs >= INICIO_RECTO_TIMEOUT_MS)
                       || dfCorta || tfCorta;
           fin = (latPred >= objetivo) || tope;
+          cercaContra = inicioAdentro && latPred >= objetivo - INICIO_RECTO_SUELTA_MM;
           if (fin) {
             parkPEvf("INICIO2 %s lat%d pred%d tF%d dF%d v%d", latPred >= objetivo ? "LAT" : tfCorta ? "TF" : dfCorta ? "DF" : "TOPE",
                      (int)lat, (int)latPred, tf, (int)distF, (int)vMmS);
