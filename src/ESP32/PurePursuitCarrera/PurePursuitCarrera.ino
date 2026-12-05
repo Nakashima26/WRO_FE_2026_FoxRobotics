@@ -775,6 +775,17 @@ int lazoFrenando = 0;                         // 1 mientras el lazo frena (ACK f
 const float LAZO_V_TAU_S     = 0.05f;   // filtro de la velocidad del encoder
 float encVelMmS = 0.0f;                 // velocidad medida (mm/s, con signo)
 float lazoI = 0.0f;
+// 12-05 (orillas972/973 a ~11.25 V): el carro no mide la pila (sin vb), el ff es del motor a 11.88 V y el I se
+// borra en cada freno: con la pila llena iba ~10% más rápido en las rectas. lazoKA = v / (km·(pwm-pm)) aprendida
+// con el encoder en ventanas de LAZO_KA_VENTANA_MS sin acelerar ni frenar; el ff se divide entre ella.
+const float LAZO_KA_TAU_S       = 1.5f;     // s; 0 = apagado (ff fijo como antes)
+const float LAZO_KA_MIN         = 0.80f;
+const float LAZO_KA_MAX         = 1.20f;
+const float LAZO_KA_ACC_MAX     = 400.0f;   // mm/s²: solo aprende en régimen
+const unsigned long LAZO_KA_VENTANA_MS = 60;
+// Velocidad pedida en carrera (no en parking) x esto, después de los topes. 0.95 = lo que alcanzaba a ~11.25 V (972/973: rectas p90 ~1040 de 1100).
+const float LAZO_V_ESCALA       = 0.95f;
+float lazoKA = 1.0f;
 
 // ── Anti-MANIOBRA-fantasma (run 2026-09-07) ──────────────────────────────────
 // En 716 la maniobra salía con el carro rotando 40-60° sin control; la
@@ -2769,8 +2780,23 @@ int lazoVelocidad(int pwm) {
   float vTope = (LAZO_V_MAX_L1 > 0.0f && turnsCompleted < 4 && estado != INICIO) ? LAZO_V_MAX_L1 : LAZO_V_MAX;   // vuelta 1 propia; 0 = como LAZO_V_MAX
   if (!sinTope && vTope > 0.0f && vObj > vTope) vObj = vTope;
   if (sinTope && LAZO_V_MAX_L23 > 0.0f && vObj > LAZO_V_MAX_L23) vObj = LAZO_V_MAX_L23;
+  const bool carreraLazo = estado != ESTACIONANDO && estado != ESTACIONANDO_PUNTA;
+  if (carreraLazo && dir > 0) vObj *= LAZO_V_ESCALA;
   if (motorCurveClosedLoop(dir)) vObj = min(vObj, motorCurveSpeed(MOTOR_CURVE_N - 1));
-  float ff = motorCurveClosedLoop(dir) ? motorCurvePwmFor(vObj) : vObj / km + pm;
+  // Ganancia del motor (pila): ventana en régimen, adelante, en carrera, con el PWM de salida de la ventana.
+  static unsigned long kaT0 = 0; static float kaV0 = 0.0f, kaPwm = 0.0f; static int kaN = 0;
+  const bool kaOk = LAZO_KA_TAU_S > 0.0f && dir > 0 && carreraLazo && !motorCurveClosedLoop(dir);
+  if (!kaOk || kaT0 == 0 || lazoFrenando) { kaT0 = now; kaV0 = v; kaPwm = 0.0f; kaN = 0; }
+  else if (now - kaT0 >= LAZO_KA_VENTANA_MS) {
+    const float tw = (now - kaT0) / 1000.0f, pAvg = kaN > 0 ? kaPwm / kaN : 0.0f, vAvg = 0.5f * (v + kaV0);
+    if (tw <= 0.2f && fabsf(v - kaV0) / tw <= LAZO_KA_ACC_MAX && pAvg >= 60.0f && pAvg <= 250.0f && vAvg >= 250.0f) {
+      const float meas = constrain(vAvg / (km * (pAvg - pm)), LAZO_KA_MIN, LAZO_KA_MAX);
+      lazoKA += (meas - lazoKA) * tw / (LAZO_KA_TAU_S + tw);
+    }
+    kaT0 = now; kaV0 = v; kaPwm = 0.0f; kaN = 0;
+  }
+  const float kmA = kaOk ? km * lazoKA : km;
+  float ff = motorCurveClosedLoop(dir) ? motorCurvePwmFor(vObj) : vObj / kmA + pm;
   float g  = LAZO_K_FWD / km;                       // KP/KI afinados con el N20: misma ganancia en mm/s
   float e = vObj - v;
 #if LAZO_FRENO_ACTIVO
@@ -2790,7 +2816,9 @@ int lazoVelocidad(int pwm) {
     lazoI = constrain(lazoI + g * LAZO_KI * e * dt, -LAZO_I_MAX, LAZO_I_MAX);
   }
   u = ff + g * LAZO_KP * e + lazoI;
-  return constrain((int)lroundf(u), 0, 255);
+  const int uOut = constrain((int)lroundf(u), 0, 255);
+  kaPwm += uOut; kaN++;
+  return uOut;
 }
 
 // setMotor con tope propio: la RUTA usa RUTA_PWM_MAX en vez de MOTOR_MAX. La
