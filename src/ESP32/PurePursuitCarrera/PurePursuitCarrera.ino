@@ -2084,6 +2084,10 @@ PARK_AJ float PARK_S_SUBIDA_MM       = 90.0f;  // brinco minimo para el borde de
 PARK_AJ float PARK_S_BUSCA_MM        = 120.0f; // sin borde tras esto desde el poste 2: lo supone en poste2 + SUPONE
 PARK_AJ float PARK_S_SUPONE_MM       = 40.0f;
 PARK_AJ float PARK_S_COAST_A         = 2700.0f; // mm/s2 de coast medido: corta antes para parar en el punto
+PARK_AJ float PARK_R_XS_COAST_A      = 1250.0f; // replay tramo 0: frenado real a ~300 mm/s (918-922 rodaban 36-44 mm tras XS; 2700 era a ~180 mm/s)
+PARK_AJ float PARK_R_GIRO_V_MAX      = 80.0f;   // pausa entre tramos: volante al centro mientras rueda contra el tramo nuevo a mas de esto (922: a tope rodando 39 mm giro -6.6 al reves y derrapo)
+PARK_AJ float PARK_R_T1_LEAD_S       = 0.155f;  // T1 corta con el rumbo predicho: tras el corte sigue girando giro*0.155 s (898-922: 0.10-0.18 s)
+PARK_AJ float PARK_R_T1_PASADO_DEG   = 4.8f;    // lo que se pasaba T1 a ~35 grados/s (898-905, PWM_REV 84): ya esta en la calibracion del replay
 // hueco carro-pared (mm) -> eje trasero pasado la cara de afuera de la madera 2 (mm): centro de la ventana del sim con T1 55 y RECTA_TB 100
 const float PARK_S_TAB_H[] = {220, 230, 245, 260, 275, 290, 305};
 const float PARK_S_TAB_E[] = {  2,   5,  17,  33,  42,  65,  70};
@@ -8539,11 +8543,13 @@ void loop() {
         const int dir = RDIR[parkRLeg];
         if (!parkRMov) {
           motorCoast();
-          if (srv != ultimoServo) {
-            parkSPausa = max((unsigned long)PARK_PL_PAUSA_MS, (unsigned long)(PARK_PL_PAUSA_LAG_MS + PARK_PL_PAUSA_MS_GRADO * abs(srv - ultimoServo)));
+          // Rodando contra el tramo nuevo el volante a tope gira el carro al reves y derrapa (922 en XS: 39 mm, -6.6 grados): centro hasta casi parar.
+          const int srvP = (fabsf(encVelMmS) >= PARK_R_GIRO_V_MAX && (encVelMmS > 0.0f) != (dir > 0)) ? centroServo : srv;
+          if (srvP != ultimoServo) {
+            parkSPausa = max((unsigned long)PARK_PL_PAUSA_MS, (unsigned long)(PARK_PL_PAUSA_LAG_MS + PARK_PL_PAUSA_MS_GRADO * abs(srvP - ultimoServo)));
             parkFaseMs = millis();
           }
-          escribirServo(srv);
+          escribirServo(srvP);
           if (millis() - parkFaseMs >= max(parkSPausa - min(parkSPausa, (unsigned long)PARK_PL_PAUSA_SOLAPE_MS), (unsigned long)MANIOBRA_FRENO_MS) && fabsf(encVelMmS) < 40.0f) {
             parkRMov = true; parkROd0 = odomMmF; parkFaseMs = millis();
             Serial.print("R tramo "); Serial.print(parkRLeg); Serial.print(dir > 0 ? " ADELANTE " : " REVERSA ");
@@ -8611,13 +8617,13 @@ void loop() {
             }
           }
         }
-        const float v = fabsf(encVelMmS), coast = v * v / (2.0f * PARK_S_COAST_A);
+        const float v = fabsf(encVelMmS), coast = v * v / (2.0f * PARK_R_XS_COAST_A);
         const bool tfOk = tofMm[3] > 0 && millis() - PARK_S_TOFT(3) <= 80UL;
         const char *why = nullptr;
         if (parkRLeg == 0 && parkPX + coast >= parkRXs) why = "XS";
         else if (parkRLeg == 0 && hecho >= 260.0f) why = "MM tope";
         else if (parkRLeg == 2 && hecho >= PARK_R_RECTA_MAX_MM) why = "MM";
-        else if (parkRLeg == 1 && fabsf(anguloGyro - parkRumboRef) >= parkRT1) why = "T1 BNO";   // 455: por encoder llego solo a 52
+        else if (parkRLeg == 1 && fabsf(anguloGyro - parkRumboRef) + fabsf(gyroRate) * PARK_R_T1_LEAD_S >= parkRT1 + PARK_R_T1_PASADO_DEG) why = "T1 BNO";   // 455: por encoder llego solo a 52. Rumbo predicho: con PWM_REV 100 llega a 53-81 grados/s y se pasaba 9-13 (908-922) vs 3-6 antes
         else if (parkRLeg == 1 && hecho >= PARK_R_T1_MAX_MM) why = "T1 tope mm";
         else if (parkRLeg == 2 && fabsf(parkPY) >= parkRY0) why = "Y0";   // fabsf: y sale + o - segun el lado de la pared (577-582: y +234..249, el Y0 nunca cortaba y la recta seguia hasta X MIN)
         else if (parkRLeg == 2 && (tbOk ? tofMm[2] <= (parkParedEsIzquierda ? PARK_R_X_MIN_TB_PIZQ : PARK_R_X_MIN_TB) : parkPX <= PARK_R_X_MIN_MM)) why = "X MIN";   // 623: pose x inflada por patinaje en 70/1 cortaba con ToF 233
