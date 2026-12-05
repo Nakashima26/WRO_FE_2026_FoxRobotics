@@ -2309,7 +2309,7 @@ bool parkGErrPared(float r) {
 bool parkGPI = false;   // fase 0: el volante es el PI de pared de la fase 60 (rumbo asentado y sin senal entre el carro y el cajon)
 
 unsigned long parkGTofMs = 0, parkGLogMs = 0;
-bool parkM2Cand = false; float parkM2CandOd = 0.0f;   // fase 42: madera 2 vista 1 vez a velocidad (odom de la lectura)
+bool parkM2Cand = false; float parkM2CandOd = 0.0f; bool park42Lento = false;   // fase 42: madera 2 vista 1 vez a velocidad (odom de la lectura)
 int   parkGPiSeq = -1, parkGPiCmd = 0;   // mando de la Pi (gsq/gsv): 1 i, 2 d, 3 c, 4 m, 5 z; 0 = ya aplicado
 bool                 parkSinULinea               = false;
 float                parkPlanClrPrev             = 1e9f;
@@ -4148,7 +4148,7 @@ float rutaErrCarrilDeg(); float rutaExtTapeteCm(); void rutaPoseTapete(float &x,
 void parkRevCaeAU(const char *why) {
   if (parkFase == 41) {
     Serial.print("PARK REV: "); Serial.print(why); Serial.println(" -> retrocede a buscar la madera");
-    parkFase = 42; parkFaseMs = millis(); parkOdom0 = odomMm; parkRevBase = 0.0f; parkRevDrop = 0; parkRevEnMadera = false; parkM2Cand = false;
+    parkFase = 42; parkFaseMs = millis(); parkOdom0 = odomMm; parkRevBase = 0.0f; parkRevDrop = 0; parkRevEnMadera = false; parkM2Cand = false; park42Lento = false;
     return;
   }
   Serial.print("PARK REV: "); Serial.print(why); Serial.println(" -> U");
@@ -9982,7 +9982,7 @@ void loop() {
 #if FOX_TOF && FOX_ENCODER
           if (parkM2ReversaActiva) parkGTofMs = PARK_S_TOFT(parkParedEsIzquierda ? 0 : 1);
 #endif
-          parkFase = 42; parkFaseMs = millis(); parkOdom0 = odomMm; parkRevBase = 0.0f; parkRevDrop = 0; parkRevEnMadera = false; parkM2Cand = false;
+          parkFase = 42; parkFaseMs = millis(); parkOdom0 = odomMm; parkRevBase = 0.0f; parkRevDrop = 0; parkRevEnMadera = false; parkM2Cand = false; park42Lento = false;
         }
         break;
       }
@@ -10046,7 +10046,14 @@ void loop() {
         motorReversa();
         escribirServo(centroServo);
         if (!parkGeomModo) setMotor(PARK_REV_BUSCA_PWM);
-        else setMotorTope(alongSalidaMm() > rutaPka + PARK_GEOM_LENTO_MM && !parkM2Cand ? PARK_GEOM_RAPIDO_PWM : PARK_GEOM_BUSCA_PWM, PARK_GEOM_TOPE);
+        else {
+          // 945/953: el cambio a BUSCA era al cruzar pka+LENTO, aun a ~400-550 mm/s; la madera 2 (pka-110..-175) daba 1 lectura
+          // y tomaba la madera 1. Frena antes, con la distancia de frenado, y ya no vuelve a RAPIDO.
+          const float v42 = fabsf(encVelMmS), vb42 = max(vMando((float)PARK_GEOM_BUSCA_PWM, -1), 0.0f);
+          const float frena42 = PARK_LIBRE_LAT_S * v42 + max(0.0f, v42 * v42 - vb42 * vb42) / (2.0f * PARK_LIBRE_DECEL);
+          if (parkM2Cand || alongSalidaMm() - frena42 <= rutaPka + PARK_GEOM_LENTO_MM) park42Lento = true;
+          setMotorTope(park42Lento ? PARK_GEOM_BUSCA_PWM : PARK_GEOM_RAPIDO_PWM, PARK_GEOM_TOPE);
+        }
         float pw, ph; parkPlanPose(pw, ph);
         if (parkGeomModo) {
           // reversa hacia la linea del escaneo: nariz a la isla (th > 0) si sobra altura; en reversa el volante va al reves
