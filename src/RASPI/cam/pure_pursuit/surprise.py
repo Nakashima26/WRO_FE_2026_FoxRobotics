@@ -455,6 +455,10 @@ class SurpriseInterpreter:
                 if (candidate is not None and not clipped_tall and abs(candidate-height) > float(C.SURPRISE_HEIGHT_TOL_MM)
                         and not near_tall):
                     candidate = None
+                # 946-953: verdes normales leídos 126-139 (la pared negra infla la caja verde) se volteaban a rojo y se
+                # pasaban del lado equivocado 3 vueltas (947, 951); las altas reales (rojas) miden 141-163.
+                if candidate == 150 and color == "Green" and height is not None and height < float(C.SURPRISE_GREEN_TALL_MIN_MM):
+                    candidate = None
                 # orillas575/653/656: lejos (pie > SPECIAL_MAX) el normal se lee ALTO en el Pi 5 (96-143 mm a 1-2 m). Fuera de
                 # 100±tol la lata no salía, ni al mapa: el verde de E/T3 detrás del rojo de E/T2 entraba hasta tenerlo a 400 mm
                 # (656, choque con la isla) o en la vuelta 3 (653, choque con la pared); a ratos se declaraba 150 (575).

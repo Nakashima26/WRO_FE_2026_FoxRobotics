@@ -557,3 +557,21 @@ def test_orillas689_defers_ambiguous_tall_at_790_mm(monkeypatch):
         observation, = interpreter.observations
         assert observation["confirmed_mm"] == (None if enabled else 150)
         assert bool(out["Red"]) is (not enabled)
+
+
+@pytest.mark.parametrize("green_min, expected", [(0.0, 150), (142.0, None)])
+def test_orillas951_green_normal_read_132_near_stays_normal(monkeypatch, green_min, expected):
+    """947/951: el verde normal de S midió 126-132 de cerca, se volteó a rojo y se pasó del lado equivocado 3 vueltas."""
+    import pure_pursuit.surprise as S
+
+    bev, image, dm, positions = _scene_n_t3_dm()
+    box, = positions["Red"]
+    positions = {"Red": [], "Green": [box]}
+    monkeypatch.setattr(C, "SURPRISE_HEIGHT_TOL_MM", 14.0)
+    monkeypatch.setattr(C, "SURPRISE_GREEN_TALL_MIN_MM", green_min)
+    monkeypatch.setattr(S, "estimate_height", lambda *args, **kwargs: 132.0)
+    interpreter = SurpriseInterpreter()
+    for _ in range(C.SURPRISE_CONFIRM_FRAMES):
+        out = interpreter.interpret(positions, bev, image.shape, dm)
+    assert all(o["confirmed_mm"] == expected for o in interpreter.observations)
+    assert bool(out["Red"]) is (expected == 150)
