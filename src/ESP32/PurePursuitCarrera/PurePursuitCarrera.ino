@@ -2084,7 +2084,8 @@ PARK_AJ float PARK_S_SUBIDA_MM       = 90.0f;  // brinco minimo para el borde de
 PARK_AJ float PARK_S_BUSCA_MM        = 120.0f; // sin borde tras esto desde el poste 2: lo supone en poste2 + SUPONE
 PARK_AJ float PARK_S_SUPONE_MM       = 40.0f;
 PARK_AJ float PARK_S_COAST_A         = 2700.0f; // mm/s2 de coast medido: corta antes para parar en el punto
-PARK_AJ float PARK_R_XS_COAST_A      = 1250.0f; // replay tramo 0: frenado real a ~300 mm/s (918-922 rodaban 36-44 mm tras XS; 2700 era a ~180 mm/s)
+PARK_AJ float PARK_R_XS_COAST_A      = 770.0f;  // replay tramo 0 con encVel (va atrasado acelerando): 918-922 rodaban 36-44 mm tras XS; con el volante al centro (923-925) el corte predijo 19-22 y rodo 30-38
+PARK_AJ float PARK_R_Y0_TB_EXTRA_MM  = 100.0f;  // con ToF trasero sano la recta 70/2 corta por ToF (X MIN); el Y0 por odometria queda de seguro +100. 923/925: Y0 cortaba con tB 215/256 (925: odom 131 vs ToF 67, patina) -> R final 110/146; lento 898-905 cortaba X MIN tB 159-167, R final 80-102
 PARK_AJ float PARK_R_GIRO_V_MAX      = 80.0f;   // pausa entre tramos: volante al centro mientras rueda contra el tramo nuevo a mas de esto (922: a tope rodando 39 mm giro -6.6 al reves y derrapo)
 PARK_AJ float PARK_R_T1_LEAD_S       = 0.155f;  // T1 corta con el rumbo predicho: tras el corte sigue girando giro*0.155 s (898-922: 0.10-0.18 s)
 PARK_AJ float PARK_R_T1_PASADO_DEG   = 4.8f;    // lo que se pasaba T1 a ~35 grados/s (898-905, PWM_REV 84): ya esta en la calibracion del replay
@@ -8564,12 +8565,10 @@ void loop() {
         else escribirServo(srv);
         const float hecho = fabsf(odomMmF - parkROd0);
         const bool tbOk = tofMm[2] > 0 && millis() - PARK_S_TOFT(2) <= 80UL;
-        const float rumbo = (anguloGyro - parkRumboRef) * DEG_TO_RAD;
         // mm que quedan al corte mas cercano; -1 = sin rapido (sin ToF trasero sano)
         float remLibre = -1.0f;
         if (parkRLeg == 2 && tbOk && tofMm[2] >= PARK_R_RECTA_TB_LIBRE)
-          remLibre = min(min(PARK_R_RECTA_MAX_MM - hecho, parkRY0 - fabsf(parkPY)),
-                         min((parkPX - PARK_R_X_MIN_MM) / max(fabsf(cosf(rumbo)), 0.1f), (float)tofMm[2] - PARK_R_RECTA_TB_SEG));
+          remLibre = min(min(PARK_R_RECTA_MAX_MM - hecho, parkRY0 + PARK_R_Y0_TB_EXTRA_MM - fabsf(parkPY)), (float)tofMm[2] - (parkParedEsIzquierda ? PARK_R_X_MIN_TB_PIZQ : PARK_R_X_MIN_TB));   // frena hacia el corte real (X MIN por ToF), no hacia y0 ni x de la pose
         else if (parkRLeg == 1 && tofEstado[2] == 'o' && millis() - PARK_S_TOFT(2) <= 80UL
                  && (tofMm[2] <= 0 || tofMm[2] >= PARK_R_RECTA_TB_LIBRE))   // sin eco = nada en rango (602: 1a lectura >= 412)
           remLibre = min((parkRT1 - fabsf(anguloGyro - parkRumboRef)) / PARK_R_T1_DEG_MM, PARK_R_T1_MAX_MM - hecho);
@@ -8625,7 +8624,7 @@ void loop() {
         else if (parkRLeg == 2 && hecho >= PARK_R_RECTA_MAX_MM) why = "MM";
         else if (parkRLeg == 1 && fabsf(anguloGyro - parkRumboRef) + fabsf(gyroRate) * PARK_R_T1_LEAD_S >= parkRT1 + PARK_R_T1_PASADO_DEG) why = "T1 BNO";   // 455: por encoder llego solo a 52. Rumbo predicho: con PWM_REV 100 llega a 53-81 grados/s y se pasaba 9-13 (908-922) vs 3-6 antes
         else if (parkRLeg == 1 && hecho >= PARK_R_T1_MAX_MM) why = "T1 tope mm";
-        else if (parkRLeg == 2 && fabsf(parkPY) >= parkRY0) why = "Y0";   // fabsf: y sale + o - segun el lado de la pared (577-582: y +234..249, el Y0 nunca cortaba y la recta seguia hasta X MIN)
+        else if (parkRLeg == 2 && fabsf(parkPY) >= parkRY0 + (tbOk ? PARK_R_Y0_TB_EXTRA_MM : 0.0f)) why = "Y0";   // fabsf: y sale + o - segun el lado de la pared (577-582: y +234..249, el Y0 nunca cortaba y la recta seguia hasta X MIN)
         else if (parkRLeg == 2 && (tbOk ? tofMm[2] <= (parkParedEsIzquierda ? PARK_R_X_MIN_TB_PIZQ : PARK_R_X_MIN_TB) : parkPX <= PARK_R_X_MIN_MM)) why = "X MIN";   // 623: pose x inflada por patinaje en 70/1 cortaba con ToF 233
         else if (parkRLeg == 2 && tbOk && tofMm[2] <= PARK_R_RECTA_TB_SEG) why = "ToF ATRAS recta";   // 445: recta hasta ToF trasero ~110
         else if (dir < 0 && tbOk && tofMm[2] <= PARK_R_SEGURO_MM) why = "ToF ATRAS";
