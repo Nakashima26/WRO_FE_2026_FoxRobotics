@@ -1075,7 +1075,7 @@ const int  INICIO_RECTO_DF_MIN_CM      = 15;   // fase 2: corta si el frontal ya
 // odometría dejó la nariz a 188 mm de la isla; la contravuelta se come 85-205 mm de frente y tocó (mín tF 24).
 // Real 847-941 adentro: tF al empezar la contra 188-342 -> mín 24-145. Corta la recta cuando el ToF frontal fresco,
 // menos lo que avanza en su edad + INICIO_TF_LEAD_S, ya está a <= INICIO_TF_CONTRA_MM. 0 = apagado.
-const int   INICIO_TF_CONTRA_MM        = 320;
+const int   INICIO_TF_CONTRA_MM        = 0;   // 942-943: el frontal vio la W/X1 y cortó a lat 324-330 (pred 543: la ventana incluye la contra); apagado
 const float INICIO_TF_LEAD_S           = 0.05f;
 const float INICIO_TF_VENTANA_MM        = 250.0f; // solo en los últimos mm del lateral previsto: antes el frontal ve la X1 de la fila (gemelo acomodos 0/6 cortaba en lat 70)
 // 2026-11-25 (orillas243-254): con isal=2 la inercia deja el swing en 74-88° en vez de 90° y la fase 2 iba con el
