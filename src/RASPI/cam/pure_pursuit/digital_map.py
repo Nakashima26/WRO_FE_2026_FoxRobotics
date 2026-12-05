@@ -187,6 +187,8 @@ class DigitalMap:
         self._vote_frame = 0
         self._row_moves: dict[tuple[str, str], tuple[str, str, int, int, int]] = {}
         self._row_obs: dict[tuple[str, str, str], list[float]] = {}
+        # Igual pero solo lecturas cercanas (DIGITAL_MAP_ROW_MEDIAN_MAX_MM): la mediana que decide la fila.
+        self._row_obs_near: dict[tuple[str, str, str], list[float]] = {}
         # (recta, color) -> [(along, lateral)] de cada detección: col_candidates (columna medio vista).
         self._col_obs: dict[tuple[str, str], list[tuple[float, float]]] = {}
         # Corrección a lo largo por la cinta naranja (DIGITAL_MAP_LINE_ALONG_FIX): vector (x, y) que se suma a
@@ -598,6 +600,11 @@ class DigitalMap:
             obs = self._row_obs.setdefault((sec, _COL[sid], color), [])
             obs.append(fr)
             del obs[:-30]
+            rmax = getattr(C, "DIGITAL_MAP_ROW_MEDIAN_MAX_MM", None)
+            if rmax is not None and ray <= float(rmax):
+                nobs = self._row_obs_near.setdefault((sec, _COL[sid], color), [])
+                nobs.append(fr)
+                del nobs[:-30]
             cobs = self._col_obs.setdefault((sec, color), [])
             cobs.append((fa, fr))
             del cobs[:-200]
@@ -740,7 +747,9 @@ class DigitalMap:
         # la vuelta 2 le pegó al verde. Con suficientes lecturas decide la mediana lateral, no la mejor sola.
         pick = None
         nmed = int(getattr(C, "DIGITAL_MAP_ROW_MEDIAN_N", 0) or 0)
-        obs = self._row_obs.get((sec, col, color)) or []
+        # orillas976: lejos (1.36 m) la fila es puro rango y medio grado de cabeceo la mueve ±200 mm (E/T2 -> E/T4).
+        near_only = getattr(C, "DIGITAL_MAP_ROW_MEDIAN_MAX_MM", None) is not None
+        obs = (self._row_obs_near if near_only else self._row_obs).get((sec, col, color)) or []
         if nmed > 0 and len(obs) >= nmed:
             m = float(np.median(obs))
             # orillas831: en la recta del cajón la fila de afuera (T3/X2/T4) no lleva latas; la mediana del verde
@@ -762,7 +771,9 @@ class DigitalMap:
             if pick is None and theirs + 80.0 < mine:
                 return
             if pick is not None or mine + 80.0 < theirs:
-                if rival in self.confirmed and not self._confirm_row_move(rival, sid, color, distance):
+                # Con la mediana de lecturas cercanas, la evidencia es la mediana, no la distancia de este voto al asiento viejo.
+                d_move = 0.0 if (pick is not None and near_only) else distance
+                if rival in self.confirmed and not self._confirm_row_move(rival, sid, color, d_move):
                     return
                 if self.confirmed.pop(rival, None) is not None:
                     self._row_moves.pop(rival, None)
@@ -790,7 +801,10 @@ class DigitalMap:
         frames = C.DIGITAL_MAP_ROW_MOVE_FRAMES
         if frames <= 0:
             return True
-        if self._frozen() or old[0] != self.section or distance > _SEAT_GATE_MM:
+        # orillas976: la lata de la recta siguiente (E/T4 -> E/T2, 30 lecturas) no se movía porque el carro aún contaba N.
+        nxt = (getattr(C, "DIGITAL_MAP_ROW_MOVE_NEXT", False) and not self.in_stall
+               and old[0] == self.section_of(self._tc + 1))
+        if self._frozen() or (old[0] != self.section and not nxt) or distance > _SEAT_GATE_MM:
             return False
         candidate, observed, turns, last, count = self._row_moves.get(old, ("", "", -1, -1, 0))
         if (candidate, observed, turns) != (sid, color, self._tc) or self._vote_frame - last > 3:

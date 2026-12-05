@@ -1825,6 +1825,8 @@ DIGITAL_MAP_WEAK_NEAR_MM = 0.0        # voto débil de la recta siguiente con ra
 DIGITAL_MAP_VOTE_LOG = False   # [DMAP] voto: cada voto a un asiento que todavía no está confirmado con ese color (va a la telemetría)
 DIGITAL_MAP_RECHECK_COLOR = False  # exigir evidencia cercana y unívoca para rectificar un asiento
 DIGITAL_MAP_ROW_MOVE_FRAMES = 10  # observaciones cercanas para cambiar de fila un asiento confirmado (0 = inmediato)
+DIGITAL_MAP_ROW_MOVE_NEXT = False   # True: también cambia de fila latas confirmadas de la recta siguiente (orillas976)
+DIGITAL_MAP_ROW_MEDIAN_MAX_MM = None   # mm de rayo: la mediana de fila (ROW_MEDIAN_N) solo con lecturas a <= esto; None = todas
 DIGITAL_MAP_X_RESEAT = False   # X soltada por una T de otro color: recolocarla en la columna opuesta (orillas441/537/545)
 # Lata vista de cerca (rayo <= DIGITAL_MAP_CARD_CONFLICT_RAY_MM), de frente y sin girar, a <=160 mm de un asiento que la
 # carta no deja por otro confirmado de la recta: tras N vistas se suelta el confirmado (orillas833: E/T3 confirmada de

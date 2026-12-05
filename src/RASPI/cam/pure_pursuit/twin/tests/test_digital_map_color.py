@@ -154,3 +154,35 @@ def test_far_t_released_when_same_color_seen_close_on_x(monkeypatch, track, n_co
     assert (("E", "T3") in track.confirmed) is not released
     if released:
         assert track.confirmed.get(("E", "X1")) == "Red"
+
+
+@pytest.mark.parametrize("fix, expected", [(False, "T4"), (True, "T2")])
+def test_next_section_row_fixed_by_close_median(monkeypatch, fix, expected):
+    """orillas976: E/T2 rojo confirmado en E/T4 a 1.36 m desde N; de cerca se corrige aunque el carro siga en N."""
+    import json, os
+    cfg = json.load(open(os.path.join(os.path.dirname(dm.__file__), "carrera.json"), encoding="utf-8"))
+    for k, v in cfg.items():
+        if k.startswith("DIGITAL_MAP_"):
+            monkeypatch.setattr(dm.C, k, v, raising=False)
+    if not fix:
+        monkeypatch.setattr(dm.C, "DIGITAL_MAP_ROW_MOVE_NEXT", False)
+        monkeypatch.setattr(dm.C, "DIGITAL_MAP_ROW_MEDIAN_MAX_MM", None)
+    monkeypatch.setattr(dm.C, "DIGITAL_MAP_DIRECTION", "CW")
+    monkeypatch.setattr(dm.C, "DIGITAL_MAP_PARKING", "W")
+    monkeypatch.setattr(dm.C, "DIGITAL_MAP_SEED_CONFIRMED", False, raising=False)
+    m = dm.DigitalMap()
+    m.section, m._tc, m.in_stall, m._deferred = "N", 1, False, None
+    # Lejos, girando hacia E: cae en la fila de afuera.
+    m.pose_xy, m._view_heading = (-110.0, 1220.0), 135.0
+    far = _observe(m._seat_xy("E", "T4"), "Red", m.pose_xy, m._view_heading)
+    for _ in range(6):
+        m._vote([far])
+    assert m.confirmed.get(("E", "T4")) == "Red"
+    # De cerca (<1 m), todavía en N: la lata está en E/T2.
+    m.pose_xy, m._view_heading = (245.0, 740.0), 128.0
+    near = _observe(m._seat_xy("E", "T2"), "Red", m.pose_xy, m._view_heading)
+    for _ in range(25):
+        m._vote([near])
+    assert m.confirmed.get(("E", expected)) == "Red"
+    other = "T2" if expected == "T4" else "T4"
+    assert ("E", other) not in m.confirmed
