@@ -2026,7 +2026,8 @@ PARK_AJ int          PARK_PL_ARRANQUE_PWM        = 78;       // PWM de salida mi
 // tope 140 (la reversa INT corta antes por holgura y queda afuera), y rampa propia desde el aprendido (13 choques).
 PARK_AJ float        PARK_PL_DESPEGUE_FRAC       = 0.85f;   // 0 = apagado (como antes)
 PARK_AJ int          PARK_PL_DESPEGUE_MAX        = 125;
-PARK_AJ bool         PARK_PL_DESPEGUE_FWD        = false;   // true = tambien los tramos hacia adelante
+PARK_AJ bool         PARK_PL_DESPEGUE_FWD        = true;    // true = tambien los tramos hacia adelante (12-04: real 903 fase 53 tardo 0.6 s en despegar; el descarte de arriba fue en el gemelo)
+PARK_AJ int          PARK_PL_DESPEGUE_FWD_MM     = 100;     // adelante solo con ToF de enfrente fresco y > esto (nunca el tiron pegado a la madera)
 // Piso en movimiento (2026-11-23, 4532): fuera del arranque el lazo bajaba la salida a 36-55 (por debajo de lo que
 // sostiene la friccion cinetica), el carro se volvia a pegar y el anti-atasco lo despegaba: tramos a 25-40 mm/s,
 // fase 40 en 10 s. Medido en las corridas reales (11.5 V): volante a tope 80-99 PWM -> ~75 mm/s sin pegarse,
@@ -2099,6 +2100,7 @@ float parkSOdP2 = 0, parkSOdBorde = 0, parkSMin = 1e9f, parkSH = -1, parkSHsum =
 int   parkSHn = 0, parkSLeg = 0, parkSDir = 0, parkSSrv = 0;
 unsigned long parkSTofMs = 0, parkSPausa = 0, parkSThMs = 0;
 #if FOX_TOF && !defined(FOX_SIL)
+extern unsigned long tofUltimoMs[];   // definido abajo; setMotorTope lo usa para el despegue adelante
 #define PARK_S_TOFT(i) tofUltimoMs[i]
 #else
 #define PARK_S_TOFT(i) millis()
@@ -2869,7 +2871,7 @@ void setMotorTope(int velocidad, int tope) {
           parkDespAprendido[slotD] = min(max(parkDespAprendido[slotD], (int)lroundf(PARK_PL_DESPEGUE_FRAC * parkDespPico)), PARK_PL_DESPEGUE_MAX);
         parkDespInicio = false;
       }
-      const bool despOn = parkDespInicio && PARK_PL_DESPEGUE_FRAC > 0.0f && (PARK_PL_DESPEGUE_FWD || motorDirActual < 0);
+      const bool despOn = parkDespInicio && PARK_PL_DESPEGUE_FRAC > 0.0f && (motorDirActual < 0 || (PARK_PL_DESPEGUE_FWD && tofMm[3] > PARK_PL_DESPEGUE_FWD_MM && millis() - PARK_S_TOFT(3) <= 80UL));
       if (v < 25.0f) velocidad = max(velocidad, despOn ? max(parkArranquePwm, parkDespAprendido[slotD]) : parkArranquePwm);
       else if (v < min(0.9f * vMando((float)pedido, motorDirActual), PARK_PL_PISO_VMAX)) velocidad = max(velocidad, parkPisoMov);
     }
