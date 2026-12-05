@@ -362,6 +362,8 @@ class Vision:
     # cuantización a V~28 sale H~30 S>70 y pasa por Green. 0 = apagado; el runtime lo pone
     # desde config.VISION_GREEN_V_MIN_MED.
     GREEN_V_MIN_MED = 0
+    # Croma mínimo por píxel del verde (S*V/255); 0 = apagado. El runtime lo pone desde config.VISION_GREEN_CHROMA_MIN.
+    GREEN_CHROMA_MIN = 0
     RED_REJECT_DARK = False
     # 2026-12-01: maderas/paredes magenta del cajón como Red. RED_BR_MAX 0.70 (Pi 5) ya no las tira
     # (madera B/R 0.55-0.70) y el B/R solo no separa (lata real hasta 0.61 en 668). Lo que separa es el
@@ -472,6 +474,11 @@ class Vision:
         frame = frame.copy()
 
         masks = self.hsv_masks(hsv)
+        if self.GREEN_CHROMA_MIN and masks.get("Green") is not None:
+            # Croma absoluto S*V/255 = max-min de BGR. La S de HSV es relativa: la pared negra BGR ~(35,42,45)
+            # tiene croma 8-10 pero S ~50 a V ~42 y entraba al verde pegada a la lata (orillas1019/1020, banco 12-05).
+            chroma = cv2.multiply(hsv[:, :, 1], hsv[:, :, 2], scale=1 / 255.0)
+            masks["Green"] = cv2.bitwise_and(masks["Green"], cv2.compare(chroma, self.GREEN_CHROMA_MIN, cv2.CMP_GE))
 
         positions = {color: self.process_color(frame, mask, color, bgr, hsv)
                      for color, mask in masks.items()}
