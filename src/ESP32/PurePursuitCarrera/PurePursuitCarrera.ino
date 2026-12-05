@@ -4323,6 +4323,9 @@ void vigilarSinU() {
 }
 
 static float parkM2Along0 = 0.0f;   // along al entrar a la fase 45 (tope del acercamiento de M2)
+static uint8_t parkM2Reint = 0;     // 965: 1 = tras frenar retrocede enderezando (fase 47), 2 = ya se uso
+const float PARK_M2_REINT_REL_MM = 0.0f;    // frente topado antes de esto (rel): el ToF no ha pasado la madera 2, la 42 solo veria la 1
+const float PARK_M2_REINT_MM     = 250.0f;  // tope del retroceso de la fase 47
 static void parkIniciarGeom(float errorCarril, bool acercar) {
   parkUturnPendiente = false; parkUturnDisparoOdom = -1;
   parkDirecto = true;
@@ -4336,6 +4339,7 @@ static void parkIniciarGeom(float errorCarril, bool acercar) {
   parkRevBase = 0.0f; parkRevDrop = 0; parkRevAnc = false; parkRevEnMadera = false; parkRevModo = true; parkGeomModo = true;
   parkFase = acercar ? 45 : 44; parkFaseMs = millis(); parkOdom0 = odomMm;
   parkM2Along0 = alongSalidaMm();
+  parkM2Reint = 0;
 }
 
 const float PARK_M2_AVANCE_REL_MM = -450.0f;   // 698-701: arrancando en rel-50 se pegaba a la pared hasta rel+550..+690 y reversaba 830-1120 mm; antes -80
@@ -9953,7 +9957,8 @@ void loop() {
             || (distF_filtrada > 0 && distF_filtrada <= PARK_UTURN_DF_FORZAR_CM))) {
           // 12-01 barrido: parar aquí dejaba el carro quieto sin ver la 2a madera (sin hug llega lejos de la pared).
           // Fallback: frena y busca la madera en reversa desde donde esté (la fase 42 se endereza al carril).
-          parkPEvf("M2 REV entrega forzada ext%.0f ses%.0f err%.1f", extF45, parkM2SesgoCm(), rumbo);
+          if (parkM2Reint == 0 && distF_filtrada > 0 && distF_filtrada <= PARK_UTURN_DF_FORZAR_CM && alongSalidaMm() - rutaPka < PARK_M2_REINT_REL_MM) parkM2Reint = 1;
+          parkPEvf("M2 REV entrega forzada ext%.0f ses%.0f err%.1f%s", extF45, parkM2SesgoCm(), rumbo, parkM2Reint == 1 ? " reintento" : "");
           Serial.println("PARK M2 REV: sin alinear -> frena y busca la madera en reversa");
           parkFase = 44; parkFaseMs = millis(); parkOdom0 = odomMm;
         } else if (alineado && (!parkM2ReversaActiva || pasado)) {
@@ -9984,7 +9989,27 @@ void loop() {
 #if FOX_TOF && FOX_ENCODER
           if (parkM2ReversaActiva) parkGTofMs = PARK_S_TOFT(parkParedEsIzquierda ? 0 : 1);
 #endif
-          parkFase = 42; parkFaseMs = millis(); parkOdom0 = odomMm; parkRevBase = 0.0f; parkRevDrop = 0; parkRevEnMadera = false; parkM2Cand = false; park42Lento = false;
+          parkFase = parkM2Reint == 1 ? 47 : 42; if (parkM2Reint == 1) parkM2Reint = 2;
+          parkFaseMs = millis(); parkOdom0 = odomMm; parkRevBase = 0.0f; parkRevDrop = 0; parkRevEnMadera = false; parkM2Cand = false; park42Lento = false;
+        }
+        break;
+      }
+
+      // Fase 47 (M2, 1 vez): orillas965 entro a 22 grados y el frente vio la pared en rel-300, antes de la madera 2;
+      // la 42 desde ahi solo podia ver la madera 1 y se estaciono un cajon atras. Retrocede enderezando y vuelve a la 45.
+      if (parkFase == 47) {
+        motorReversa();
+        const float out47 = -(PARK_KP_ANG * (0.0f - anguloGyro) - PARK_KD_RATE * gyroRate);   // como la 42: en reversa el volante va al reves
+        escribirServo(constrain(centroServo + (int)constrain(out47, (float)-PARK_SERVO_MAX, (float)PARK_SERVO_MAX), SERVO_MIN_DEG, SERVO_MAX_DEG));
+        setMotorTope(PARK_GEOM_BUSCA_PWM, PARK_GEOM_TOPE);
+        const float atras47 = (float)(parkOdom0 - odomMm);
+        bool cola47 = false;
+#if FOX_TOF && FOX_ENCODER
+        cola47 = tofMm[2] > 0 && tofMm[2] <= PARK_R_SEGURO_MM && millis() - PARK_S_TOFT(2) <= 80UL;
+#endif
+        if ((atras47 >= 100.0f && fabsf(anguloGyro) <= 6.0f) || atras47 >= PARK_M2_REINT_MM || millis() - parkFaseMs > 2500UL || cola47) {
+          parkPEvf("M2 reintento atras%d err%.1f", (int)atras47, anguloGyro);
+          parkFase = 45; parkFaseMs = millis(); parkOdom0 = odomMm;
         }
         break;
       }
