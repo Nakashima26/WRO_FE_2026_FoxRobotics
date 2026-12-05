@@ -2198,6 +2198,10 @@ PARK_AJ float PARK_CT_M2_ECO_ANTES_MM = 145.0f;
 // Busqueda M2 en reversa (fase 42): orillas565/566 la madera 2 real caia ~170-200 mm detras de rutaPka; con 145/300 se paraba encima de ella.
 PARK_AJ float PARK_M2_REV_ECO_ANTES_MM = 300.0f;   // eco aceptado hasta esto detras de rutaPka
 PARK_AJ float PARK_M2_REV_LIMITE_MM   = 450.0f;   // corta la busqueda a rel < -esto
+PARK_AJ float PARK_M2_REV_UNA_V         = 0.0f;     // 0 = apagado (probar solo en real; con 350: 945 CW: a ~550 mm/s la madera 2 dio 1 sola lectura (tL 91, base 342) y la de 2 fue la madera 1, 300 mm atras: arriba de esto basta 1
+PARK_AJ float PARK_M2_REV_UNA_BAJADA_MM = 150.0f;   // con 1 sola lectura pide mas bajada que PARK_G_BAJADA_MM
+PARK_AJ float PARK_M2_REV_UNA_ARRANCA_V = 250.0f;   // replay de esa lectura ya frenado (la deteccion normal entra a ~150-225 mm/s)
+PARK_AJ float PARK_M2_REV_UNA_MAX_MM    = 150.0f;   // o tras esto pasado de la lectura (la madera 1 queda ~300 atras)
 bool parkGMaderas(float r, float od, bool paralelo, float rel, float paredRef, float err, bool paredIzquierda) {
   static float odRech = -1e9f;
   if (!paralelo) {
@@ -2258,6 +2262,7 @@ bool parkGErrPared(float r) {
 bool parkGPI = false;   // fase 0: el volante es el PI de pared de la fase 60 (rumbo asentado y sin senal entre el carro y el cajon)
 
 unsigned long parkGTofMs = 0, parkGLogMs = 0;
+bool parkM2Cand = false; float parkM2CandOd = 0.0f;   // fase 42: madera 2 vista 1 vez a velocidad (odom de la lectura)
 int   parkGPiSeq = -1, parkGPiCmd = 0;   // mando de la Pi (gsq/gsv): 1 i, 2 d, 3 c, 4 m, 5 z; 0 = ya aplicado
 bool                 parkSinULinea               = false;
 float                parkPlanClrPrev             = 1e9f;
@@ -4033,7 +4038,7 @@ float rutaErrCarrilDeg(); float rutaExtTapeteCm(); void rutaPoseTapete(float &x,
 void parkRevCaeAU(const char *why) {
   if (parkFase == 41) {
     Serial.print("PARK REV: "); Serial.print(why); Serial.println(" -> retrocede a buscar la madera");
-    parkFase = 42; parkFaseMs = millis(); parkOdom0 = odomMm; parkRevBase = 0.0f; parkRevDrop = 0; parkRevEnMadera = false;
+    parkFase = 42; parkFaseMs = millis(); parkOdom0 = odomMm; parkRevBase = 0.0f; parkRevDrop = 0; parkRevEnMadera = false; parkM2Cand = false;
     return;
   }
   Serial.print("PARK REV: "); Serial.print(why); Serial.println(" -> U");
@@ -9643,7 +9648,7 @@ void loop() {
 #if FOX_TOF && FOX_ENCODER
           if (parkM2ReversaActiva) parkGTofMs = PARK_S_TOFT(parkParedEsIzquierda ? 0 : 1);
 #endif
-          parkFase = 42; parkFaseMs = millis(); parkOdom0 = odomMm; parkRevBase = 0.0f; parkRevDrop = 0; parkRevEnMadera = false;
+          parkFase = 42; parkFaseMs = millis(); parkOdom0 = odomMm; parkRevBase = 0.0f; parkRevDrop = 0; parkRevEnMadera = false; parkM2Cand = false;
         }
         break;
       }
@@ -9707,7 +9712,7 @@ void loop() {
         motorReversa();
         escribirServo(centroServo);
         if (!parkGeomModo) setMotor(PARK_REV_BUSCA_PWM);
-        else setMotorTope(alongSalidaMm() > rutaPka + PARK_GEOM_LENTO_MM ? PARK_GEOM_RAPIDO_PWM : PARK_GEOM_BUSCA_PWM, PARK_GEOM_TOPE);
+        else setMotorTope(alongSalidaMm() > rutaPka + PARK_GEOM_LENTO_MM && !parkM2Cand ? PARK_GEOM_RAPIDO_PWM : PARK_GEOM_BUSCA_PWM, PARK_GEOM_TOPE);
         float pw, ph; parkPlanPose(pw, ph);
         if (parkGeomModo) {
           // reversa hacia la linea del escaneo: nariz a la isla (th > 0) si sobra altura; en reversa el volante va al reves
@@ -9727,6 +9732,14 @@ void loop() {
           const float rel = alongSalidaMm() - rutaPka;
           const int side = parkParedEsIzquierda ? 0 : 1;
           const unsigned long muestra = PARK_S_TOFT(side);
+          if (parkM2Cand && (encVelMmS > -PARK_M2_REV_UNA_ARRANCA_V || parkM2CandOd - odomMmF >= PARK_M2_REV_UNA_MAX_MM)) {
+            // 945: la madera 2 se vio 1 vez a ~550 mm/s; ya frenado, replay desde esa lectura (como el del mapa) en vez de ir por la madera 1
+            Serial.print("PARK M2 REV madera de 1 lectura, pasado="); Serial.println(parkM2CandOd - odomMmF, 0);
+            parkPEvf("M2 tof 1 lectura pasado%d v%d", (int)(parkM2CandOd - odomMmF), (int)encVelMmS);
+            parkM2ReversaActiva = false;
+            iniciarParkGuiadoEnMadera2();
+            parkPOd = parkM2CandOd; parkROd0 = parkM2CandOd - PARK_G_REV_EDGE_MM; parkPX = PARK_G_REV_EDGE_MM;
+          } else
           if (rel < -PARK_M2_REV_LIMITE_MM || millis() - parkFaseMs > (unsigned long)PARK_GEOM_BUSCA_MS
               || (tofMm[2] > 0 && tofMm[2] <= PARK_R_SEGURO_MM && millis() - PARK_S_TOFT(2) <= 80UL)) {
             parkM2Detener("limite de busqueda");
@@ -9748,6 +9761,10 @@ void loop() {
             const bool madera = r > 0.0f && parkRevBase > 0.0f && r <= parkRevBase * 10.0f - PARK_G_BAJADA_MM
                              && ecoRel >= -PARK_M2_REV_ECO_ANTES_MM && ecoRel <= 220.0f && fabsf(err) <= 25.0f;
             parkRevDrop = madera ? parkRevDrop + 1 : 0;
+            if (madera && parkRevDrop == 1 && !parkM2Cand && PARK_M2_REV_UNA_V > 0.0f && encVelMmS <= -PARK_M2_REV_UNA_V && r <= parkRevBase * 10.0f - PARK_M2_REV_UNA_BAJADA_MM) {
+              parkM2Cand = true; parkM2CandOd = odomMmF;   // a esta velocidad el ToF la ve 1 vez: frena y estaciona con ella
+              parkPEvf("M2 tof 1a lectura rel%d eco%d r%d base%d v%d", (int)rel, (int)ecoRel, (int)r, (int)(parkRevBase * 10.0f), (int)encVelMmS);
+            }
             if (parkRevDrop >= 2) {
               Serial.print("PARK M2 REV madera rel="); Serial.print(rel, 0);
               Serial.print(" r="); Serial.println(r, 0);
