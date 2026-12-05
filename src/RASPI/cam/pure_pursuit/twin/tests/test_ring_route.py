@@ -151,3 +151,22 @@ def test_rumbo_del_mapa_se_adelanta_con_la_tasa_de_giro(monkeypatch):
     assert rm._map_heading_lead(80.0) == 0.0           # >0.3 s sin cambio: tasa vieja, se olvida
     monkeypatch.setattr(C, "ROUTE_MAP_HEADING_LEAD_S", 0.0)
     assert rm._map_heading_lead(10.0) == 0.0
+
+
+def test_vuelta1_se_aleja_de_la_isla_en_rectas():
+    """Con asientos sin ver (vuelta 1) la ruta no va pegada a la isla: en la recta ya vista se va al centro."""
+    from pure_pursuit.wro_field import world_to_section
+    unk = [(s, t) for s in "NE" for t in SEATS]          # S ya vista vacía, W = cajón
+
+    def isla(r, secs):
+        ds = [1000 - h for x, y in zip(r.x, r.y) for sec in secs
+              for h, w in [world_to_section(sec, x, y)] if 0 < h < 1000 and 1000 < w < 2000]
+        return float(np.median(ds))
+
+    base = RR.plan("CCW", {}, "W", prm=RR.RouteParams(), unknown=unk)
+    lejos = RR.plan("CCW", {}, "W", prm=RR.RouteParams(l1_island_mm=350.0), unknown=unk)
+    assert isla(lejos, "S") >= isla(base, "S") + 120
+    assert isla(lejos, "NE") >= isla(base, "NE")
+    # mapa completo (sin asientos sin ver): no cambia
+    full = RR.plan("CCW", {}, "W", prm=RR.RouteParams(l1_island_mm=350.0), unknown=[])
+    assert isla(full, "NES") == pytest.approx(isla(RR.plan("CCW", {}, "W", prm=RR.RouteParams(), unknown=[]), "NES"))

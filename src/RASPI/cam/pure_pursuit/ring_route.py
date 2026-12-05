@@ -91,6 +91,8 @@ class RouteParams:
     corner_exit_clear_mm: float = 0.0  # reserva blanda ante señales al salir de curva
     corner_exit_inside_extra_mm: float = 0.0  # reserva adicional si se pasa hacia la isla
     sign_extra_mm: float = 0.0      # holgura extra solo blanda (castigo) contra señales; la dura sigue en hard_clear_mm
+    l1_island_mm: float = 0.0       # vuelta 1 (hay asientos sin ver): castigo blando en las rectas a d < esto de la isla; 0 = apagado
+    w_l1_island: float = 20.0       # por estación · ((l1_island_mm - d) / 100 mm)²
 
 
 def _order(direction: str, start: str = "N") -> list[str]:
@@ -567,6 +569,9 @@ def _plan(direction: str, seats: dict, parking: str | None = None,
             a = -0.5 * _LANE_MM + (((k - k_par + n // 2) % n) - n // 2) * dsig
             if a0 <= a <= a1:
                 pen[k] += row
+    if prm.l1_island_mm > 0.0 and unknown:
+        # Vuelta 1: pegado a la isla la cámara ve tarde las dos filas (936-944 CCW: mediana 180-245 mm de la isla).
+        pen[loc < _LANE_MM] += prm.w_l1_island * np.clip((prm.l1_island_mm - D) / 100.0, 0.0, None) ** 2
     return _solve(direction, seats, parking, prm, start_section, laps, unknown, anchor, lock, park_w, extra, hug,
                   t0, n, m, D, P, O, V, pen, bonus, bad, side_rules, pillars, fallback_anchor=fallback_anchor)
 

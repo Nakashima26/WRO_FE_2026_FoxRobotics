@@ -136,6 +136,8 @@ def _prm_for(unknown, tc=0.0):
     l1s = getattr(C, "ROUTE_L1_SOFT_CLEAR_MM", None)
     if unknown and l1s is not None and float(tc or 0) >= 1.0:
         prm.soft_clear_mm = float(l1s)   # vuelta 1 tras la salida: margen propio (en tc=0 rompe la salida: s3/s33/s45)
+    if unknown and float(tc or 0) < 4.0:
+        prm.l1_island_mm = float(getattr(C, "ROUTE_L1_ISLAND_MM", 0.0) or 0.0)   # solo vuelta 1: en la 2 empujaba hacia S/T1 verde (banco isla350 4/66)
     if not unknown:
         prm.soft_clear_mm = float(getattr(C, "ROUTE_FULL_SOFT_CLEAR_MM", 100.0))
         for k in ("w_kappa", "w_clear"):   # mapa completo: ROUTE_FULL_W_KAPPA / ROUTE_FULL_W_CLEAR pisan el peso
@@ -172,6 +174,7 @@ def _route_params():
         view_max_mm=float(getattr(C, "ROUTE_DP_VIEW_MAX_MM", 550.0)),
         view_half_deg=float(getattr(C, "ROUTE_DP_VIEW_HALF_DEG", 40.0)),
         w_unknown_near=float(getattr(C, "ROUTE_W_UNKNOWN_NEAR", 1.5)),
+        w_l1_island=float(getattr(C, "ROUTE_L1_W_ISLAND", 20.0)),
     )
 
 
@@ -1242,7 +1245,8 @@ class RouteMode:
                    and self.esp_route.report["wall_mm"] >= 220
                    and self._row_ghost_outward(self._conf_prev, conf, pose))
         key = (dm.direction, dm.parking, self.park_w, self.shift,
-               tuple(sorted(plan_seats.items())), tuple(sorted(plan_unknown)), extra_key, hug)
+               tuple(sorted(plan_seats.items())), tuple(sorted(plan_unknown)), extra_key, hug,
+               bool(plan_unknown) and float(getattr(self, "_tc_max", 0) or 0) < 4.0)   # ROUTE_L1_ISLAND_MM: al llegar a tc 4 replanea sin el castigo
         old = self.key
         if (getattr(C, "ROUTE_SKIP_UNKNOWN_SHRINK", False) and old is not None and self.fixed
                 and self.route is not None and key != old and key[:4] == old[:4] and key[4] == old[4]
