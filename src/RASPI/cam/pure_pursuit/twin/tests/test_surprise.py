@@ -575,3 +575,28 @@ def test_orillas951_green_normal_read_132_near_stays_normal(monkeypatch, green_m
         out = interpreter.interpret(positions, bev, image.shape, dm)
     assert all(o["confirmed_mm"] == expected for o in interpreter.observations)
     assert bool(out["Red"]) is (expected == 150)
+
+
+@pytest.mark.parametrize("red_min, z, foot, expected", [
+    (0.0, 200.0, 1200, None), (142.0, 200.0, 1200, 150), (142.0, 125.0, 700, None), (142.0, 146.0, 1200, 100)])
+def test_orillas954_red_tall_read_over_180_far(monkeypatch, red_min, z, foot, expected):
+    """954: la roja 150 de N/T3 medía >180 a 1.2-2 m y se tiraba; se confirmó a 723 mm y le pegó. El rojo normal mide <=131;
+    lejos (>SPECIAL_MAX) de 86-150 sigue siendo normal (far_normal)."""
+    import pure_pursuit.surprise as S
+
+    bev, image, dm, positions = _scene_n_t3_dm()
+    box, = positions["Red"]
+    monkeypatch.setattr(C, "SURPRISE_HEIGHT_TOL_MM", 14.0)
+    monkeypatch.setattr(C, "SURPRISE_APPROACH_MM", 0.0)
+    monkeypatch.setattr(C, "SURPRISE_TALL_MAX_MM", 1000.0)
+    monkeypatch.setattr(C, "SURPRISE_FAR_NORMAL_MAX_MM", 150.0)
+    monkeypatch.setattr(C, "SURPRISE_RED_TALL_MIN_MM", red_min)
+    monkeypatch.setattr(C, "SURPRISE_RED_TALL_MAX_MM", 1600.0)
+    px, _ = bev.cam_to_bev(box[0] + (box[2]-1)/2, box[1] + box[3]-1)
+    monkeypatch.setattr(bev, "cam_to_bev", lambda *args: (px, C.ROBOT_BEV_Y - foot/C.MM_PER_PX))
+    monkeypatch.setattr(S, "estimate_height", lambda *args, **kwargs: z)
+    interpreter = SurpriseInterpreter()
+    for _ in range(C.SURPRISE_CONFIRM_FRAMES):
+        out = interpreter.interpret(positions, bev, image.shape, dm)
+    assert all(o["confirmed_mm"] == expected for o in interpreter.observations)
+    assert bool(out["Green"]) is (expected == 150)

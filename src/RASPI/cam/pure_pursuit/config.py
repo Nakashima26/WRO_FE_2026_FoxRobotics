@@ -2010,6 +2010,9 @@ VISION_SMALL_FAR_NORMAL = False   # opt-in (con SURPRISE_FAR_NORMAL_MAX_MM): blo
 SURPRISE_LOG_WAIT = False   # [SURPRISE] espera: lata vista a <= 2.2 m que el intérprete todavía no suelta, con altura y votos
 SURPRISE_DEFER_AMBIGUOUS_TALL = False
 SURPRISE_GREEN_TALL_MIN_MM = 0.0   # verde leído alto bajo esto no es 150 (946-953: normales verdes 126-139; altas reales 141-163); 0 = apagado
+SURPRISE_Z_MAX_MM = 180.0   # estimate_height: arriba de esto = caja mala (None)
+SURPRISE_RED_TALL_MIN_MM = 0.0   # rojo medido >= esto = 150, también arriba de Z tol (948-954: normales <=131, el 150 142-180+); 0 = apagado
+SURPRISE_RED_TALL_MAX_MM = None   # pie máximo de ese 150 rojo; None = SURPRISE_TALL_MAX_MM
 SURPRISE_TALL_NEAR_MM = 800.0   # pie: más cerca, una lata leída 125-150 es la de 150 (cima subestimada de cerca, orillas604); más lejos ±tolerancia
 SURPRISE_CLEAN_SPECIAL_EARLY = False   # confirma especiales cercanos con una racha limpia, aunque el pie se aleje
 SURPRISE_START_APPROACH_MM = 0.0   # acercamiento exigido en el arranque

@@ -214,7 +214,7 @@ def estimate_height(bev, box, frame_shape, *, camera_height=None, camera_ground=
     if abs(denominator) < 1e-12:
         return None
     z = float((b[1]-top_y*b[2])/denominator)
-    if not math.isfinite(z) or not 20 <= z <= 180:
+    if not math.isfinite(z) or not 20 <= z <= float(C.SURPRISE_Z_MAX_MM):
         return None
     return z
 
@@ -459,6 +459,12 @@ class SurpriseInterpreter:
                 # pasaban del lado equivocado 3 vueltas (947, 951); las altas reales (rojas) miden 141-163.
                 if candidate == 150 and color == "Green" and height is not None and height < float(C.SURPRISE_GREEN_TALL_MIN_MM):
                     candidate = None
+                # 948-954: el rojo normal mide <=131 a cualquier distancia; el 150 (N/T3) 142-180 y de lejos >180, que se
+                # tiraba como caja mala: 954 lo confirmó a 723 mm y le pegó. Rojo >= RED_TALL_MIN = 150 sin tope de arriba.
+                red_tall = (color == "Red" and float(C.SURPRISE_RED_TALL_MIN_MM) > 0.0 and height is not None
+                            and height >= float(C.SURPRISE_RED_TALL_MIN_MM))
+                if red_tall:
+                    candidate = 150
                 # orillas575/653/656: lejos (pie > SPECIAL_MAX) el normal se lee ALTO en el Pi 5 (96-143 mm a 1-2 m). Fuera de
                 # 100±tol la lata no salía, ni al mapa: el verde de E/T3 detrás del rojo de E/T2 entraba hasta tenerlo a 400 mm
                 # (656, choque con la isla) o en la vuelta 3 (653, choque con la pared); a ratos se declaraba 150 (575).
@@ -498,7 +504,7 @@ class SurpriseInterpreter:
                     # en la vuelta 3. Para cambiarlo, exigir una racha ya cerca.
                     candidate = None
                 # orillas425: a 1.3-1.4 m tres normales (S/T2, N/T1, W/T1) midieron 40-58 mm y se manejaron volteados; de cerca la altura sí sirve.
-                if candidate in (50, 150) and (foot is None or (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX > (C.SURPRISE_TALL_MAX_MM if candidate == 150 else max_mm)):
+                if candidate in (50, 150) and (foot is None or (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX > ((C.SURPRISE_RED_TALL_MAX_MM or C.SURPRISE_TALL_MAX_MM) if red_tall else C.SURPRISE_TALL_MAX_MM if candidate == 150 else max_mm)):
                     candidate = None
                 track = None
                 # orillas442: el pie del chico W/T2 saltó 200-360 mm entre cuadros sin piso y en la orilla y el track se partía.
