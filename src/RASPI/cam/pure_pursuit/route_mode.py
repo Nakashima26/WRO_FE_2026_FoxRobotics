@@ -2378,6 +2378,9 @@ class RouteMode:
             return
         r = float(np.median(last))
         cap = float(getattr(C, "ROUTE_FIX_POST_BLUE_MAX_MM", 250.0))
+        cw_cap = getattr(C, "ROUTE_FIX_POST_BLUE_CW_MAX_MM", None)
+        if dm.direction == "CW" and cw_cap is not None:
+            cap = float(cw_cap)
         if self._fix_n_votes <= 2:
             cap = max(cap, float(getattr(C, "ROUTE_FIX_POST_BLUE_FEWVOTE_RNG_MM", 0.0)) - 100.0)
         self._post_blue_done = True

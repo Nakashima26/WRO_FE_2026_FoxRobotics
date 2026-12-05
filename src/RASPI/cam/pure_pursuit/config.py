@@ -1712,6 +1712,10 @@ ROUTE_FIX_POST_BLUE_N = 3
 ROUTE_FIX_POST_BLUE_SPAN_MM = 40.0   # rango máximo entre esos N votos (60 -> 40: 818 aplicó +57 con votos +90/+57/+32 y el carro giró la esquina 1 ~7 cm antes y le pegó a la isla; las otras 10 corridas con voto tienen rango 13-31)
 ROUTE_FIX_POST_BLUE_MAX_MM = 250.0   # resto mayor que esto = otra cinta / falso: no se aplica
 ROUTE_FIX_POST_BLUE_MIN_MM = 15.0    # resto menor: no vale la pena mover la pose
+# Tope en CW (None = MAX_MM). Ahí la azul va oblicua (|n·a| 0.5): 1 cm de error lateral o de rumbo = 1.7 cm de voto.
+# Real 945-969 CW con arranque bien votado (+598..+678): la azul votó -129..+73; 966/967 (-120/-129) chocaron con la pared N
+# y 965 (-51) pasó a 58 mm de ella. Sin la azul (948/951/953/954/968) la isla en N corrige y +26..+56, parejo.
+ROUTE_FIX_POST_BLUE_CW_MAX_MM = None
 ROUTE_FIX_PARK_ADJ_MM = {"CW": 0.0, "CCW": -86.0}   # 2026-11-21: CCW 126/128/131 medido +83/+88/+86; CW 121/130 −2/−29
 ROUTE_FIX_BLUE_HSV = ((95, 70, 60), (115, 255, 200))
 ROUTE_FIX_BLUE_MIN_AREA = 150
