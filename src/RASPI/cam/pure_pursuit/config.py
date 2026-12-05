@@ -1047,6 +1047,10 @@ VISION_GREEN_V_MIN_MED = 0
 # BGR ~(23,28,29) -> H 25-45, S 45-100, V 24-33: con V>=25 entra ~26% de sus px y se pega a la lata (falso 150 en N/T3,
 # chico de S/T4 medido 80). cam.bin 822-828: con 40 pasa 2% de la pared; 724 latas reales conservan med 100% / p5 96%.
 VISION_GREEN_V_MIN = None
+# 2026-12-05: H mínimo por píxel del verde (None = el de vision.py, 30). Tras la mudanza la pared mide H 25-30, S 40-47,
+# V 41-43 (pasa V>=40) y se pega a la lata: un chico verde a 1 m salía 58x39 y se tiraba. cam.bin 1019/1020: con 36
+# salen 197/223 verdes contra 116/135 (todos latas reales lejos contra la pared); latas verdes H 52-54.
+VISION_GREEN_H_MIN = None
 # 2026-12-01: blob Red con tono de madera magenta del cajón (H med envuelta <= Vision.RED_PINK_H_MED, o
 # <= RED_PINK_H_MID con B/R alto) se descarta. Ver Vision.RED_REJECT_PINK. False = comportamiento anterior.
 VISION_RED_REJECT_PINK = False

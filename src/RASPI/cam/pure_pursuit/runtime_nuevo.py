@@ -324,6 +324,10 @@ class PPRuntime:
             # V mínimo por PÍXEL del verde (vision.COLOR_RANGES trae 25 desde el primer commit, nunca se recalibró para la Pi 5).
             for lo, _hi in self.vision.color_ranges["Green"]:
                 lo[2] = int(_gv)
+        _gh = getattr(C, "VISION_GREEN_H_MIN", None)
+        if _gh is not None:
+            for lo, _hi in self.vision.color_ranges["Green"]:
+                lo[0] = int(_gh)
         self.vision.RED_REJECT_PINK = bool(getattr(C, "VISION_RED_REJECT_PINK", False))
         self.vision.RED_REJECT_DARK = bool(getattr(C, "VISION_RED_REJECT_DARK", False))
         self.vision.min_contour_area = (C.SURPRISE_MIN_CONTOUR_AREA if C.SURPRISE_RULE else 1000.0)
