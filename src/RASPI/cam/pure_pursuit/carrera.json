@@ -123,7 +123,8 @@
   "mm": 300.0,
   "radius_mm": 300.0,
   "unk_only": true,
-  "planned_clearance_resolved": true
+  "planned_clearance_resolved": true,
+  "inner_island": true
  },
  "ROUTE_L1_A_LAT_MM_S2": 1540.0,
  "ROUTE_L1_PURSUIT_KAPPA": true,

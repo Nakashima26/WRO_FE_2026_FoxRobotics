@@ -2020,7 +2020,15 @@ class RouteMode:
                 elif corner_sign.get("unk_only"):
                     # solo asientos aún sin resolver (la ruta puede cambiar de lado): los confirmados ya los traza la DP
                     u = getattr(self, "_unk_pts", None)
-                    dd_c = np.full_like(dd, 1e9) if u is None or not len(u) else np.hypot(pxy[:, None, 0] - u[None, :, 0], pxy[:, None, 1] - u[None, :, 1]).min(axis=1)
+                    u = np.empty((0, 2)) if u is None else np.asarray(u, dtype=float).reshape(-1, 2)
+                    if corner_sign.get("inner_island"):
+                        # orillas970/976: N/T1R y E/T2R (fila interna, por el lado de la isla) ya confirmadas: el
+                        # piso de la vuelta 1 (~0.8 m/s) metía la S entre isla y señal sin alcanzar a girar.
+                        ins = [section_to_world(sec, *SEATS[seat]) for (sec, seat), color in (conf or {}).items()
+                               if seat in ("T1", "T2", "X1") and (color == "Red") == (r.direction == "CW")]
+                        if ins:
+                            u = np.vstack((u, np.asarray(ins, dtype=float)))
+                    dd_c = np.full_like(dd, 1e9) if not len(u) else np.hypot(pxy[:, None, 0] - u[None, :, 0], pxy[:, None, 1] - u[None, :, 1]).min(axis=1)
                 reach = float(corner_sign.get("mm", 350.0))
                 if not l23 and corner_sign.get("selective") and parking:
                     # Preserve the original reach around the stall and around
