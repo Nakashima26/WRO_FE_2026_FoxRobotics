@@ -1896,7 +1896,7 @@ PARK_AJ float        PARK_GEOM_LENTO_MM          = -200.0f; // lento desde pka +
 PARK_AJ float        PARK_GEOM_W_REV             = 181.0f;  // w del eje al ver la cara de atras de la madera en reversa con el eje a 300 mm de la pared (gemelo, 21 corridas)
 PARK_AJ float        PARK_GEOM_W_REV_KH          = -0.29f;  // mm de w por mm de altura del sonar sobre 300 (cono del ToF)
 PARK_AJ int          PARK_GEOM_TOPE              = 200;     // tope de PWM de la busqueda en reversa
-PARK_AJ float        PARK_GEOM_H_OBJ             = 300.0f;  // altura del eje (mm de la pared) que busca la reversa (la del escaneo directo)
+PARK_AJ float        PARK_GEOM_H_OBJ             = 400.0f;  // altura del eje (mm de la pared) que busca la reversa. 300 -> 400: con 300 la reversa larga (913/914/918/919, 0.7-0.9 m) acercaba el carro 10° hacia la pared y el ToF pasaba a 6-10 cm de la punta de la madera 2 (punta = pared - ~230); 400 se queda en ToF ~330 = ~10 cm
 PARK_AJ float        PARK_GEOM_KH                = 0.15f;   // grados de nariz a la isla por mm de altura de mas, en reversa
 PARK_AJ float        PARK_GEOM_TH_MAX            = 10.0f;
 PARK_AJ float        PARK_GEOM_WSTOP             = 268.0f;  // w de parada antes del plan (el escaneo directo arranca en ~285 tras el coast); 0 = formula de la reversa en S
@@ -2481,7 +2481,6 @@ const float WALL_PANIC_GAIN = 2.4f;
 const int   WALL_PANIC_DEB  = 2;
 const float WALL_PANIC_RAMPA = 150.0f;  // modo ruta: unidades de servo/s (12-04 orillas911: entraba/salía 0<->30 en un ciclo, servo 85->126 en 40 ms)
 const float WALL_PANIC_RAMPA_SALE = 600.0f;  // al soltar (|panic| baja): 918 con 150 seguia empujando 0.12 s con el carro ya alejandose de la isla -> se pasaba al otro lado
-const float WALL_HOLD_PRED_S = 0.15f;   // hold en recta con el rumbo de dentro de esto (e + giro*t): si ya gira hacia fuera de la pared no empuja (918 t5.3-5.5)
 const float WALL_HOLD_RUTA_MARGEN_CM = 3.0f;  // modo ruta: el hold deja al carro hasta esto más cerca de la pared que la ruta (12-04 919)
 const float WALL_HOLD_MIN_CM         = 5.0f;  // piso del hold en modo ruta aunque la ruta pida ir más pegado
 // 12-01 orillas637: en RECTA (modo ruta) no se avienta: se sostiene WALL_HOLD_SEG_CM.
@@ -6257,7 +6256,6 @@ void controlPID(long distL, long distR) {
       float carril = (sec == 2) ? 90.0f : (sec == 1) ? 0.0f : (sec == 0) ? 270.0f : 180.0f;
       if (!direccionIzquierda) carril += 180.0f;
       float e = carril - (rutaTh - anguloTotal);   // + = apunta a la izquierda del carril
-      e += gyroRate * WALL_HOLD_PRED_S;            // d(e)/dt = gyroRate: rumbo predicho
       while (e > 180.0f) e -= 360.0f;
       while (e < -180.0f) e += 360.0f;
       float v = max(fabsf(encVelMmS) / 10.0f, 20.0f);   // cm/s
