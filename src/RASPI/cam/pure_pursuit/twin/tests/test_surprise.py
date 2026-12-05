@@ -613,3 +613,18 @@ def test_small_max_rejects_normal_with_lost_top(monkeypatch, z, expected):
     for _ in range(C.SURPRISE_CONFIRM_FRAMES + 1):
         interpreter.interpret({'Red': [(300, 300, 60, 60)], 'Green': []}, bev, (480, 640, 3))
     assert interpreter.observations[-1]['confirmed_mm'] == expected
+
+
+@pytest.mark.parametrize('near_min,z,expected', [(120.0, 122.0, 150), (120.0, 118.0, 100), (None, 122.0, None)])
+def test_tall_near_min(monkeypatch, near_min, z, expected):
+    # Banco 12-05: el 150 mide 123-133; normales reales a <=800 mm: rojo <=116, verde <=106.
+    import pure_pursuit.surprise as S
+    monkeypatch.setattr(C, 'SURPRISE_TALL_NEAR_MIN_MM', near_min, raising=False)
+    monkeypatch.setattr(S, 'estimate_height', lambda *a, **k: z)
+    params = TwinParams(); cam = CameraModel(params.camera, params); bev, _ = cam.build_bev()
+    interpreter = SurpriseInterpreter()
+    for _ in range(C.SURPRISE_CONFIRM_FRAMES + 1):
+        interpreter.interpret({'Red': [(300, 300, 60, 60)], 'Green': []}, bev, (480, 640, 3))
+    o = interpreter.observations[-1]
+    assert o['foot_distance_mm'] <= C.SURPRISE_TALL_NEAR_MM
+    assert o['confirmed_mm'] == expected

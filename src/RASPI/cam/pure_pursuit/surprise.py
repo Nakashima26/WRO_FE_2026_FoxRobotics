@@ -446,6 +446,12 @@ class SurpriseInterpreter:
                     lower = estimate_height(bev, box, shape, allow_top_clipped=True)
                     clipped_tall = lower is not None and lower >= 125
                 candidate = 150 if clipped_tall else None if height is None else min((50, 100, 150), key=lambda z: abs(z-height))
+                # Banco 12-05 (calib a3aa6829): el 150 mide 123-133 de 0.5 a 1.5 m. Normales reales 1013-1021 a <=800 mm:
+                # rojo <=116, verde <=106. De cerca el corte 100/150 baja de 125 (clase más cercana) a este valor.
+                near_min = getattr(C, "SURPRISE_TALL_NEAR_MIN_MM", None)
+                if (near_min is not None and candidate == 100 and height >= float(near_min) and foot is not None
+                        and (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX <= float(C.SURPRISE_TALL_NEAR_MM)):
+                    candidate = 150
                 # De cerca (pie <= SURPRISE_TALL_NEAR_MM) entre 100 y 150 gana la clase más cercana (corte 125): el
                 # 150 de N/T3 se mide 128-141 a 540-700 mm (orillas601-604; 604 nunca juntó racha y chocó con la
                 # isla); los normales cercanos de 590-603 no pasan de 117. De lejos un verde normal llega a 126-134
