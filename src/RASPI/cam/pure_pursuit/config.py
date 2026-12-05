@@ -1731,6 +1731,8 @@ LOC_SENSOR_JUMP_MM = 100.0
 LOC_REANCHOR_N = None
 LOC_REANCHOR_SPREAD_MM = 40.0
 LOC_REANCHOR_P_MM = 400.0
+# tL/tR fuera del gate de 3σ que repite el mismo nu (± SPREAD) a lo largo de esto (mm de avance, en recta, tc>=1): reancla. None = apagado.
+LOC_REANCHOR_LAT_TRAVEL_MM = None
 # Perfil: aceleración lateral menor en curvas muy cerradas (|κ| > TIGHT_KAPPA, 1/mm).
 # Con radio < lookahead (200 mm) el pure pursuit corta hacia adentro (esquinas de la
 # isla, semilla 3). None = apagado (todas las curvas con A_LAT_MM_S2).

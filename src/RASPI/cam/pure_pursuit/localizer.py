@@ -129,6 +129,7 @@ class Localizer:
         self.n_rej = 0
         self.n_reanchor = 0
         self._rej = {}
+        self._rej_lat = {}               # tL/tR fuera del gate: [(x, y, nu)] mientras digan lo mismo
         self._tf_n = 0                   # lecturas tF válidas vistas (para exigir candidatas seguidas)
         self.n_tf_wall = 0
         self._prev_z = {}
@@ -463,6 +464,23 @@ class Localizer:
             return math.inf
         return float(np.min(np.abs(distances[obstacle] - reading)))
 
+    def _lat_persist(self, key, kind, surf, z, nu, race, race_tc) -> bool:
+        """tL/tR fuera del gate que dice lo mismo durante LOC_REANCHOR_LAT_TRAVEL_MM de avance: una señal (50 mm)
+        no dura tanto en el cono, es la pared/isla y la pose va corrida (gemelo acomodo 4: cajón 246 mm mal,
+        tL 55 vs esperado ~255 tirado 5 s hasta chocar E/T1)."""
+        trav = getattr(C, "LOC_REANCHOR_LAT_TRAVEL_MM", None)
+        # Sin tope de giro: el mismo nu (± SPREAD) a lo largo de 250 mm ya excluye la vuelta (y _yaw_rate usa reloj de pared).
+        if (trav is None or not race or race_tc is None or race_tc < 1 or kind != "tof" or key not in ("tL", "tR")
+                or surf not in (_WALL, _ISLAND) or z > 400.0 or abs(nu) > 350.0):
+            self._rej_lat.pop(key, None)
+            return False
+        hist = self._rej_lat.setdefault(key, [])
+        if hist and (abs(nu - hist[0][2]) > float(getattr(C, "LOC_REANCHOR_SPREAD_MM", 40.0))
+                     or (nu > 0) != (hist[0][2] > 0)):
+            hist.clear()
+        hist.append((float(self.x[0]), float(self.x[1]), nu))
+        return math.hypot(hist[-1][0] - hist[0][0], hist[-1][1] - hist[0][1]) >= float(trav)
+
     def _shifted_segs(self, dx: float, dy: float):
         """Mapa visto desde un carro corrido (dx, dy): las maderas se corren con él."""
         a, b, k = self.segs
@@ -628,6 +646,15 @@ class Localizer:
                         self._sign_update(key, mount, z, zs, ack)
                         continue
             zh, surf, cosi = self._expect(self.x, mount, kind)
+            lat_forced = False
+            if (surf == _SIGN and race and kind == "tof" and key in ("tL", "tR")
+                    and self.occlusion_segs is not self.segs):
+                # El rayo pega en un asiento sin resolver ("?"): si la lectura repite contra la pared/isla a lo largo
+                # de LOC_REANCHOR_LAT_TRAVEL_MM no hay señal ahí (mide 50 mm) y se usa contra la pared/isla.
+                zk, sk, ck = self._expect(self.x, mount, kind, self.occlusion_segs)
+                if (sk in (_WALL, _ISLAND) and math.isfinite(zk)
+                        and self._lat_persist(key, kind, sk, z, z - zk, race, race_tc)):
+                    zh, surf, cosi, lat_forced = zk, sk, ck, True
             if surf not in (_WALL, _ISLAND) or not math.isfinite(zh):
                 continue
             far_exp = (kind == "tof" and getattr(C, "LOC_TOF_EXPECT_GATE", False)
@@ -721,7 +748,8 @@ class Localizer:
                 hist = self._rej.setdefault(key, [])
                 hist.append(nu)
                 del hist[:-int(n_re or 1)]
-                if not far_tf and not (n_re and len(hist) >= int(n_re) and surf == _WALL
+                lat_ok = lat_forced or self._lat_persist(key, kind, surf, z, nu, race, race_tc)
+                if not far_tf and not lat_ok and not (n_re and len(hist) >= int(n_re) and surf == _WALL
                         and max(hist) - min(hist) <= float(getattr(C, "LOC_REANCHOR_SPREAD_MM", 40.0))
                         and (min(hist) > 0 or max(hist) < 0)):
                     self.n_rej += 1
@@ -733,6 +761,7 @@ class Localizer:
                 print(f"[LOC] reancla {key} nu={nu:+.0f} z={z:.0f} esperado={zh:.0f} "
                       f"pose=({self.x[0]:.0f},{self.x[1]:.0f})", flush=True)
             self._rej.pop(key, None)
+            self._rej_lat.pop(key, None)
             K = self.P @ H / S
             dx = K * nu
             self.x = self.x + dx
