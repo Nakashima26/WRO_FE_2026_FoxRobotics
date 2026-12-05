@@ -2529,6 +2529,8 @@ const int   WALL_PANIC_DEB  = 2;
 const float WALL_PANIC_RAMPA = 150.0f;  // modo ruta: unidades de servo/s (12-04 orillas911: entraba/salía 0<->30 en un ciclo, servo 85->126 en 40 ms)
 const float WALL_PANIC_RAMPA_SALE = 600.0f;  // al soltar (|panic| baja): 918 con 150 seguia empujando 0.12 s con el carro ya alejandose de la isla -> se pasaba al otro lado
 const float WALL_HOLD_PRED_S = 0.15f;   // hold en recta con el rumbo de dentro de esto (e + giro*t): si ya gira hacia fuera de la pared no empuja (918 t5.3-5.5)
+const float WALL_HOLD_RUTA_MARGEN_CM = 3.0f;  // modo ruta: el hold deja al carro hasta esto más cerca de la pared que la ruta (12-04 919)
+const float WALL_HOLD_MIN_CM         = 5.0f;  // piso del hold en modo ruta aunque la ruta pida ir más pegado
 // 12-01 orillas637: en RECTA (modo ruta) no se avienta: se sostiene WALL_HOLD_SEG_CM.
 // Rumbo permitido hacia la pared = asin(KV*(d - SEG)/v); solo se corrige el rumbo de más,
 // así no rebota al otro lado. Esquinas (cuadros de 1 m del tapete): wallPanic de siempre.
@@ -5569,6 +5571,12 @@ static float rutaCteMm(float x, float y) {
   }
   return sqrtf(best);
 }
+// cte con signo (mm, + = carro a la IZQUIERDA de la ruta), lado según el tramo en rutaI.
+static float rutaCteSigno(float x, float y) {
+  const int a = ((rutaI % rutaN) + rutaN) % rutaN, b = (a + 1) % rutaN;
+  const float cr = (rutaX[b] - rutaX[a]) * (y - rutaY[a]) - (rutaY[b] - rutaY[a]) * (x - rutaX[a]);
+  return rutaCteMm(x, y) * (cr >= 0.0f ? 1.0f : -1.0f);
+}
 float rutaSubWheelDeg = 0.0f;   // ultimo volante pedido (lo escribe el caller antes del motor)
 void rutaSubvirajeActualiza(float x, float y) {
   static unsigned long tRef = 0, tHold = 0;
@@ -5681,12 +5689,7 @@ void rutaLogDiag(char modo, float rueda, float panic, int servo) {
   if (now - last < RUTA_LOG_MS) return;
   last = now;
   float cte = 0.0f;
-  if (modo == 'E') {
-    const int a = ((rutaI % rutaN) + rutaN) % rutaN, b = (a + 1) % rutaN;
-    const float sx = rutaX[b] - rutaX[a], sy = rutaY[b] - rutaY[a];
-    const float cr = sx * (rutaDbg.y - rutaY[a]) - sy * (rutaDbg.x - rutaX[a]);
-    cte = rutaCteMm(rutaDbg.x, rutaDbg.y) * (cr >= 0.0f ? 1.0f : -1.0f);
-  }
+  if (modo == 'E') cte = rutaCteSigno(rutaDbg.x, rutaDbg.y);
   char b[200];
   const int n = snprintf(b, sizeof(b), "RL,%lu,%c,%d,%ld,%ld,%ld,%ld,%d,%d,%ld,%ld,%ld,%ld,%d,%d,%d,%ld,%d,%d,%lu,%d,%ld\n",
     now, modo, turnsCompleted, lroundf(rutaDbg.x), lroundf(rutaDbg.y), lroundf(rutaDbg.h * 10.0f), lroundf(cte),
@@ -6569,12 +6572,21 @@ void controlPID(long distL, long distR) {
       while (e > 180.0f) e -= 360.0f;
       while (e < -180.0f) e += 360.0f;
       float v = max(fabsf(encVelMmS) / 10.0f, 20.0f);   // cm/s
+      // Modo ruta: defiende lo que pide la ruta (a lo sumo WALL_HOLD_RUTA_MARGEN_CM más cerca), no SEG fijo.
+      // 12-04 910-919: la ruta iba a 6-8 cm de la isla, el hold a 12 sacaba al carro 30-50 mm, la rampa de cte
+      // acortaba el lookahead y el PP regresaba de golpe -> vaivén de tope a tope en las rectas pegadas.
+      float segL = WALL_HOLD_SEG_CM, segR = WALL_HOLD_SEG_CM;
+      if (piRuta && rutaN >= 2) {
+        const float cteCm = rutaCteSigno(holdX, holdY) / 10.0f;   // + = carro a la izq de la ruta
+        segL = constrain(distL + cteCm - WALL_HOLD_RUTA_MARGEN_CM, WALL_HOLD_MIN_CM, (float)WALL_HOLD_SEG_CM);
+        segR = constrain(distR - cteCm - WALL_HOLD_RUTA_MARGEN_CM, WALL_HOLD_MIN_CM, (float)WALL_HOLD_SEG_CM);
+      }
       if (contadorPanicL >= WALL_PANIC_DEB && !dodgeIzq) {
-        float ePerm = asinf(constrain(WALL_HOLD_KV * (distL - WALL_HOLD_SEG_CM) / v, -0.35f, 0.35f)) * RAD_TO_DEG;
+        float ePerm = asinf(constrain(WALL_HOLD_KV * (distL - segL) / v, -0.35f, 0.35f)) * RAD_TO_DEG;
         if (e > ePerm) wallPanic -= (e - ePerm) * WALL_HOLD_KH;     // va de más hacia la IZQ -> der
       }
       if (contadorPanicR >= WALL_PANIC_DEB && !dodgeDer) {
-        float ePerm = asinf(constrain(WALL_HOLD_KV * (distR - WALL_HOLD_SEG_CM) / v, -0.35f, 0.35f)) * RAD_TO_DEG;
+        float ePerm = asinf(constrain(WALL_HOLD_KV * (distR - segR) / v, -0.35f, 0.35f)) * RAD_TO_DEG;
         if (-e > ePerm) wallPanic += (-e - ePerm) * WALL_HOLD_KH;   // va de más hacia la DER -> izq
       }
     } else {
