@@ -2183,7 +2183,7 @@ PARK_AJ float PARK_R_X0_MM       = -18.0f;   // x donde debe empezar la reversa 
 // a la pared seguia a la separacion (sep 290 -> tR final 51 y rozo afuera; 329 -> 121, quedo afuera). tR_final ~ sep - |y0| - 80.
 PARK_AJ float PARK_R_D_MM        = 150.0f;   // -> tR final ~70
 PARK_AJ float PARK_R_Y0_MIN_MM   = 110.0f;   // |y0| minimo y maximo
-PARK_AJ float PARK_R_Y0_MAX_MM   = 260.0f;
+PARK_AJ float PARK_R_Y0_MAX_MM   = 170.0f;   // 916: y0 190 (SEP 340), recta acabo en y -195 x 25 y la contravuelta pego el costado con la madera 2 (tR 3, SIN AVANCE); la mas honda buena: 915 y -169
 // Para que x0 caiga en PARK_R_X0_MM con esa profundidad, el tramo 0 termina en x_s = X0 + DX_EXT + K_RECTA*(|y0| - DY_EXT):
 PARK_AJ float PARK_R_DX_EXT_MM   = 140.0f;   // 499-502: el tramo 1 (rev a tope a 61) mueve x -138..-143, y -73..-91
 PARK_AJ float PARK_R_DY_EXT_MM   = 84.0f;
