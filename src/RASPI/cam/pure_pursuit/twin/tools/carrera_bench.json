@@ -144,7 +144,7 @@
   "fw": {
     "MOTOR_CURVE_LIVE": "true",
     "PARK_SCAN_ARRIVAL_COMP": "true",
-    "GYRO_ZUPT": "true",
+    "GYRO_ZUPT": "false",
     "PARK_PL_TOF_ANCLA": "true",
     "PARK_PL_CIERRE_HUELLA": "true",
     "PARK_PL_ARCO_CALIBRADO": "true",

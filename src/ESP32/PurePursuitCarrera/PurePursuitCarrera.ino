@@ -7031,11 +7031,11 @@ void setup() {
 #if FOX_BNO && FOX_ENCODER && !defined(FOX_SIL)
     if (GYRO_ZUPT) {
       if (piReadyReceived) {
-        if (bnoYawValid && millis() - bnoLastMs <= 150) {
-          gyroBiasDps = gyroZuptFit.estimate();
-        }
-        Serial.print("[ZUPT] bias_dps=");
-        Serial.println(gyroBiasDps, 3);
+        // 2026-12-04: el bias se calcula pero NO se aplica. Real 922-929: 7 corridas estimaron 0 y 2 metieron
+        // un bias falso (925 0.49 °/s, 929 1.2 °/s, carro movido en el cajón) con el BNO crudo bien: el yaw
+        // se fue 19-32° y la 929 chocó con la verde. El RVC del BNO085 ya compensa su deriva.
+        Serial.print("[ZUPT] estimado (no aplicado) bias_dps=");
+        Serial.println(bnoYawValid && millis() - bnoLastMs <= 150 ? gyroZuptFit.estimate() : 0.0f, 3);
       } else {
         delay(10);
         continue;
