@@ -1504,7 +1504,8 @@ class RouteMode:
                 # El perfil de vueltas ya no manda al entrar al cajón.
                 # Frenar antes del ápice y mantener el tope hasta liberar la lata.
                 if -C.ROBOT_LENGTH_MM <= ahead <= 500.0 and math.hypot(sx - x, sy - y) <= 600.0:
-                    self.rv = 125 if self.rv is None else min(self.rv, 125)
+                    cap_e = int(getattr(C, "ROUTE_PARK_ENTRY_PWM", 125))
+                    self.rv = cap_e if self.rv is None else min(self.rv, cap_e)
                     self._rvt("entrada_cajon")
         # ToF interior (isla): el perfil mira la ruta, no el cte. orillas219 iba a PWM 255
         # con dL=15 cm y rozó a 9 cm. Capar por el lateral del lado de la isla.

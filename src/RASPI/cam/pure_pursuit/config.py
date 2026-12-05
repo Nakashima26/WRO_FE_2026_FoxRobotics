@@ -1621,6 +1621,7 @@ ROUTE_CORNER_EXIT_CLEAR_MM = 70.0  # orillas170 (semilla 4) con 40 rozo E/T2R y 
 ROUTE_CORNER_EXIT_INSIDE_EXTRA_MM = 0.0  # reserva adicional si se pasa del lado de la isla
 ROUTE_L1_SOFT_CLEAR_MM = None  # margen blando de la ruta en vuelta 1 desde tc>=1 (con asientos sin ver). None = ROUTE_SOFT_CLEAR_MM
 ROUTE_L1_MIN_PWM = None    # piso del perfil en vuelta 1 (1<=tc<4). None = ROUTE_PROFILE_MIN_PWM
+ROUTE_PARK_ENTRY_PWM = 125   # tope rv al pasar el asiento de entrada al cajón (tc>=11). 12-04: real 898-905 ~280 mm/s 2.0-2.3 s
 ROUTE_L1_UPLOAD_PWM = None # tope en vuelta 1 (1<=tc<4) mientras sube la ruta al ESP. None = ROUTE_UPLOAD_PWM
 ROUTE_MOTOR_CURVE_LIVE = False  # Usa vb del ACK del ESP, en milivoltios.
 ROUTE_MOTOR_VBAT_FILE = None  # Opcional: archivo actualizado por el medidor de la Pi, entero mV.
