@@ -754,7 +754,8 @@ const float MOTOR_PWM0_REV   = 37.6f;
 const float LAZO_CODO_PWM    = 155.0f;
 const float LAZO_V_255       = 1575.0f; // mm/s a PWM 255 (adelante) = máx. del N30 con pila cargada (N30Test 2026-11-17)
 const float LAZO_V_MAX       = 0.0f;  // mm/s; 0 = sin tope
-const float LAZO_V_MAX_L1    = 1000.0f;    // mm/s tope propio de vuelta 1 (tc<4, fuera de INICIO); 0 = usa LAZO_V_MAX
+const float LAZO_V_MAX_L1    =  800.0f;   // 12-05: 1000 -> 800 (usuario: -200 mm/s; real 948-954 llegaba a 1080-1140)    // mm/s tope propio de vuelta 1 (tc<4, fuera de INICIO); 0 = usa LAZO_V_MAX
+const float LAZO_V_MAX_L23   = 1300.0f;   // mm/s tope de vueltas 2-3 (antes sin tope: real 948-954 pila nueva 1430-1500; usuario -200); 0 = sin tope
 const float LAZO_KP          = 0.10f;   // PWM por mm/s
 const float LAZO_KI          = 0.60f;   // PWM por mm/s·s
 const float LAZO_I_MAX       = 80.0f;   // PWM
@@ -2763,6 +2764,7 @@ int lazoVelocidad(int pwm) {
   bool sinTope = (turnsCompleted >= 4 && turnsCompleted < TURNS_PER_RACE);
   float vTope = (LAZO_V_MAX_L1 > 0.0f && turnsCompleted < 4 && estado != INICIO) ? LAZO_V_MAX_L1 : LAZO_V_MAX;   // vuelta 1 propia; 0 = como LAZO_V_MAX
   if (!sinTope && vTope > 0.0f && vObj > vTope) vObj = vTope;
+  if (sinTope && LAZO_V_MAX_L23 > 0.0f && vObj > LAZO_V_MAX_L23) vObj = LAZO_V_MAX_L23;
   if (motorCurveClosedLoop(dir)) vObj = min(vObj, motorCurveSpeed(MOTOR_CURVE_N - 1));
   float ff = motorCurveClosedLoop(dir) ? motorCurvePwmFor(vObj) : vObj / km + pm;
   float g  = LAZO_K_FWD / km;                       // KP/KI afinados con el N20: misma ganancia en mm/s
