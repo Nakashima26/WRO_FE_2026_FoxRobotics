@@ -2527,6 +2527,8 @@ const int   WALL_PANIC_EXT_CM = 30;
 const float WALL_PANIC_GAIN = 2.4f;
 const int   WALL_PANIC_DEB  = 2;
 const float WALL_PANIC_RAMPA = 150.0f;  // modo ruta: unidades de servo/s (12-04 orillas911: entraba/salía 0<->30 en un ciclo, servo 85->126 en 40 ms)
+const float WALL_PANIC_RAMPA_SALE = 600.0f;  // al soltar (|panic| baja): 918 con 150 seguia empujando 0.12 s con el carro ya alejandose de la isla -> se pasaba al otro lado
+const float WALL_HOLD_PRED_S = 0.15f;   // hold en recta con el rumbo de dentro de esto (e + giro*t): si ya gira hacia fuera de la pared no empuja (918 t5.3-5.5)
 // 12-01 orillas637: en RECTA (modo ruta) no se avienta: se sostiene WALL_HOLD_SEG_CM.
 // Rumbo permitido hacia la pared = asin(KV*(d - SEG)/v); solo se corrige el rumbo de más,
 // así no rebota al otro lado. Esquinas (cuadros de 1 m del tapete): wallPanic de siempre.
@@ -6563,6 +6565,7 @@ void controlPID(long distL, long distR) {
       float carril = (sec == 2) ? 90.0f : (sec == 1) ? 0.0f : (sec == 0) ? 270.0f : 180.0f;
       if (!direccionIzquierda) carril += 180.0f;
       float e = carril - (rutaTh - anguloTotal);   // + = apunta a la izquierda del carril
+      e += gyroRate * WALL_HOLD_PRED_S;            // d(e)/dt = gyroRate: rumbo predicho
       while (e > 180.0f) e -= 360.0f;
       while (e < -180.0f) e += 360.0f;
       float v = max(fabsf(encVelMmS) / 10.0f, 20.0f);   // cm/s
@@ -6583,7 +6586,8 @@ void controlPID(long distL, long distR) {
       static float wpPrev = 0.0f;
       static unsigned long wpMs = 0;
       const unsigned long ahora = millis();
-      const float paso = WALL_PANIC_RAMPA * min(ahora - wpMs, 100UL) / 1000.0f;
+      const bool sale = fabsf(wallPanic) < fabsf(wpPrev) && wallPanic * wpPrev >= 0.0f;
+      const float paso = (sale ? WALL_PANIC_RAMPA_SALE : WALL_PANIC_RAMPA) * min(ahora - wpMs, 100UL) / 1000.0f;
       wallPanic = constrain(wallPanic, wpPrev - paso, wpPrev + paso);
       wpPrev = wallPanic; wpMs = ahora;
     }
