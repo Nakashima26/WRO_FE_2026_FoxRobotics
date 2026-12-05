@@ -2526,6 +2526,7 @@ const int   WALL_PANIC_CM   = 18;
 const int   WALL_PANIC_EXT_CM = 30;
 const float WALL_PANIC_GAIN = 2.4f;
 const int   WALL_PANIC_DEB  = 2;
+const float WALL_PANIC_RAMPA = 150.0f;  // modo ruta: unidades de servo/s (12-04 orillas911: entraba/salía 0<->30 en un ciclo, servo 85->126 en 40 ms)
 // 12-01 orillas637: en RECTA (modo ruta) no se avienta: se sostiene WALL_HOLD_SEG_CM.
 // Rumbo permitido hacia la pared = asin(KV*(d - SEG)/v); solo se corrige el rumbo de más,
 // así no rebota al otro lado. Esquinas (cuadros de 1 m del tapete): wallPanic de siempre.
@@ -6550,7 +6551,9 @@ void controlPID(long distL, long distR) {
     // una pared -> empujarlo al centro tira el carro contra/al lado equivocado
     // del poste (verde de recta 3, run 2026-09-07). El lado opuesto (overshoot
     // contra la pared de enfrente) sí queda protegido.
-    bool piEsquivando = piPriority || piMemoryFrames > 0;
+    // Modo ruta: la Pi manda prio=1/mem=1 siempre y obs = su propia rueda -> esto apagaba el lado hacia el que
+    // el carro ya gira y dejaba prendido el que suma volante de más (12-04 orillas911). Solo el modo visión viejo.
+    bool piEsquivando = !piRuta && (piPriority || piMemoryFrames > 0);
     bool dodgeIzq = piEsquivando && obsBiasNorm < -0.15f;   // Pi vira izquierda (p.ej. verde)
     bool dodgeDer = piEsquivando && obsBiasNorm >  0.15f;   // Pi vira derecha  (p.ej. rojo)
     float holdX = 0.0f, holdY = 0.0f;
@@ -6576,6 +6579,14 @@ void controlPID(long distL, long distR) {
       if (contadorPanicL >= WALL_PANIC_DEB && !dodgeIzq) wallPanic -= (panicL - distL) * WALL_PANIC_GAIN;  // cerca IZQ -> der
     }
     wallPanic = constrain(wallPanic, -30.0f, 30.0f);
+    if (piRuta) {   // sin escalones: rampa de WALL_PANIC_RAMPA al entrar y al salir
+      static float wpPrev = 0.0f;
+      static unsigned long wpMs = 0;
+      const unsigned long ahora = millis();
+      const float paso = WALL_PANIC_RAMPA * min(ahora - wpMs, 100UL) / 1000.0f;
+      wallPanic = constrain(wallPanic, wpPrev - paso, wpPrev + paso);
+      wpPrev = wallPanic; wpMs = ahora;
+    }
   }
 
   // ── Decisión según modo ───────────────────────────────────────────────────
