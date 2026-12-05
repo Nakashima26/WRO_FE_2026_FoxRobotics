@@ -1979,7 +1979,7 @@ PARK_AJ float        PARK_PL_EB_CM               = 3.0f;    // holgura de la esq
 PARK_AJ float        PARK_PL_EC_CM               = 3.0f;
 PARK_AJ float        PARK_PL_ED_CM               = 1.5f;
 PARK_AJ float        PARK_PL_D3_MM               = 45.0f;   // tope de distancia del tramo adelante
-PARK_AJ int          PARK_PL_PWM_REV             = 84;
+PARK_AJ int          PARK_PL_PWM_REV             = 100;   // 12-04: 84 (83 mm/s) -> 100 (~141 mm/s). 907 loseta: a 83 mm/s se pegaba, el arranque 88 lo lanzaba a 200-230, el corte a 0 lo frenaba: golpecitos cada ~0.3 s
 PARK_AJ int          PARK_PL_PWM_FWD             = 80;
 // Anti-atasco del plan: si en PARK_PL_ATASCO_MS el encoder no avanzó PARK_PL_ATASCO_MM, sube el PWM
 // PARK_PL_ATASCO_PASO (hasta +PARK_PL_ATASCO_MAX); en cuanto se mueve vuelve al PWM normal. 2026-11-11:
@@ -2035,7 +2035,7 @@ PARK_AJ int          PARK_PL_DESPEGUE_FWD_MM     = 100;     // adelante solo con
 // pedida (vMando del PWM del tramo): no pasa de lo que el plan ya pide. 0 = apagado.
 PARK_AJ int          PARK_PL_PISO_RECTO          = 72;
 PARK_AJ int          PARK_PL_PISO_LOCK           = 88;
-PARK_AJ float        PARK_PL_PISO_VMAX           = 80.0f;   // mm/s: arriba de esto el piso no empuja (gemelo: a 120 mm/s el avance del zigzag tocaba la madera)
+PARK_AJ float        PARK_PL_PISO_VMAX           = 130.0f;  // 12-04: 80 -> 130 (con REV 100 el piso sostiene la marcha en vez de dejarla pegarse; el real ya pulsaba a 200+)   // mm/s: arriba de esto el piso no empuja (gemelo: a 120 mm/s el avance del zigzag tocaba la madera)
 const int            PARK_PL_LEGS                = 8;
 const bool           PARK_PL_ZZ                  = true;   // tras el tramo 2 solo zigzag (sin recta ni tramos 4-6)
 // ══ PARK_SIMPLE (2026-11-28): parking por geometria medida, fases 50-59 ═══════════════════════════════
