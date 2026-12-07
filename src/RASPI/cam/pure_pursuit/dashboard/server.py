@@ -524,6 +524,23 @@ class Handler(BaseHTTPRequestHandler):
                 if jpg is None:
                     return self._send(404, b"sin frame", "text/plain")
                 return self._send(200, jpg, "image/jpeg")
+            if p == "/api/runs.zip" or (p.startswith("/api/runs/") and p.endswith("/zip")):
+                # ?n=5 baja las últimas n corridas; /api/runs/<nombre>.avi/zip baja una (avi + tele + log)
+                import tempfile
+                if p == "/api/runs.zip":
+                    names = [r["name"] for r in runs.list_runs(VIDEOS, max(1, min(int(q.get("n", 5)), 40)))]
+                    fname = "corridas.zip"
+                else:
+                    names = [Path(p[len("/api/runs/"):-len("/zip")]).name]
+                    fname = Path(names[0]).stem + ".zip"
+                tmp = tempfile.NamedTemporaryFile(suffix=".zip", delete=False)
+                tmp.close()
+                try:
+                    if not runs.bundle_zip(VIDEOS, names, tmp.name):
+                        return self._send(404, b"sin corridas", "text/plain")
+                    return self._file(tmp.name, "application/zip", {"Content-Disposition": f'attachment; filename="{fname}"'})
+                finally:
+                    os.unlink(tmp.name)
             if p.startswith("/api/runs/"):
                 name = Path(p[len("/api/runs/"):]).name
                 return self._file(str(VIDEOS / name), "application/octet-stream",

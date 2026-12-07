@@ -412,3 +412,26 @@ def log_grep(videos: Path, name: str, patron: str, desde: float = -1e9, hasta: f
                 if len(out) >= n:
                     break
     return "\n".join(out) + "\n"
+
+
+def bundle_zip(videos: Path, names: list[str], dest: str) -> list[str]:
+    """Un .zip con, por corrida: el .avi, su _tele.jsonl y log.txt (journal completo de la corrida).
+    Para llevarse las corridas sin el carro (competencia). Devuelve las corridas incluidas."""
+    import zipfile
+    done = []
+    with zipfile.ZipFile(dest, "w", zipfile.ZIP_STORED) as z:   # el .avi ya viene comprimido
+        for name in names:
+            v = videos / Path(name).name
+            if not v.is_file():
+                continue
+            stem = v.stem
+            z.write(v, f"{stem}/{v.name}")
+            tp = tele_path(v)
+            if tp.is_file():
+                z.write(tp, f"{stem}/{tp.name}")
+            try:
+                z.writestr(f"{stem}/log.txt", log_grep(videos, v.name, ".", maxc=4000, n=10 ** 7))
+            except Exception as e:   # sin journal (no es la Pi): lo demás se baja igual
+                z.writestr(f"{stem}/log.txt", f"(sin log: {e})\n")
+            done.append(stem)
+    return done

@@ -444,7 +444,7 @@ async function loadRuns() {
   try {
     const r = await api("/api/runs");
     $("#runs").innerHTML = "<tr><th>archivo</th><th>MB</th><th>fecha</th></tr>" +
-      r.map((f) => `<tr><td><a href="/api/runs/${f.name}">${f.name}</a></td><td>${f.mb}</td><td>${f.t}</td></tr>`).join("");
+      r.map((f) => `<tr><td><a href="/api/runs/${f.name}">${f.name}</a> <a href="/api/runs/${f.name}/zip" title="avi + tele + log">⬇ zip</a></td><td>${f.mb}</td><td>${f.t}</td></tr>`).join("");
   } catch (e) { $("#runs").innerHTML = `<tr><td>${e.message}</td></tr>`; }
 }
 $("#btn-runs").onclick = loadRuns;
@@ -1013,7 +1013,7 @@ async function loadRepList() {
     $("#rep-runs").innerHTML = "<tr><th>corrida</th><th>fecha</th><th>MB</th><th>telemetría</th><th></th></tr>" +
       REP_LIST.map((f) => `<tr class="${REP.on && REP.name === f.name ? "sel" : ""}"><td>${f.name.replace(".avi", "")}</td><td>${f.t}</td><td>${f.mb}</td>` +
         `<td>${f.tele ? src[f.tele] || f.tele : '<span class="muted">se arma del journal</span>'}</td>` +
-        `<td><button class="small ok" data-rep="${f.name}">ver</button> <a href="/api/runs/${f.name}" title="descargar .avi">⬇</a></td></tr>`).join("");
+        `<td><button class="small ok" data-rep="${f.name}">ver</button> <a href="/api/runs/${f.name}" title="descargar .avi">⬇</a> <a href="/api/runs/${f.name}/zip" title="avi + tele + log en un zip">zip</a></td></tr>`).join("");
     $$("[data-rep]").forEach((b) => b.onclick = () => repOpen(b.dataset.rep));
   } catch (e) { $("#rep-runs").innerHTML = `<tr><td>${e.message}</td></tr>`; }
 }
