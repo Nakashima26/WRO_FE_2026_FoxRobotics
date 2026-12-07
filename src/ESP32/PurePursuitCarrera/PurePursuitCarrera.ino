@@ -29,6 +29,22 @@
 
 #include <Wire.h>
 
+// ═════════════════════════════════════════════════════════════════════════════
+// CONFIGURACIÓN DE CARRERA — lo que se puede tener que cambiar el día de la competencia.
+// Después de cambiar algo: compilar y flashear este .ino al ESP, y reiniciar wro-runtime.
+// ═════════════════════════════════════════════════════════════════════════════
+
+// Salida del estacionamiento: servo a tope ANTES del botón (hacia el lado de salida, según los ToF).
+//   true  = las llantas ya están giradas al picar el botón: sale de una vez.
+//   false = el servo se queda al centro hasta el botón (si los jueces no permiten pregirar);
+//           al picarlo gira y espera INICIO_SERVO_ESPERA_MS quieto antes de rodar.
+// Por qué girar antes: el arco necesita ~95 mm libres delante de la nariz; arrancar mientras el servo
+// viaja (~73° a ~600°/s) se come ese margen y la esquina delantera toca la madera de enfrente.
+const bool INICIO_PRE_SERVO = true;
+const unsigned long INICIO_SERVO_ESPERA_MS = 300;   // 100 -> 300: en real (orillas512-515) los primeros ~50 mm salian casi rectos (yaw<6) con el servo aun viajando; a 60 grados iba ~75 mm mas adelante y topaba la lata de T2
+
+// ═════════════════════════════════════════════════════════════════════════════
+
 // ── Pines ─────────────────────────────────────────────────────────────────────
 #define TRIG_L      27
 #define ECHO_L      32
@@ -1096,14 +1112,7 @@ const int  INICIO_DIR_MIN_GAP_CM       = 25;   // |dL-dR| mínimo para latchear 
 // (salida_cajon.py): 2 = ADENTRO (cruzar al carril interior: rojo en CW / verde en
 // CCW) -> la S se abre a ~90° (una "caja") hasta pasar la fila interior.
 const bool INICIO_REVERSA              = false; // true = fases 4-8 de antes (reversa colchón)
-// Servo a tope ANTES de mover el carro: con la llanta interior a ~53° (R ~140 mm) el arco
-// necesita ~95 mm libres delante de la nariz; arrancar mientras el servo viaja (~73° a
-// ~600°/s) se come ese margen y la esquina delantera toca la madera de enfrente.
-// Antes del botón el servo se va a tope hacia la salida del cajón (según los ToF laterales).
-// false = el servo se queda al centro hasta el botón (por si girarlo antes del arranque no es legal);
-// al arrancar gira y espera 100 ms antes de rodar, como antes de esta función.
-const bool INICIO_PRE_SERVO = true;
-const unsigned long INICIO_SERVO_ESPERA_MS = 300;   // 100 -> 300: en real (orillas512-515) los primeros ~50 mm salian casi rectos (yaw<6) con el servo aun viajando; a 60 grados iba ~75 mm mas adelante y topaba la lata de T2
+// (INICIO_PRE_SERVO e INICIO_SERVO_ESPERA_MS: ver CONFIGURACIÓN DE CARRERA hasta arriba)
 // Aun así, con R ~140 mm la esquina delantera exterior toca la madera de enfrente a ~36° de
 // giro (por ~6 mm). A los INICIO_3P_ANG_DEG da una reversa corta con el servo al otro tope
 // (la nariz sigue entrando y la cola ya se alejó de la madera de atrás) y vuelve al arco.
