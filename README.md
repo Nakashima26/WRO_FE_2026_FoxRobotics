@@ -980,6 +980,8 @@ Mutation probability and tournament size came from a sensitivity sweep. With 8 i
 
 **Result.** 20 generations evaluated 128 distinct individuals (384 races) in **3.1 min** on an 18-core laptop.
 
+**How many races fit in a given time.** Every race is independent, so they run in parallel, one per core. On the 18-core laptop that is about **124 races per minute (~7 400 per hour)**: the 384 races above took 3.1 min, and one full 66-race validation takes about 30 s. The count grows with the number of cores, so a machine with more compute tests proportionally more candidates in the same time. It only runs on a computer, not on the car: the Pi is too slow to run the twin.
+
 | | Current car | GA best |
 |---|---|---|
 | Training (3 layouts), laps 1–3 | 35.27 s | **33.68 s** |
