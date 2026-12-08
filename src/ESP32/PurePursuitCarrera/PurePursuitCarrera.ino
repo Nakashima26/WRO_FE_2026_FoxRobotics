@@ -1150,6 +1150,9 @@ const float INICIO_TF_VENTANA_MM        = 250.0f; // solo en los últimos mm del
 // fila (rozó el verde W/T2). Con KP > 0, la fase 2 adentro sostiene INICIO_ANG_ADENTRO_DEG con el gyro.
 const float INICIO_RECTO_HOLD_KP       = 4.0f;  // servo° por grado de error de rumbo (0 = servo al centro, como antes)
 const float INICIO_RECTO_HOLD_MAX      = 45.0f; // tope de |servo-centro|
+// 2026-12-08 (orillas1034, verde W/T2): el hold oscilaba a 77-87° justo al cruzar la fila y el carro avanzó ~30 mm hacia
+// la lata. Sostener un poco pasado de 90 lo hace retroceder a lo largo mientras cruza (~-35 mm en 400 de lateral).
+const float INICIO_RECTO_HOLD_DEG      = 95.0f;
 const int  INICIO_TARDE_MIN_DEG    = 25;   // isal=2 llega en la contravuelta (fase 3) con |ang| >= esto: vuelve al recto (0 = no)
 const int  INICIO_RECTO_PWM            = 165;    // fase 2 (recta perpendicular): PWM; 0 = inicioPwm(). Es el tramo sin curva: puede ir más rápido que los arcos
 const float INICIO_RECTO_LEAD_S        = 0.15f; // fase 2: adelanta el fin esta cantidad de s x velocidad (odometría), para frenar antes de la contravuelta
@@ -1181,6 +1184,10 @@ bool  inicioMiraHecho = false;   // fase 13 (mirador) solo una vez
 // esperar la lata del asiento cercano (en real solo se ve a ~60 grados: orillas513/515/516 la decision llegaba ya encima).
 const int  INICIO_MIRA_DEG = 50;             // corte del servo; con la inercia queda a ~60
 const unsigned long INICIO_MIRA_MS = 300;
+// 2026-12-08 (orillas1037-1041): con el volante a tope en coast el carro seguía girando en el mirador (60 -> 96-110°) y la
+// contravuelta afuera desde ahí dejaba 370-430 de lateral (objetivo 200): la nariz pegaba a la lata de T2. Servo al
+// centro al entrar; si luego es isal=2 espera esto a que el servo vuelva a tope antes de rodar.
+const unsigned long INICIO_MIRA_SERVO_MS = 150;
 bool  inicio3pHecho = false;   // la reversa de corrección (fase 11) solo una vez
 float inicioY0 = 0.0f, inicioOdom0 = 0.0f, inicioOdomRecto = 0.0f; // poseYf / odomMmF al INIT y al entrar a la fase 2
 unsigned long inicioFaseMs = 0;              // inicio de la fase actual (timers/rampa)
@@ -7477,6 +7484,7 @@ void loop() {
         if (mira && swingListo) {
           inicioMiraHecho = true;
           motorCoast();
+          escribirServo(centroServo);   // sin seguir girando en el coast
           inicioFase   = 13;
           inicioFaseMs = millis();
           Serial.print("INICIO fase 13: mirador ang="); Serial.println(anguloGyro, 1);
@@ -7498,7 +7506,7 @@ void loop() {
         if (piSalida == 2) {
           inicioAdentro = true;
           inicioFase    = 1;
-          inicioFaseMs  = millis() - INICIO_RAMP_MS - INICIO_SERVO_ESPERA_MS;
+          inicioFaseMs  = millis() - (INICIO_SERVO_ESPERA_MS - INICIO_MIRA_SERVO_MS);   // el servo viene del centro
           Serial.print("INICIO mirador: isal=2 ang="); Serial.println(anguloGyro, 1);
         } else if (piSalida == 1 || millis() - inicioFaseMs >= INICIO_MIRA_MS) {
           escribirServo(centroServo);
@@ -7532,7 +7540,7 @@ void loop() {
         if (millis() - inicioFaseMs < 30) cercaContra = false;
         motorAdelante();
         if (inicioAdentro && INICIO_RECTO_HOLD_KP > 0.0f) {
-          float corr = constrain(INICIO_RECTO_HOLD_KP * ((float)INICIO_ANG_ADENTRO_DEG - deltaIni),
+          float corr = constrain(INICIO_RECTO_HOLD_KP * (INICIO_RECTO_HOLD_DEG - deltaIni),
                                  -INICIO_RECTO_HOLD_MAX, INICIO_RECTO_HOLD_MAX);   // >0: falta girar hacia el lado de salida
           if (cercaContra && corr > INICIO_RECTO_SUELTA_DEG) corr = INICIO_RECTO_SUELTA_DEG;   // no llega a la contravuelta con el servo a tope hacia la isla
           escribirServo((int)lroundf(centroServo + (inicioGirarDer ? -corr : corr)));
