@@ -72,6 +72,24 @@ def _green_core_top(image, box):
     return (x, y+top, w, h-top)
 
 
+def _red_core_top(image, box):
+    """Recorta la cima del recuadro rojo a la primera fila con rojo puro (SURPRISE_RED_CORE_TOP).
+
+    orillas1035/1036 (CW, S/T1): detrás del muro había gente/gradas guinda oscuro (H 3-4, S 92-108, V 64-70) y la caja
+    del rojo normal subía ~20 px arriba de su cima: midió 113-136 a 605-940 mm (1035 lo declaró 150 y lo manejó verde;
+    1036 no lo publicó en la vuelta 1). La lata misma es S 176-213, V 115-135."""
+    x, y, w, h = box
+    hsv = cv2.cvtColor(image[y:y+h, x:x+w], cv2.COLOR_BGR2HSV)
+    core = ((hsv[..., 0] <= 10) | (hsv[..., 0] >= 165)) & (hsv[..., 1] >= 150) & (hsv[..., 2] >= 80)
+    rows = np.count_nonzero(core, axis=1)
+    if rows.max() < 4:
+        return box
+    top = int(np.flatnonzero(rows >= max(3, .25*rows.max()))[0])
+    if top < max(3, .08*h):
+        return box
+    return (x, y+top, w, h-top)
+
+
 def _green_core_box(image, box, gap=2):
     """Recuadro del cuerpo verde puro que llega al pie (SURPRISE_GREEN_CORE_BOX).
 
@@ -311,12 +329,13 @@ class SurpriseInterpreter:
         self.special_columns = {}
         self.refined_seats = set()
         self.observations = []
+        self.first_col = None   # (tramo, columna T2/X1/T1) de la primera señal: la 1a lata del tramo del cajón antes de la 1a esquina
 
     def reset(self):
         self.__init__()
 
     def interpret(self, positions, bev, shape, digital=None, image=None, startup=False):
-        from .digital_map import _COL, feet_world, _seat_world
+        from .digital_map import _COL, feet_world, _seat_world, _lane_frame
         self.frame += 1
         self.observations = []
         # Arranque (RouteMode.fixed False): los volteos falsos de orillas429/430 fueron aquí y cada uno dispara un replan con alto.
@@ -370,6 +389,17 @@ class SurpriseInterpreter:
                         if z1 is not None and abs(z1-100) <= C.SURPRISE_HEIGHT_TOL_MM:
                             box = trimmed
                             x, y, w, h = box
+                if (getattr(C, "SURPRISE_RED_CORE_TOP", False) and color == "Red" and image is not None
+                        and x > 1 and y > 1 and x+w < shape[1]-1 and y+h < shape[0]-1):
+                    # Solo un rojo que no sale normal (> 100+8) y solo si el recorte lo deja normal: un 150 de verdad
+                    # es rojo puro hasta arriba y no se recorta.
+                    z0 = estimate_height(bev, box, shape)
+                    trimmed = _red_core_top(image, box) if z0 is not None and z0 > 108 else None
+                    if trimmed is not None and trimmed != box:
+                        z1 = estimate_height(bev, trimmed, shape)
+                        if z1 is not None and abs(z1-100) <= C.SURPRISE_HEIGHT_TOL_MM:
+                            box = trimmed
+                            x, y, w, h = box
                 if (C.SURPRISE_GREEN_FOREGROUND and color == "Green" and image is not None
                         and x > 1 and y > 1 and x+w < shape[1]-1 and y+h < shape[0]-1):
                     foreground = _green_foreground_box(image, box)
@@ -403,6 +433,7 @@ class SurpriseInterpreter:
                 foot = bev.cam_to_bev(x+(w-1)/2, y+h-1) if y+h < shape[0]-1 else None
                 point = None
                 seat = None
+                near_col = None
                 if foot is not None:
                     point = ((foot[0]-C.ROBOT_BEV_X)*C.MM_PER_PX,
                              (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX)
@@ -412,6 +443,8 @@ class SurpriseInterpreter:
                             point = world[0][:2]
                             ranked = sorted((math.hypot(point[0]-sx, point[1]-sy), (sec, sid))
                                             for sec in ("N", "E", "S", "W") for sid, sx, sy in _seat_world(sec))
+                            if ranked[0][0] < 350:
+                                near_col = (ranked[0][1][0], _COL[ranked[0][1][1]])
                             if ranked[0][0] < 160 and ranked[1][0]-ranked[0][0] > 40:
                                 seat = ranked[0][1]
                             else:
@@ -458,8 +491,11 @@ class SurpriseInterpreter:
                 # (599/600) y por arriba de 150 la sobreestimación es real (orillas551): ahí sigue la tolerancia.
                 near_tall = (candidate == 150 and height is not None and height <= 150+float(C.SURPRISE_HEIGHT_TOL_MM) and foot is not None
                              and (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX <= float(C.SURPRISE_TALL_NEAR_MM))
+                # orillas1036: el rojo normal de S/T1 midió 114-124 a 0.78-0.94 m (caja limpia) y entre 100+tol y near_min
+                # no era ni normal ni alto: sin votos en la vuelta 1. Debajo de near_min es normal (de cerca ya es el corte).
+                normal_gap = near_min is not None and candidate == 100 and height < float(near_min)
                 if (candidate is not None and not clipped_tall and abs(candidate-height) > float(C.SURPRISE_HEIGHT_TOL_MM)
-                        and not near_tall):
+                        and not near_tall and not normal_gap):
                     candidate = None
                 # orillas1020: un rojo normal con la cima perdida contra la luz midió 61-68 y se declaró 50. Con la
                 # calibración a3aa6829 el 50 real mide 39-51 de 260 a 990 mm (1013-1021, también girando a 117°/s).
@@ -629,6 +665,24 @@ class SurpriseInterpreter:
                                     and abs(height-track.height) > float(C.SURPRISE_HEIGHT_TOL_MM)):
                                 track.height = None
                 confirmed = track.height if track is not None else None
+                # Regla sorpresa: la primera señal nunca es especial. En el tramo del cajón solo hay latas en el carril
+                # interior (T2/X1/T1 = columnas a lo largo); la primera que se ve antes de la 1a esquina es la primera
+                # señal. Solo esa columna: con T1+T2 la otra queda atrás y es la última señal, que sí puede ser especial.
+                # orillas1030: el verde de W/T2 al salir medía 84 o tenía la cima cortada y no salió ni como verde.
+                # No antes de fijar el cajón (startup): 1032/1034/1037 fijaban la columna con el rojo de S/T3 visto con la
+                # pose aún ~770 mm corrida a lo largo; cayó en la del verde de W/T2 por suerte.
+                if (C.SURPRISE_FIRST_SIGN_NORMAL and self.first_col is None and near_col is not None and not startup
+                        and near_col[0] == getattr(digital, "parking", None) and getattr(digital, "_tc", 0) < 1):
+                    # Solo si la lata queda ADELANTE del carro a lo largo del carril. orillas1031 (CW): la maniobra de
+                    # salida giró ~100° y vio W/T2 a 15-22 cm, 160 mm ATRÁS del carro: esa es la última señal de la
+                    # vuelta y sí puede ser especial. 1030 (CCW, la primera de verdad) quedó +80..+101 mm adelante; los
+                    # 50 mm de margen cargan el error de pose al lado seguro (sin exentar = como antes).
+                    _x0, _y0, sn, cs = _lane_frame(near_col[0], digital.direction)
+                    car = digital.pose_xy
+                    if (point[0]-car[0])*sn + (point[1]-car[1])*cs > 50.0:
+                        self.first_col = near_col
+                if C.SURPRISE_FIRST_SIGN_NORMAL and near_col is not None and near_col == self.first_col and track is not None:
+                    confirmed = 100
                 logical = opposite(color) if confirmed in (50, 150) else color if confirmed == 100 else None
                 self.observations.append(dict(box=tuple(box), visible=color, driving=logical,
                                               height_mm=height, confirmed_mm=confirmed, seat=seat, ground_support=supported,

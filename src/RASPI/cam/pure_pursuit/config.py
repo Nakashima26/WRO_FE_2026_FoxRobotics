@@ -2000,6 +2000,7 @@ SURPRISE_RED_FOREGROUND = False  # separa el rojo de primer plano dentro de un c
 SURPRISE_GREEN_FOREGROUND = False  # separa el verde de enfrente cuando el contorno lo une con otro verde de atrás (orillas540 E/T1)
 SURPRISE_GREEN_CORE_TOP = False   # verde leído alto (>=125): cima recortada al verde puro; la pared negra lo inflaba a 150 (orillas551)
 SURPRISE_GREEN_CORE_BOX = False   # caja del verde = bloque de verde puro que llega al pie; la pared negra entra en la máscara Green y unía la lata con la pared y lo de encima (orillas827: normal 153 -> 150 falso, chico 76-85 nunca declarado)
+SURPRISE_RED_CORE_TOP = False     # rojo leído > 108: cima recortada al rojo puro si así queda normal; el fondo guinda tras el muro lo inflaba a 150 (orillas1035/1036 S/T1)
 SURPRISE_EDGE_TRACK_MM = 0.0  # opt-in: compuerta de asociación de tracks abierta (mm, máximo); 0 = 140 mm fijos (orillas442)
 SURPRISE_EDGE_TRACK_EDGE_ONLY = False  # True: solo en orilla o sin piso (pierde el W/T2 de orillas442); False: también con piso si hay racha del mismo seat
 SURPRISE_EDGE_TRACK_BAND_MM = 10.0  # la compuerta abierta solo acepta alturas de 50 ±10 mm (orillas439: 37 y 83 mm en verde E/T2)
@@ -2013,6 +2014,7 @@ SURPRISE_HEIGHT_TOL_MM = 18.0
 SURPRISE_SMALL_MAX_MM = None   # tope de altura del 50 (None = solo la tolerancia); orillas1020: normal sin cima a 61-68
 SURPRISE_RED_Z_GAIN = None   # [(pie mm, ganancia)]: el rojo se mide bajo con la distancia (orillas743-749); interp, constante fuera
 SURPRISE_CONFIRM_FRAMES = 3
+SURPRISE_FIRST_SIGN_NORMAL = True   # la primera señal no puede ser especial (regla): la 1a lata del tramo del cajón vista antes de la 1a esquina (su columna) se publica normal aunque no se mida su altura (orillas1030)
 SURPRISE_EDGE_PX = 48   # px: sin señal especial (50/150) tan cerca de la orilla del cuadro (orillas413: rojo a x=8 midió 61 mm)
 SURPRISE_SPECIAL_MAX_MM = 1000.0   # mm del pie: más lejos la altura sale baja (orillas425: normales a 1.3 m = 40-58 mm; orillas429/430: verde normal a 540-590 mm midió 48-57 y se declaró 50). A <=300 mm el normal mide >=68 y el chico real 50-62 (orillas424-428)
 SURPRISE_APPROACH_MM = 0.0   # mm que debe acercarse la racha de votos antes de declarar 50/150 (orillas429/430: normal a 590 mm mide ~55)

@@ -628,3 +628,102 @@ def test_tall_near_min(monkeypatch, near_min, z, expected):
     o = interpreter.observations[-1]
     assert o['foot_distance_mm'] <= C.SURPRISE_TALL_NEAR_MM
     assert o['confirmed_mm'] == expected
+
+
+@pytest.mark.parametrize('near_min,expected', [(120.0, 100), (None, None)])
+def test_orillas1036_normal_between_tol_and_near_min(monkeypatch, near_min, expected):
+    # 1036 S/T1: rojo normal con caja limpia midió 114-124 a 0.78-0.94 m; ni normal (100±14) ni alto (>=120): sin votos.
+    import pure_pursuit.surprise as S
+    bev, image, dm, positions = _scene_n_t3_dm()
+    box, = positions["Red"]
+    monkeypatch.setattr(C, "SURPRISE_HEIGHT_TOL_MM", 14.0)
+    monkeypatch.setattr(C, "SURPRISE_APPROACH_MM", 0.0)
+    monkeypatch.setattr(C, 'SURPRISE_TALL_NEAR_MIN_MM', near_min, raising=False)
+    px, _ = bev.cam_to_bev(box[0] + (box[2]-1)/2, box[1] + box[3]-1)
+    monkeypatch.setattr(bev, "cam_to_bev", lambda *args: (px, C.ROBOT_BEV_Y - 900/C.MM_PER_PX))
+    monkeypatch.setattr(S, "estimate_height", lambda *args, **kwargs: 117.0)
+    interpreter = SurpriseInterpreter()
+    for _ in range(C.SURPRISE_CONFIRM_FRAMES):
+        interpreter.interpret(positions, bev, image.shape, dm)
+    assert all(o["confirmed_mm"] == expected for o in interpreter.observations)
+
+
+@pytest.mark.parametrize('parking,tc,expected', [('W', 0, 'Green'), ('W', 5, 'Green'), ('E', 0, 'Red')])
+def test_first_sign_in_parking_section_is_never_special(parking, tc, expected):
+    """orillas1030: la regla prohíbe que la primera señal sea especial; el verde 150 del tramo del cajón sale verde."""
+    from types import SimpleNamespace
+    from pure_pursuit.wro_field import section_to_world, SEATS
+    p=TwinParams(); cam=CameraModel(p.camera,p); bev,_=cam.build_bev(); field=randomize(1)
+    sx,sy=section_to_world('W',*SEATS['T2'])
+    field.signs=[Sign(sx,sy,'Green','W','T2',150)]; field.barriers=[]
+    h=_heading('W','CCW'); r=math.radians(h)
+    dm=SimpleNamespace(direction='CCW',pose_xy=(sx-700*math.sin(r),sy-700*math.cos(r)),_view_heading=h,
+                       confirmed={},parking=parking,_tc=0)
+    vision=Vision(open_cam=False); vision.min_contour_area=200
+    image=cam.render_camera(field,*dm.pose_xy,h); _,positions=vision.detect_on(image)
+    assert positions['Green']
+    interpreter=SurpriseInterpreter()
+    interpreter.interpret(positions,bev,image.shape,dm)   # vista antes de la 1a esquina
+    dm._tc=tc
+    for _ in range(4):out=interpreter.interpret(positions,bev,image.shape,dm)
+    assert out[expected] and not out['Red' if expected == 'Green' else 'Green']
+
+
+def test_first_sign_exemption_is_only_its_column():
+    """Carta T1+T2 en el tramo del cajón: la otra lata es la última señal de la vuelta y sí puede ser especial."""
+    from types import SimpleNamespace
+    from pure_pursuit.wro_field import section_to_world, SEATS
+    p=TwinParams(); cam=CameraModel(p.camera,p); bev,_=cam.build_bev(); field=randomize(1); field.barriers=[]
+    h=_heading('W','CCW'); r=math.radians(h)
+    vision=Vision(open_cam=False); vision.min_contour_area=200
+    interpreter=SurpriseInterpreter()
+
+    def view(sid, tc):
+        sx,sy=section_to_world('W',*SEATS[sid])
+        field.signs=[Sign(sx,sy,'Green','W',sid,150)]
+        dm=SimpleNamespace(direction='CCW',pose_xy=(sx-700*math.sin(r),sy-700*math.cos(r)),_view_heading=h,
+                           confirmed={},parking='W',_tc=tc)
+        image=cam.render_camera(field,*dm.pose_xy,h); _,positions=vision.detect_on(image)
+        for _ in range(4):out=interpreter.interpret(positions,bev,image.shape,dm)
+        return out
+
+    assert view('T2', 0)['Green']   # primera señal
+    assert view('T1', 3)['Red']     # última señal del tramo del cajón: especial
+    assert view('T2', 8)['Green']
+
+
+def test_parking_section_can_behind_the_car_is_not_the_first_sign():
+    """orillas1031 (CW): al salir del cajón giró ~100° y vio W/T2 ATRÁS del carro: es la última señal, sí puede ser especial."""
+    from types import SimpleNamespace
+    from pure_pursuit.wro_field import section_to_world, SEATS
+    p=TwinParams(); cam=CameraModel(p.camera,p); bev,_=cam.build_bev(); field=randomize(1); field.barriers=[]
+    sx,sy=section_to_world('W',*SEATS['T2'])
+    field.signs=[Sign(sx,sy,'Green','W','T2',150)]
+    vision=Vision(open_cam=False); vision.min_contour_area=200
+
+    def run(along):
+        hd=math.radians(_heading('W','CCW'))
+        cx=-1450.0; cy=sy+along*math.cos(hd)   # pegado a la pared de afuera; along > 0 = el carro ya pasó la lata
+        h=math.degrees(math.atan2(sx-cx, sy-cy)) % 360   # cámara apuntando a la lata (maniobra de salida)
+        dm=SimpleNamespace(direction='CCW',pose_xy=(cx,cy),_view_heading=h,confirmed={},parking='W',_tc=0)
+        image=cam.render_camera(field,cx,cy,h); _,positions=vision.detect_on(image)
+        assert positions['Green']
+        interpreter=SurpriseInterpreter()
+        for _ in range(4):out=interpreter.interpret(positions,bev,image.shape,dm)
+        return out
+
+    assert run(450)['Red']       # atrás del carro: se mide, 150 -> especial
+    assert run(-450)['Green']    # adelante: primera señal, normal aunque mida 150
+
+
+def test_red_core_top_trims_dark_wine_background_only():
+    """orillas1035 S/T1: fondo guinda oscuro tras el muro pegado a la cima del rojo normal (S 100, V 65 vs lata S 200, V 125)."""
+    import cv2
+    from pure_pursuit.surprise import _red_core_top
+    hsv = np.zeros((120, 60, 3), np.uint8)
+    hsv[:20] = (3, 100, 65)      # gente/gradas guinda arriba del muro
+    hsv[20:] = (4, 205, 125)     # la lata
+    image = cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)
+    assert _red_core_top(image, (0, 0, 60, 120)) == (0, 20, 60, 100)
+    hsv[:20] = (4, 205, 125)     # un 150 de verdad: rojo puro hasta arriba
+    assert _red_core_top(cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR), (0, 0, 60, 120)) == (0, 0, 60, 120)
