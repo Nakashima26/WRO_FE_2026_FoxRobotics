@@ -1490,6 +1490,7 @@ class RouteMode:
                        and self.route.report.get("feasible") and not self.upload and self._rte_n is None
                        and not plan_unknown and self.key == key)
         corner_points = []
+        self._unk_secs = {sec for sec, _seat in unknown}   # rectas con asientos sin ver (regreso tras esquive afuera)
         for sec, seat in unknown:
             xy = section_to_world(sec, *SEATS[seat])
             seat_key = (sec, seat)
@@ -1811,6 +1812,33 @@ class RouteMode:
             return 0.0
         return red_s
 
+    def _l1_return_zone(self, r, j, conf, reach_mm: float) -> np.ndarray:
+        """Muestras j de la ruta en la esquina que sigue a una señal confirmada que obliga a ir afuera (verde CW,
+        rojo CCW) en la segunda mitad de su recta, si la recta siguiente tiene asientos sin ver: desde la señal
+        hasta reach_mm pasada la 1a columna de la recta siguiente (along 1000)."""
+        out = np.zeros(len(j), dtype=bool)
+        unk_secs = getattr(self, "_unk_secs", None)
+        if not unk_secs or not conf:
+            return out
+        order = RR._order(r.direction)
+        outside = "Green" if r.direction == "CW" else "Red"
+        px, py = r.x[j], r.y[j]
+        for (sec, seat), color in conf.items():
+            if color != outside or sec not in order or seat not in SEATS:
+                continue
+            if order[(order.index(sec) + 1) % 4] not in unk_secs:
+                continue
+            sx, sy = section_to_world(sec, *SEATS[seat])
+            s = RR._sec(sec, r.direction)
+            along, _ = s.frame(sx, sy)
+            if along < 1500.0:
+                continue
+            nx = RR._sec(order[(order.index(sec) + 1) % 4], r.direction)
+            after = (px - sx) * s.f[0] + (py - sy) * s.f[1] >= 0.0
+            upto = (px - nx.c0[0]) * nx.f[0] + (py - nx.c0[1]) * nx.f[1] <= 1000.0 + reach_mm
+            out |= after & upto
+        return out
+
     def _sign_xy(self, conf, empty) -> np.ndarray:
         """Posiciones (x, y) en mm del tapete de las señales y asientos sin resolver.
 
@@ -2050,6 +2078,17 @@ class RouteMode:
                     reach = np.where(close, reach, float(corner_sign.get("other_mm", 240.0)))
                 near_curve = ((dd_c < reach)
                               & (kmax > 1.0 / float(corner_sign.get("radius_mm", 400.0))))
+                if not l23 and corner_sign.get("return_pwm") is not None:
+                    back = self._l1_return_zone(r, j, conf, float(corner_sign.get("return_mm", 300.0)))
+                    if back.any():
+                        # Esquina tras esquivar hacia afuera (verde CW / rojo CCW al final de la recta) con la recta
+                        # siguiente sin ver: el plan regresa a la isla al límite del radio; a velocidad de vuelta 1
+                        # el carro salía ~10 cm más abierto, el replan ya no cabía por dentro de la 1a señal
+                        # interior y se iba por la pared (rojo visto encima).
+                        v_r = K * (float(corner_sign["return_pwm"]) - pwm0)
+                        v_c = np.where(back, np.minimum(v_c, v_r), v_c)
+                        lo_r = int(corner_sign["return_pwm"])
+                        corner_floor = lo_r if corner_floor is None else min(corner_floor, lo_r)
                 if l23 and "a_lat_mm_s2" in corner_sign:
                     # Escalar el tope con la demanda lateral de la curva.
                     vg = np.maximum(vg, np.sqrt(float(corner_sign["a_lat_mm_s2"]) / np.maximum(kmax, 1e-12)))
