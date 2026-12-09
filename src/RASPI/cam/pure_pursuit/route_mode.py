@@ -905,7 +905,9 @@ class RouteMode:
                     and (d_f is None or d_f > 100.0)):
                 # Sin la línea, el pico de antes de la pared del fondo es de señales
                 # (n3 s24: δ=-87 a dF=200 y cruza E/T3; la base cierra con dF=97).
-                delta = None
+                if not (C.ROUTE_FIX_EARLY_STABLE_TOF and ack_est == "S" and tc == 0
+                        and self._early_stable_tof(delta)):
+                    delta = None
             sn = getattr(C, "ROUTE_FIX_STABLE_INFORM", None)
             if (delta is None and sn is not None and self._fix_hist
                     and len(self._line_d) < int(getattr(C, "ROUTE_FIX_LINE_MIN", 3))):
@@ -2625,6 +2627,17 @@ class RouteMode:
         P = cen[None, :, :] + D[:, None, None] * np.array([ax, ay])[None, None, :]
         d2 = ((P[:, :, None, :] - self._seat_pts[None, None, :, :]) ** 2).sum(-1).min(-1)
         return -np.minimum(d2 / (2.0 * 60.0 ** 2), 4.5).sum(1), len(cen)
+
+    def _early_stable_tof(self, delta: float) -> bool:
+        """Exige que dos lecturas informativas refuercen el mismo pico."""
+        latest = self.fix.n_inform
+        window = float(C.ROUTE_FIX_WIN_MM)
+        for count, peak, mass in reversed(self._fix_hist):
+            if abs(peak - delta) > window or mass < 0.65:
+                break
+            if latest - count >= 2:
+                return True
+        return False
 
     def _unique_prefix_seat_delta(self, dm, pose) -> float | None:
         """Ancla el avance con una señal seguida desde dos posiciones distintas."""

@@ -1852,6 +1852,7 @@ ROUTE_FIX_WIN_MM = 20.0
 ROUTE_FIX_MIN_INFORM = 4
 ROUTE_FIX_STABLE_INFORM = None  # fija sin línea si el pico no se movió (±WIN, masa >= ROUTE_FIX_STABLE_MASS) en N lecturas informativas
 ROUTE_FIX_STABLE_MASS = 0.75
+ROUTE_FIX_EARLY_STABLE_TOF = False  # permite fijar antes de ver la pared si el pico convergió y se mantuvo
 
 # 2026-08-28: Excepción "interior pass". Cuando el obstáculo se esquiva hacia
 # el mismo lado que la pista va a girar, la Pi mandaba intr=1 y el ESP32 dejaba
