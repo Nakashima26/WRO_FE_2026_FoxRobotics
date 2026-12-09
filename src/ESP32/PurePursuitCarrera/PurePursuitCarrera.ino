@@ -2280,7 +2280,7 @@ PARK_AJ float PARK_R_DY_EXT_MM   = 84.0f;
 PARK_AJ float PARK_R_K_RECTA     = 0.45f;    // recta a ~67 grados: dx/dy medido 0.44-0.45
 PARK_AJ float PARK_R_XS_DEF_MM   = 150.0f;   // si no midio la separacion
 PARK_AJ float PARK_R_X_MIN_MM    = -45.0f;   // seguro: la recta nunca deja x mas atras que esto
-PARK_AJ float PARK_R_X_MIN_TB    = 165.0f;   // X MIN con eco trasero: las buenas 605-615 acaban 70/2 con ToF 161-179
+PARK_AJ float PARK_R_X_MIN_TB    = 190.0f;   // 12-09: 165 -> 190. CCW 983-1085 y casa: X MIN con tB 160-165 dejaba pose x -40..-71 (objetivo -18) y la contravuelta llegaba a la madera 1 a 40-55 grados (rueda trasera). X MIN con eco trasero: las buenas 605-615 acaban 70/2 con ToF 161-179
 PARK_AJ float PARK_R_X_MIN_TB_PIZQ = 145.0f; // igual con la pared a la izquierda (CW): el T1 acaba 2-4 cm mas adelante (pose x 58-72 vs 0-45 en CCW) y la contravuelta paso a 34-49 mm de la madera 2 (820/821; CCW 61-107)
 float parkRY0 = 140.0f, parkRXs = 150.0f;
 PARK_AJ float PARK_R_RECTA_TB_SEG = 100.0f;   // seguro: la recta corta igual si el ToF trasero baja a esto (472 a 109 pego afuera)
@@ -3733,7 +3733,7 @@ bool parkAtoroDetecta(unsigned long faseMs) {
 // el corte usaba distB_filtrada (EMA, atrasado) contra 2 cm sin ver la inclinación. Ahora: holgura de la
 // esquina de la cola con el ToF crudo, theta (tope PARK_PL_TOF_TH_MAX) y lo que avanza en la latencia.
 const bool  PARK_PL_ATRAS_ESQ   = true;
-const float PARK_PL_ATRAS_LAG_S = 0.15f;
+const float PARK_PL_ATRAS_LAG_S = 0.25f;   // 12-09: 0.15 -> 0.25. La 52 corta a 154-173 mm/s y rueda 42-48 mm (tB 82-89 -> 37-41) en 235505/000403/000625: 0.15 contaba 26
 float parkColaEsqMm(float th) {
   float dB = (tofMm[2] > 0 && tofMm[2] < 300) ? tofMm[2] / 10.0f : distB_filtrada;
   if (dB <= 0.0f) return 1e9f;
@@ -10635,7 +10635,7 @@ void loop() {
         float th = -haciaPared * (anguloGyro - parkRumboRef);   // nariz hacia la isla (+)
         if (!parkGSesion && PARK_PL_THLANE && !isnan(parkThCarril())) th = parkThCarril();
         const bool tbOk = tofMm[2] > 0 && millis() - PARK_S_TOFT(2) <= 80UL;
-        const bool tfOk = tofMm[3] > 0 && millis() - PARK_S_TOFT(3) <= 80UL;
+        const bool tfOk = tofMm[3] >= 0 &&   /* 0 = status 0 a 0 mm: tocando (000403/000625 la nariz pego con tF -1 -> 0) */ millis() - PARK_S_TOFT(3) <= 80UL;
         const float tb = tbOk ? (float)tofMm[2] : 1e9f, tf = tfOk ? (float)tofMm[3] : 1e9f;
         if (!parkSMov) {
           // parado: elige sentido y volante del tramo, espera al servo y a que el carro pare
