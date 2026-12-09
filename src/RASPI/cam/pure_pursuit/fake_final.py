@@ -8,7 +8,7 @@ En casa: la pared exterior y las 2 maderas. El carro paralelo a la pared, a --ex
 eje trasero --antes-mm antes de la cara de la madera 1 (la primera que pasa). Seccion virtual: W.
 
     sudo systemctl stop wro-runtime; sleep 4
-    cd ~/FoxRobotics/src/RASPI/cam && python3 -m pure_pursuit.fake_final --dir CCW --ext-cm 60
+    cd ~/FoxRobotics/src/RASPI/cam && ~/FoxRobotics/.venv/bin/python -m pure_pursuit.fake_final --dir CCW --ext-cm 60
     (boton GO = arranca; Ctrl+C = para)   despues: sudo systemctl start wro-runtime
 """
 import argparse
@@ -37,6 +37,7 @@ def main():
     ap.add_argument("--giro-antes-mm", type=float, default=420.0, help="a cuanto de la madera 1 la ruta empieza a ir a la pared")
     ap.add_argument("--cambio-mm", type=float, default=400.0, help="mm de recta en que la ruta pasa de --ext-cm a --carril-cm")
     ap.add_argument("--rv", type=float, default=140.0, help="velocidad de la ruta (escala de la Pi, como rv)")
+    ap.add_argument("--port", default="/dev/ttyAMA0", help="el del servicio wro-runtime")
     ap.add_argument("--pge", type=int, default=0, help="1 = senal de entrada del cajon verde (como 1045)")
 
     a = ap.parse_args()
@@ -72,7 +73,7 @@ def main():
     y0 = pos(al0, x0)[1]
     print(f"[fake] {a.dir} park_w {w} pka {pka:.0f} madera1 {near:.0f} arranque along {al0:.0f} (x {x0:.0f} y {y0:.0f}) ruta {n} pts")
 
-    ser = serial.Serial(C.SERIAL_PORT, C.BAUDRATE, timeout=0.01)
+    ser = serial.Serial(a.port, C.BAUDRATE, timeout=0.01)
     out = Path.home() / "FoxRobotics/videos_orillas" / f"final_{time.strftime('%m%d_%H%M%S')}_tele.jsonl"
     log = open(out, "w", encoding="utf-8")
     buf = b""
