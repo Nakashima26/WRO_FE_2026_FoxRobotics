@@ -1845,6 +1845,7 @@ DIGITAL_MAP_CARD_CONFLICT_RAY_MM = 900.0
 # atrás posible y el avance se fija con los sonares (pared del fondo a ≤119 cm).
 # Lo que ve la cámara antes se guarda y se vota ya con la pose corregida.
 ROUTE_START_BLIND = True
+ROUTE_FIX_MAX_YAW_RATE_DPS = None  # °/s del yaw del ACK; None conserva el límite por lectura
 # Convergencia: masa del histograma en ±ROUTE_FIX_WIN_MM y lecturas informativas mínimas.
 ROUTE_FIX_MASS = 0.97
 ROUTE_FIX_WIN_MM = 20.0

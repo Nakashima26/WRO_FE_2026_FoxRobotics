@@ -794,6 +794,8 @@ class RouteMode:
     def step(self, dm, est: str | None, ack: str | None, armed: bool):
         """(obs normalizado o None, sufijo del V2, línea de subida o None)."""
         self._step_frame += 1
+        # El gemelo sustituye este reloj cuando TWIN_RELOJ_SIM=1.
+        frame_time = time.monotonic() if C.ROUTE_FIX_MAX_YAW_RATE_DPS is not None else None
         if C.ROUTE_MOTOR_CURVE_LIVE:
             mv = _ack_num(ack or "", "vb")
             now = time.monotonic()
@@ -881,7 +883,7 @@ class RouteMode:
             d_fx = _ack_num(ack or "", "dF")
             stuck_cm = getattr(C, "ROUTE_FIX_STUCK_DF_CM", None)
             if not (stuck_cm is not None and d_fx is not None and 0.0 < d_fx <= float(stuck_cm)):
-                self.fix.update(ack, pose)
+                self.fix.update(ack, pose, frame_time)
                 if getattr(C, "ROUTE_FIX_LINE", None): self._line_vote(dm, pose)
                 # orillas758/761: el arranque puso el cajón 476-622 mm mal (masa 0.92) y no había con qué ver por qué.
                 try:

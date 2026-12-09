@@ -77,6 +77,23 @@ def test_ignores_readings_outside_s_c_r():
     assert got is None and sf.n_frames == 0
 
 
+@pytest.mark.parametrize("dt,yaw_step,accepted", [
+    (1 / 60, 2.24, False),
+    (1 / 40, 3.32, False),
+    (1 / 60, 1.50, True),
+    (1 / 40, 2.25, True),
+    (1 / 40, 2.50, True),
+    (0.0, 0.50, False),
+])
+def test_yaw_rate_filter(monkeypatch, dt, yaw_step, accepted):
+    monkeypatch.setattr(C, "ROUTE_FIX_MAX_YAW_RATE_DPS", 100)
+    sf = StartFix("S", "CCW")
+    pose = (0.0, 0.0, 0.0)
+    sf.update("px=0,py=0,yaw=359,est=S", pose, 10.0)
+    sf.update(f"px=1,py=0,yaw={(359 + yaw_step) % 360},est=S", pose, 10.0 + dt)
+    assert sf.n_frames == int(accepted)
+
+
 def test_box_hits_matches_raycast():
     from pure_pursuit.localizer import raycast
     from pure_pursuit.start_fix import _box_hits

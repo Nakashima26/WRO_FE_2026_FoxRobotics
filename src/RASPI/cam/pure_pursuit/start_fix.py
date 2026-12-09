@@ -139,6 +139,7 @@ class StartFix:
         self.n_inform = 0
         self.n_frames = 0
         self.last_odom = None
+        self.last_odom_time = None
         self.fixed: float | None = None
         o, i = OUTER_HALF_MM, INNER_HALF_MM
         self._static = _segs(_rect_segments(-o, -o, o, o, _WALL) + _rect_segments(-i, -i, i, i, _ISLAND))
@@ -233,19 +234,31 @@ class StartFix:
         return (1.0 - _EPS) * g + _EPS
 
     # ── paso por frame ────────────────────────────────────────────────────
-    def update(self, ack: str | None, pose) -> None:
-        """pose: eje trasero (x, y, rumbo) en el marco SUPUESTO, del mismo ACK."""
+    def update(self, ack: str | None, pose, frame_time: float | None = None) -> None:
+        """Recibe la pose del ACK y el tiempo monotónico del cuadro en segundos."""
         if self.fixed is not None or not ack:
             return
         od = (_ack_num(ack, "px"), _ack_num(ack, "py"), _ack_num(ack, "yaw"))
         if None in od or od == self.last_odom:
             return
         prev, self.last_odom = self.last_odom, od
+        prev_time, self.last_odom_time = self.last_odom_time, frame_time
         est = ack.split("est=", 1)[1][:1] if "est=" in ack else None
         if est not in ("S", "C", "R"):
             return
-        if prev is None or abs((od[2] - prev[2] + 180.0) % 360.0 - 180.0) > _MAX_YAW_STEP:
+        if prev is None:
             return
+        yaw_step = abs((od[2] - prev[2] + 180.0) % 360.0 - 180.0)
+        max_rate = C.ROUTE_FIX_MAX_YAW_RATE_DPS
+        if max_rate is None:
+            if yaw_step > _MAX_YAW_STEP:
+                return
+        else:
+            if frame_time is None or prev_time is None:
+                return
+            dt = frame_time - prev_time
+            if dt <= 0.0 or yaw_step > max_rate * dt + 1e-9:
+                return
         self.n_frames += 1
         # Peso por avance: casi quieto, el sonar repite la misma lectura (no es evidencia nueva).
         step = getattr(C, "ROUTE_FIX_STEP_MM", None)
