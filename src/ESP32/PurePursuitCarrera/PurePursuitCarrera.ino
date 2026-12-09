@@ -1186,6 +1186,12 @@ bool  inicioMiraHecho = false;   // fase 13 (mirador) solo una vez
 // Mirador: sin isal al terminar el swing corto, sigue a tope hasta INICIO_MIRA_DEG y se detiene hasta INICIO_MIRA_MS a
 // esperar la lata del asiento cercano (en real solo se ve a ~60 grados: orillas513/515/516 la decision llegaba ya encima).
 const int  INICIO_MIRA_DEG = 50;             // corte del servo; con la inercia queda a ~60
+// 2026-12-09 (real 1042/1043/1045, fw Dec8-10:27): aun con el servo al centro el carro sigue 23-39 grados tras el corte a 50
+// (pico 73-89, w 110-160 grados/s; gemelo 50 -> 80): el servo tarda ~0.2 s en volver y el carro rueda en coast. Corte
+// anticipado: cuando ang + |w|*INICIO_MIRA_TAU_S llega a INICIO_MIRA_OBJ_DEG (nunca antes de INICIO_MIRA_MIN_DEG). 0 = solo el corte a 50.
+const float INICIO_MIRA_TAU_S   = 0.22f;
+const int   INICIO_MIRA_OBJ_DEG = 60;
+const int   INICIO_MIRA_MIN_DEG = 30;
 const unsigned long INICIO_MIRA_MS = 300;
 // 2026-12-08 (orillas1037-1041): con el volante a tope en coast el carro seguía girando en el mirador (60 -> 96-110°) y la
 // contravuelta afuera desde ahí dejaba 370-430 de lateral (objetivo 200): la nariz pegaba a la lata de T2. Servo al
@@ -7554,14 +7560,17 @@ void loop() {
           break;
         }
         bool mira = !inicioAdentro && piSalida == 0 && INICIO_MIRA_DEG > 0 && !inicioMiraHecho && !swingTimeout;
-        if (mira && swingListo && deltaIni < (float)INICIO_MIRA_DEG) break;   // sigue a tope hasta el mirador
-        if (mira && swingListo) {
+        bool miraYa = deltaIni >= (float)INICIO_MIRA_DEG
+                   || (INICIO_MIRA_TAU_S > 0.0f && deltaIni >= (float)INICIO_MIRA_MIN_DEG
+                       && deltaIni + fabsf(gyroRate) * INICIO_MIRA_TAU_S >= (float)INICIO_MIRA_OBJ_DEG);
+        if (mira && swingListo && !miraYa) break;   // sigue a tope hasta el mirador
+        if (mira && miraYa && (swingListo || INICIO_MIRA_TAU_S > 0.0f)) {
           inicioMiraHecho = true;
           motorCoast();
           escribirServo(centroServo);   // sin seguir girando en el coast
           inicioFase   = 13;
           inicioFaseMs = millis();
-          Serial.print("INICIO fase 13: mirador ang="); Serial.println(anguloGyro, 1);
+          Serial.print("INICIO fase 13: mirador ang="); Serial.print(anguloGyro, 1); Serial.print(" w="); Serial.println(gyroRate, 0);
           break;
         }
         if (swingListo || swingTimeout) {
