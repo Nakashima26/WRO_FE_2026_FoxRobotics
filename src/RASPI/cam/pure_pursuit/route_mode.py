@@ -309,7 +309,7 @@ def warm_caches() -> None:
         RR.plan(d, {}, None, prm=_prm_for([]))
 
 
-def pix_line_delta(pix, pose, axis, direction, fwd_add: float = 0.0):
+def pix_line_delta(pix, pose, axis, direction, fwd_add: float = 0.0, *, blind=False):
     """(δ, texto) de la cinta vista en `pix` (pixeles BEV) con el carro en `pose` (x, y, rumbo°), o None.
     Ver RouteMode._pix_line_vote. Función suelta para re-probarla offline con los BEV grabados."""
     pix = np.asarray(pix, float)
@@ -322,6 +322,11 @@ def pix_line_delta(pix, pose, axis, direction, fwd_add: float = 0.0):
     win = float(getattr(C, "ROUTE_FIX_PIX_LINE_W_MM", 30.0))
     min_n = int(getattr(C, "ROUTE_FIX_LINE_MIN_PIX", 25))
     min_span = float(getattr(C, "ROUTE_FIX_PIX_LINE_SPAN_MM", 100.0))
+    if blind:
+        # Al terminar la maniobra solo se ve un tramo de la cinta de canto.
+        # Exige más píxeles para aceptar ese tramo corto en el ajuste geométrico.
+        min_n = max(min_n, 100)
+        min_span = min(min_span, 80.0)
     # Con la línea entera (no un punto) la cinta empinada de CCW (|n·a| 0.5) también sirve: el error
     # lateral de la pose se multiplica x1.7, pero tras la S queda en ~2-3 cm (2026-11-21).
     min_na = float(getattr(C, "ROUTE_FIX_PIX_LINE_MIN_NA", 0.45))
@@ -2300,6 +2305,16 @@ class RouteMode:
             if pall is not None and len(pall) >= int(getattr(C, "ROUTE_FIX_LINE_MIN_PIX", 25)):
                 self._pix_line_vote(dm, pose, np.asarray(pall, float))
             return
+        if C.ROUTE_FIX_RAW_TAPE_GEOMETRY and o and self._pix_blind_heading_ok(pose):
+            raw = o.get("_pix_all")
+            # Solo si los píxeles del tracker no dan una línea: con una línea del tracker (ac2) el voto
+            # ciego tomó otra cinta (+44 vs +432, choque S/T4 a 4.35 s), y el voto normal era el bueno.
+            tr_line = (pix is not None and len(pix) >= int(C.ROUTE_FIX_LINE_MIN_PIX)
+                       and pix_line_delta(np.asarray(pix, float), pose, np.array(self.axis), dm.direction,
+                                          self._fwd_add(dm)) is not None)
+            if (raw is not None and len(raw) >= int(C.ROUTE_FIX_LINE_MIN_PIX) and not tr_line
+                    and self._pix_line_vote(dm, pose, np.asarray(raw, float), blind=True)):
+                return
         # Con pixeles crudos del frame no hace falta que el tracker ya haya persistido la línea
         if not o or o.get("dead_reckoned") or not (o.get("seen") or (
                 pix is not None and getattr(C, "ROUTE_FIX_PIX_RAW", False))):
@@ -2506,7 +2521,7 @@ class RouteMode:
             return None
         return best[0], len(fwd), c, pose
 
-    def _pix_line_vote(self, dm, pose, pix) -> None:
+    def _pix_line_vote(self, dm, pose, pix, *, blind=False) -> bool:
         """Voto del cajón buscando UNA LÍNEA con la dirección de la cinta, no la mediana de todo lo naranja.
 
         Corridas 110/113-117 (2026-11-20, de noche): la orilla de la base de una señal roja (H 6-8, fuera
@@ -2524,20 +2539,21 @@ class RouteMode:
             pose = self._pre_poses[-1 - k]
         turn = abs((cur_h - pose[2] + 180.0) % 360.0 - 180.0)
         if turn > float(getattr(C, "ROUTE_FIX_PIX_MAX_TURN_DEG", 3.0)):
-            return
+            return False
         a = np.array(self.axis)
         h0 = math.radians(pose[2])
-        if abs(math.sin(h0) * a[1] - math.cos(h0) * a[0]) > math.sin(math.radians(float(getattr(C, "ROUTE_FIX_PIX_MAX_ANG_DEG", 15.0)))):
-            return
-        res = pix_line_delta(pix, pose, a, dm.direction, self._fwd_add(dm))
+        if not blind and abs(math.sin(h0) * a[1] - math.cos(h0) * a[0]) > math.sin(math.radians(float(getattr(C, "ROUTE_FIX_PIX_MAX_ANG_DEG", 15.0)))):
+            return False
+        res = pix_line_delta(pix, pose, a, dm.direction, self._fwd_add(dm), blind=blind)
         if res is None:
-            return
+            return False
         d, info = res
         if getattr(C, "ROUTE_FIX_PIX_AT_INICIO", False) and not self.fixed and not self._pix_inicio_vote_ok(d):
-            return
+            return False
         accepted = self._line_vote_append(d, "linea")
         print(f"[FIXVOTE] linea d={d:+.0f} {info} pose=({pose[0]:.0f},{pose[1]:.0f},{pose[2]:.1f})"
               f"{'' if accepted else ' rechazada por rango del cajón'}", flush=True)
+        return accepted
 
     def _force_recta_prefers_tof(self, line_delta: float, peak: float, mass: float) -> bool:
         """En el forzado, pondera un pico firme frente a 1–2 votos de recta."""

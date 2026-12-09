@@ -1492,6 +1492,7 @@ ROUTE_FIX_LINE_DECIDE_SPAN_MM = None   # rango máx de esos votos (None = sin ch
 ROUTE_FIX_LINE_FRESH = None   # True: el voto por recta solo con la cinta vista en este frame (no la sostenida)
 # Arranque ciego en est=INICIO: la cinta viva sigue en el BEV pero corner_lines no extraía pix (in_turn_cooldown).
 ROUTE_FIX_PIX_AT_INICIO = False
+ROUTE_FIX_RAW_TAPE_GEOMETRY = False  # permite ajustar la cinta de arranque sin esperar al tracker
 LINE_PIX_INICIO_HALF_COLS = 200   # banda lateral más ancha en INICIO (cinta vista por columna lejana)
 ROUTE_FIX_PIX_INICIO_MIN_Y = 150.0   # px BEV: no votar pix_line en INICIO si la cinta queda pegada al robot
 ROUTE_FIX_PIX_INICIO_MAX_BAND = 750  # masas enormes de naranja en el BEV (p. ej. fila entera) no son cinta de esquina
