@@ -207,6 +207,8 @@ LOC_MANEUVER_MAX_INNOV_MM = 80.0
 LOC_MANEUVER_WOOD_SIGMA_MM = 44.0  # incertidumbre de asociar el cono con la madera
 LOC_MANEUVER_FRONT_OFFSET_MM = 32.0  # frontal Long en el rango cercano (calib. 2026-10-19)
 # Ruido de proceso lineal del localizador (mm² por mm recorrido); None = el de antes. Ver localizer._predict.
+LOC_ODOM_YAW_LAG_S = 0.0  # Retardo medido de IMU para predecir el desplazamiento en carrera.
+LOC_ODOM_YAW_LAG_TC = (7, 8)  # tc donde aplica (deriva de ac5 v3); None = siempre
 LOC_Q_XY_PER_MM = 2.0   # gemelo (s19/s7/s23, encoder 1.00 y 1.04): 2 -> 12+12+3 y 12+12+2 vueltas-esquina; sin esto con 1.04: 1+1+1
 # Procedencia, para el twin (describe()) y para quien mida.
 VEHICLE_DIMS_PROVENANCE = {
@@ -1508,6 +1510,7 @@ ROUTE_FIX_FORCE_MAX_NO_LINE_MM = None
 ROUTE_FIX_LINE_VOTE_REJECT = False
 ROUTE_FIX_LINE_VOTE_K_MAD = 2.5
 ROUTE_FIX_LINE_RECTA_DRIFT_MM = 40.0
+ROUTE_FIX_FORCE_RECTA_TOF_GAP_MM = None  # a más de esta distancia, un pico firme gana a 1–2 votos de recta
 ROUTE_FIX_FORCE_BLEND_MM = None   # forzado con 1-2 votos de cinta: promedia con el pico del sonar (masa ≥0.2) si están a ≤ esto
 ROUTE_FIX_FWD_ADD_MM = 0.0   # número o {"CW":mm,"CCW":mm}: mm que se suman al avance (BEV->mundo) de los votos de cinta de StartFix; corrige el sesgo +37 mm de la cinta (gemelo N20)
 ROUTE_LOC_HOLD_AT_START = None   # True: sin corrección del localizador mientras la odometría sigue en 0 (parado en el cajón)

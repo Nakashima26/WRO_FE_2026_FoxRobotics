@@ -977,12 +977,13 @@ class RouteMode:
                     # (gemelo s9: cinta +649, pico +546 m=0.62, verdad +587; s22: +83 / -10, verdad +17).
                     blend = getattr(C, "ROUTE_FIX_FORCE_BLEND_MM", None)
                     pk, pm = self.fix.estimate(float(getattr(C, "ROUTE_FIX_WIN_MM", 20.0)))
-                    if (C.ROUTE_FIX_LINE_WEIGH_TOF
-                            and self._line_vote_src == ["recta"]
-                            and not PARK_W_MIN <= self.fix.w0_guess + delta <= PARK_W_MAX
-                            and tol is not None and abs(pk - delta) > float(tol)
-                            and self._tof_has_start_peak(pm)):
-                        # Un voto oblicuo aislado fuera del rango no invalida el pico de ToF.
+                    if (self._force_recta_prefers_tof(delta, pk, pm)
+                            or (C.ROUTE_FIX_LINE_WEIGH_TOF
+                                and self._line_vote_src == ["recta"]
+                                and not PARK_W_MIN <= self.fix.w0_guess + delta <= PARK_W_MAX
+                                and tol is not None and abs(pk - delta) > float(tol)
+                                and self._tof_has_start_peak(pm))):
+                        # Un pico firme puede prevalecer ante pocos votos de recta.
                         delta = pk
                     elif (blend is not None and len(self._line_d) < 3 and pm >= 0.2
                           and abs(pk - delta) <= float(blend)):
@@ -2505,6 +2506,17 @@ class RouteMode:
         accepted = self._line_vote_append(d, "linea")
         print(f"[FIXVOTE] linea d={d:+.0f} {info} pose=({pose[0]:.0f},{pose[1]:.0f},{pose[2]:.1f})"
               f"{'' if accepted else ' rechazada por rango del cajón'}", flush=True)
+
+    def _force_recta_prefers_tof(self, line_delta: float, peak: float, mass: float) -> bool:
+        """En el forzado, pondera un pico firme frente a 1–2 votos de recta."""
+        # Un pico de masa alta con pocas lecturas puede aparecer de golpe (A5 s1).
+        gap = C.ROUTE_FIX_FORCE_RECTA_TOF_GAP_MM
+        return (gap is not None
+                and 1 <= len(self._line_vote_src) <= 2
+                and all(src == "recta" for src in self._line_vote_src)
+                and self.fix.n_inform >= 8
+                and mass >= 0.75
+                and abs(peak - line_delta) > gap)
 
     def _line_ok(self, d: float) -> bool:
         """La cinta no contradice a los ToF: en ±ROUTE_FIX_WIN_MM de su δ el histograma de los

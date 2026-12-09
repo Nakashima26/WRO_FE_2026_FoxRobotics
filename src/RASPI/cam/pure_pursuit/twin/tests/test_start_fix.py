@@ -143,3 +143,25 @@ def test_incoherent_or_missing_tape_keeps_tof_fallback(monkeypatch, votes):
         return mode.park_w, mode.loc.pose()
 
     assert drive(True) == drive(False)
+
+
+@pytest.mark.parametrize("gap,votes,peak,mass,n_inform,expected", [
+    (None, ["recta"], -202, 0.90, 34, False),
+    (120, ["recta"], -202, 0.90, 34, True),
+    (120, ["recta", "recta"], -162, 0.80, 21, True),
+    (120, ["recta"], -136, 0.90, 34, False),
+    (120, ["recta"], -202, 0.74, 34, False),
+    (120, ["recta"], -202, 0.90, 8, True),
+    (120, ["recta"], -202, 0.90, 7, False),
+    (120, ["recta", "recta"], -416, 0.83, 3, False),
+    (120, ["recta", "azul"], -202, 0.90, 34, False),
+    (120, ["recta"] * 3, -202, 0.90, 34, False),
+])
+def test_forced_recta_yields_only_to_disagreeing_firm_tof(
+        monkeypatch, gap, votes, peak, mass, n_inform, expected):
+    monkeypatch.setattr(C, "ROUTE_FIX_FORCE_RECTA_TOF_GAP_MM", gap)
+    mode = RouteMode()
+    mode.fix = StartFix("S", "CCW")
+    mode.fix.n_inform = n_inform
+    mode._line_vote_src.extend(votes)
+    assert mode._force_recta_prefers_tof(-16, peak, mass) is expected
