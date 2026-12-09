@@ -1914,7 +1914,8 @@ class RouteMode:
             elif lap_cut <= tc_l < 11 and getattr(C, "ROUTE_LAP3_L23_LATENCY_S", None) is not None:
                 lat_s = float(C.ROUTE_LAP3_L23_LATENCY_S)
         lead = v_lead * lat_s
-        span = float(C.ROUTE_PROFILE_HORIZON_MM) + lead
+        horizon = C.ROUTE_L23_PROFILE_HORIZON_MM if l23 else None
+        span = float(C.ROUTE_PROFILE_HORIZON_MM if horizon is None else horizon) + lead
         step = r.length_mm / n
         m = int(span / step) + 1
         i = max(self.follower.i, 0)
@@ -1936,8 +1937,39 @@ class RouteMode:
         tight = getattr(C, "ROUTE_PROFILE_TIGHT_KAPPA", None)
         a_c = a_lat if tight is None else np.where(
             kmax > float(tight), float(getattr(C, "ROUTE_PROFILE_A_LAT_TIGHT_MM_S2", 1500.0)), a_lat)
+        clear_a = (C.ROUTE_L23_PROFILE_CLEAR_A_LAT_MM_S2 if l23 else
+                   C.ROUTE_L1_PROFILE_CLEAR_A_LAT_MM_S2 if l1 else None)
+        legacy_a = C.ROUTE_L23_A_LAT_LIBRE_MM_S2 if l23 else None
+        clear_floor = C.ROUTE_L23_PROFILE_CLEAR_MIN_PWM if l23 else None
+        curve_min = v_min
+        if clear_a is not None or legacy_a is not None or clear_floor is not None:
+            preview = (int(math.ceil(C.ROUTE_PROFILE_CLEAR_PREVIEW_MM / step))
+                       if clear_a is not None or clear_floor is not None else 0)
+            ahead = (i + np.arange(m + preview)) % n
+            x, y = r.x[ahead], r.y[ahead]
+            island = np.hypot(np.maximum(np.abs(x) - INNER_HALF_MM, 0.0),
+                              np.maximum(np.abs(y) - INNER_HALF_MM, 0.0))
+            hazard = island
+            if signs is not None and len(signs):
+                sign_dist = np.hypot(x[:, None] - signs[None, :, 0],
+                                     y[:, None] - signs[None, :, 1]).min(axis=1)
+                hazard = np.minimum(hazard, sign_dist)
+            threshold = C.ROUTE_L23_LIBRE_HAZ_MM
+            if legacy_a is not None:
+                a_c = np.where((hazard[:m] >= threshold) & (a_c == a_lat), legacy_a, a_c)
+            if clear_a is not None or clear_floor is not None:
+                wall = OUTER_HALF_MM - np.maximum(np.abs(x), np.abs(y))
+                # The wall is a continuous boundary. Use its own centerline buffer.
+                reserve = np.minimum(hazard - threshold, wall - 150.0)
+                reserve = np.lib.stride_tricks.sliding_window_view(reserve, preview + 1).min(axis=1)
+                fraction = np.clip(reserve / 150.0, 0.0, 1.0)
+                if clear_a is not None:
+                    a_c = np.where(a_c == a_lat, a_lat + fraction * (max(clear_a, a_lat) - a_lat), a_c)
+                if clear_floor is not None:
+                    raised = max(v_min, min(v_max, K * (clear_floor - pwm0)))
+                    curve_min = np.where(a_c < a_lat, v_min, v_min + fraction * (raised - v_min))
         v_c = np.where(kmax < 1e-9, v_max,
-                       np.clip(np.sqrt(a_c / np.maximum(kmax, 1e-12)), v_min, v_max))
+                       np.clip(np.sqrt(a_c / np.maximum(kmax, 1e-12)), curve_min, v_max))
         v_c_curve = v_c
         inside_t1 = np.zeros(j.size, dtype=bool)
         if l23:
