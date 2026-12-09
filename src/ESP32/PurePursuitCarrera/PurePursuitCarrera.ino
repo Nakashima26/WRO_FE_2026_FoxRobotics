@@ -10301,7 +10301,9 @@ void loop() {
             const float rumbo = (direccionIzquierda ? anguloGyro : -anguloGyro) * DEG_TO_RAD;
             altura = (parkRevBase * 10.0f + 68.0f) * cosf(rumbo) - 64.0f * sinf(rumbo);
           }
-          float thObj = constrain(PARK_GEOM_KH * (altura - PARK_GEOM_H_OBJ), -PARK_GEOM_TH_MAX, PARK_GEOM_TH_MAX);
+          // M2 ya dejo el carro a su distancia (fase 45): la reversa solo va paralela. Con el control de altura lo torcia
+          // +-5..7 grados y lo abria 2-4 cm antes de la maniobra (fake 12-08 224825-234040: base -> SEP +20, entraba topado)
+          float thObj = parkM2ReversaActiva ? 0.0f : constrain(PARK_GEOM_KH * (altura - PARK_GEOM_H_OBJ), -PARK_GEOM_TH_MAX, PARK_GEOM_TH_MAX);
           float ref = direccionIzquierda ? thObj : -thObj;
           float out = -(PARK_KP_ANG * (ref - anguloGyro) - PARK_KD_RATE * gyroRate);
           out = constrain(out, (float)-PARK_SERVO_MAX, (float)PARK_SERVO_MAX);
