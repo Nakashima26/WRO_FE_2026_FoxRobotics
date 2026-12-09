@@ -1985,6 +1985,7 @@ PARK_AJ int          PARK_GEOM_TOPE              = 200;     // tope de PWM de la
 PARK_AJ float        PARK_GEOM_H_OBJ             = 340.0f;  // 12-08: 400 -> 340 = lo que deja M2 (28 cm): con 400 la reversa lo abria 2-4 cm a -5 grados (fake 224825-225539: base 279-320 -> SEP 309-341, arriba del tope y0). altura del eje (mm de la pared) que busca la reversa. 300 -> 400: con 300 la reversa larga (913/914/918/919, 0.7-0.9 m) acercaba el carro 10° hacia la pared y el ToF pasaba a 6-10 cm de la punta de la madera 2 (punta = pared - ~230); 400 se queda en ToF ~330 = ~10 cm
 PARK_AJ float        PARK_GEOM_KH                = 0.15f;   // grados de nariz a la isla por mm de altura de mas, en reversa
 PARK_AJ float        PARK_GEOM_TH_MAX            = 10.0f;
+PARK_AJ float        PARK_M2_REV_TH_MAX          = 5.0f;    // reversa de la fase 42 tras M2: tope del rumbo para sostener la altura del ToF
 PARK_AJ float        PARK_GEOM_WSTOP             = 268.0f;  // w de parada antes del plan (el escaneo directo arranca en ~285 tras el coast); 0 = formula de la reversa en S
 PARK_AJ long         PARK_GEOM_BUSCA_MS          = 9000;   // con BUSCA_FIN 560 la parte lenta son ~460 mm a ~80 mm/s
 PARK_AJ float        PARK_GEOM_BUSCA_FIN_MM      = 560.0f;  // sin ver la madera con el eje ya a esto detras de pka: a la U (carro 371 la vio en pka-471; 374 paro en pka-427 sin verla y se estaciono con el ancla)
@@ -10301,9 +10302,18 @@ void loop() {
             const float rumbo = (direccionIzquierda ? anguloGyro : -anguloGyro) * DEG_TO_RAD;
             altura = (parkRevBase * 10.0f + 68.0f) * cosf(rumbo) - 64.0f * sinf(rumbo);
           }
-          // M2 ya dejo el carro a su distancia (fase 45): la reversa solo va paralela. Con el control de altura lo torcia
-          // +-5..7 grados y lo abria 2-4 cm antes de la maniobra (fake 12-08 224825-234040: base -> SEP +20, entraba topado)
-          float thObj = parkM2ReversaActiva ? 0.0f : constrain(PARK_GEOM_KH * (altura - PARK_GEOM_H_OBJ), -PARK_GEOM_TH_MAX, PARK_GEOM_TH_MAX);
+          // M2 ya dejo el carro a su distancia (fase 45): la reversa sostiene la altura que trae (la 1a del ToF de pared),
+          // no PARK_GEOM_H_OBJ. Con H_OBJ lo torcia +-5..7 grados y lo abria 2-4 cm antes de la maniobra (fake 12-08
+          // 224825-234040: base -> SEP +20, entraba topado). Sin ToF de pared todavia: rumbo 0 (BNO, paralelo al carril).
+          static unsigned long m2HFase = 0; static float m2HRef = NAN;
+          if (m2HFase != parkFaseMs) { m2HFase = parkFaseMs; m2HRef = NAN; }
+          float thObj;
+          if (parkM2ReversaActiva) {
+            if (isnan(m2HRef) && PARK_SCAN_ARRIVAL_COMP && parkRevBase > 0.0f) m2HRef = altura;
+            thObj = isnan(m2HRef) ? 0.0f : constrain(PARK_GEOM_KH * (altura - m2HRef), -PARK_M2_REV_TH_MAX, PARK_M2_REV_TH_MAX);
+          } else {
+            thObj = constrain(PARK_GEOM_KH * (altura - PARK_GEOM_H_OBJ), -PARK_GEOM_TH_MAX, PARK_GEOM_TH_MAX);
+          }
           float ref = direccionIzquierda ? thObj : -thObj;
           float out = -(PARK_KP_ANG * (ref - anguloGyro) - PARK_KD_RATE * gyroRate);
           out = constrain(out, (float)-PARK_SERVO_MAX, (float)PARK_SERVO_MAX);
