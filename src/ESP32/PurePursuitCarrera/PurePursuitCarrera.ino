@@ -2216,7 +2216,9 @@ const float PARK_S2_TH_POR_MM      = 0.33f;  // 52/2 real: grados por mm (46 en 
 // esquina (parkColaEsqMm): en 30 parkings (1030-1063) frenaba 1 ciclo antes del corte y cortaba a 174-256 mm/s; despues
 // rodaba 37-68 mm mas y giraba 16-23 grados sin control (ahi la nariz pasa a 0-9 mm de la madera 2 en 11 de 30).
 // true = la zona tambien cuenta la distancia al corte de la esquina: llega al corte a la base (PARK_PL_PWM_REV ~141 mm/s).
-PARK_AJ bool  PARK_S2_ZONA_ESQ       = true;
+// 12-08 noche: APAGADO. Probado en casa 1064-1072: el 52 rueda menos pero acaba 5-15 grados mas chueco -> 4-7 tramos
+// (antes 3-5) y en CW el 53 arranca a 36-46 grados: el ToF de enfrente no ve la madera 2 (FRENTE tB) y se pasa (1069 agotados).
+PARK_AJ bool  PARK_S2_ZONA_ESQ       = false;
 int parkMandoLibre(int base, float rem, int dir, int tramo);
 PARK_AJ float PARK_R_T0_RODADA_MM = -10.0f;  // tramo 0 = 139 + 10 mm (antes 139 - 10). 473-488: la reversa contraria arranca 36-47 mm atras y queda a 20-30 grados; las buenas (476/481/486) arrancaron 10-35 mm atras
 PARK_AJ float PARK_R_T1_ANT_DEG = 2.0f;    // tramo 1 (rev a tope hacia la pared) corta a PARK_S_T1 - esto por BNO

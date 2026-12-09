@@ -5,7 +5,7 @@
 También 12-08: `PARK_S_FRENTE_LAG_S = 0.30` (antes 0.15). La 1047 pegó con la madera de enfrente: el tramo adelante
 cortaba muy tarde cuando iba rápido. Si ahora tarda más tramos en enderezarse, se puede bajar a 0.25, nunca a 0.15.
 
-También 12-08: `PARK_S2_ZONA_ESQ = true`. La reversa a tope dentro del cajón (tramo 52) ahora frena antes de cortar
+`PARK_S2_ZONA_ESQ` quedó en **`false`** (probado 1064-1072: más chueco, más tramos y en CW se pasaba). Era: la reversa a tope (tramo 52) frena antes de cortar
 (antes cortaba a 190-256 mm/s y seguía rodando 4-7 cm). Si sale peor en casa: ponerlo en `false`.
 
 ## 0. Antes de correr: flashear main (la ESP tiene un firmware malo)
