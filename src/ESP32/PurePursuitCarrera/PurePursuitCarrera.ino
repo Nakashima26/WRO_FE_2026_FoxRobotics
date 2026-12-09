@@ -2203,6 +2203,14 @@ PARK_AJ float PARK_R_RECTA_MAX_MM = 230.0f;  // reversa recta: corta por ToF tra
 // Ronda 2 (orillas602 con PWM 100): corte igual (T1 59.1, Y0 a 1 mm, frenado 4.3/3.6 mm), pero el lazo solo baja
 // ~160 mm/s2 (149->97 en 39 mm) y en 70/1 el ToF trasero no tiene eco los primeros 66-92 mm (6/6 corridas, 1a lectura 412-896).
 const int   PARK_R_PWM_LIBRE       = 120;    // mando en lazo cerrado (vMando REV: 3.61*(120-61) = 213 mm/s)
+// 12-08 noche: el tramo 0 (avanzar hasta que el eje trasero quede en el poste) arrancaba adelante en el instante en que veia
+// la madera 2 en reversa (aun rodando a ~250 mm/s hacia atras, el juego del engrane se come 20-40 mm de encoder) e iba a
+// 250-315 mm/s al corte XS (rodaba 25-35 mm que el encoder no ve). true = se para del todo (|v| <= PARK_R_T0_V_PARADO
+// por PARK_R_T0_QUIETO_MS) y avanza lento y parejo a PARK_R_T0_PWM hasta XS (sin PARK_R_T0_LIBRE).
+PARK_AJ bool  PARK_R_T0_PARADO     = true;
+PARK_AJ float PARK_R_T0_V_PARADO   = 8.0f;    // mm/s
+PARK_AJ int   PARK_R_T0_QUIETO_MS  = 150;
+PARK_AJ int   PARK_R_T0_PWM        = 85;      // mando en lazo (~90 mm/s recto)
 PARK_AJ bool PARK_R_T0_LIBRE      = true;   // 12-04: tramo 0 (adelante, recto) tambien a PARK_R_PWM_LIBRE con frenado al corte XS (852-903: 135 mm en ~1 s a PARK_G_PWM)
 const int   PARK_R_PWM_LIBRE_T1    = 100;    // 70/1 a tope: 141 mm/s = lo que iba en 605-615 (121-143); a 213 patina con pila llena (618-620)
 const float PARK_LIBRE_DECEL       = 700.0f; // mm/s2 para la zona de frenado; real sin motor: ~820 desde 200, ~1100 desde 90
@@ -4073,7 +4081,7 @@ void iniciarParkGuiadoEnMadera2() {
   parkRSep = -1.0f; parkRSepN = 0; parkRExtra0 = 0.0f; parkRT1 = PARK_S_T1 - PARK_R_T1_ANT_DEG;   // como la fase 60 de la prueba
   parkRSepBase = -1.0f;
   parkGPared = -1.0f;   // SEP del replay con todas las lecturas, como antes (gemelo: la pared del escaneo como filtro dejaba SEP n0 -> T1 61, 8 -> 5 estacionados)
-  parkFase = 70; parkRLeg = 0; parkRMov = true; parkROd0 = odomMmF; parkFaseMs = millis();
+  parkFase = 70; parkRLeg = 0; parkRMov = !PARK_R_T0_PARADO; parkROd0 = odomMmF; parkFaseMs = millis();
   // Carrera (sin U: directo o GEOM): anguloGyro ya es relativo al carril (0 = paralelo, lo fijan parkIniciarGeom/vigilarSinU).
   // Antes la ref era el rumbo del momento: la reversa GEOM llega con ~7-10 grados de nariz a la isla y el replay quedaba
   // alineado a ese eje chueco (orillas529: termino 7 grados chueco con 'SIMPLE alineado').
@@ -8685,7 +8693,12 @@ void loop() {
             parkFaseMs = millis();
           }
           escribirServo(srvP);
-          if (millis() - parkFaseMs >= max(parkSPausa - min(parkSPausa, (unsigned long)PARK_PL_PAUSA_SOLAPE_MS), (unsigned long)MANIOBRA_FRENO_MS) && fabsf(encVelMmS) < 40.0f) {
+          static unsigned long t0Quieto = 0;   // tramo 0 con PARK_R_T0_PARADO: quieto de verdad antes de avanzar
+          const bool t0Para = parkRLeg == 0 && PARK_R_T0_PARADO;
+          if (!t0Para || fabsf(encVelMmS) > PARK_R_T0_V_PARADO) t0Quieto = millis();
+          if (millis() - parkFaseMs >= max(parkSPausa - min(parkSPausa, (unsigned long)PARK_PL_PAUSA_SOLAPE_MS), (unsigned long)MANIOBRA_FRENO_MS) && fabsf(encVelMmS) < 40.0f
+              && (!t0Para || millis() - t0Quieto >= (unsigned long)PARK_R_T0_QUIETO_MS)) {
+            if (t0Para) parkPEv("T0 parado");
             parkRMov = true; parkROd0 = odomMmF; parkFaseMs = millis();
             Serial.print("R tramo "); Serial.print(parkRLeg); Serial.print(dir > 0 ? " ADELANTE " : " REVERSA ");
             Serial.print(srv); Serial.print(" mm="); Serial.println(RMM[parkRLeg], 0);
@@ -8718,7 +8731,7 @@ void loop() {
           parkArranquePwm = max(PARK_PL_ARRANQUE_PWM, parkPisoMov);
           const int base = (parkRLeg == 0) ? PARK_G_PWM : ((dir > 0) ? PARK_PL_PWM_FWD : PARK_PL_PWM_REV);
           if (parkRLeg == 0 && parkRSepN >= 2) remLibre = parkRXs - parkPX;   // XS ya calculado; antes de eso va a base
-          const int mando = (parkRLeg == 0) ? ((PARK_R_T0_LIBRE && remLibre >= 0.0f) ? max(base, PARK_R_PWM_LIBRE) : base)   /* 904: con la zona de frenado gateaba 50 mm a PARK_G_PWM; el corte XS ya descuenta el coast (2700 mm/s2) */
+          const int mando = (parkRLeg == 0) ? (PARK_R_T0_PARADO ? PARK_R_T0_PWM : (PARK_R_T0_LIBRE && remLibre >= 0.0f) ? max(base, PARK_R_PWM_LIBRE) : base)   /* 904: con la zona de frenado gateaba 50 mm a PARK_G_PWM; el corte XS ya descuenta el coast (2700 mm/s2) */
                                             : parkMandoLibre(base, remLibre, dir, 70 * 16 + parkRLeg);
           setMotor(min(mando + extra, 255));
           parkArranquePwm = 0; parkPisoMov = 0;
