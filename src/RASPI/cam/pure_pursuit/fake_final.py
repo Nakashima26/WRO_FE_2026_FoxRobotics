@@ -24,19 +24,35 @@ from .route_mode import _rv_mando, _stall_far_along
 from .wro_field import _barrier_corners, _heading
 
 SEC = "W"   # pared exterior en x = -1500; CCW va hacia -y, CW hacia +y
+# orillas1045 tc 12 (loc.pose de la Pi cada 0.1 s): (mm a la cara de la madera 1, ext cm). Recta a ~70 cm, a ~55 cm de la
+# madera 1 se cierra a la pared; el ESP disparo M2 en -128 (ext 39). Se usa como ruta tal cual.
+CAMINO_1045 = [(-1011, 69.2), (-935, 69.1), (-886, 69.3), (-790, 69.4), (-739, 70.2), (-705, 70.6), (-652, 70.9),
+               (-614, 71.3), (-556, 71.3), (-516, 70.4), (-456, 68.5), (-410, 64.7), (-338, 61.0), (-288, 57.3),
+               (-226, 50.9), (-190, 46.1), (-128, 39.0), (-104, 37.0), (-52, 33.6)]
+RV_1045 = (190.0, 260.0, -516)   # rv de la Pi: 190 (entrada_cajon) hasta que empieza a cerrarse, luego ~250-276 (perfil)
+
+
+def ext_1045(d):
+    """ext (cm) del camino de la 1045 a d mm de la madera 1; fuera del tramo, el extremo."""
+    if d <= CAMINO_1045[0][0]:
+        return CAMINO_1045[0][1]
+    for (d0, e0), (d1, e1) in zip(CAMINO_1045, CAMINO_1045[1:]):
+        if d <= d1:
+            return e0 + (e1 - e0) * (d - d0) / (d1 - d0)
+    return CAMINO_1045[-1][1]
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", choices=("CCW", "CW"), default="CCW")
-    # defaults = orillas1045 (Pi, loc.pose): tc 12 a 69 cm de la pared y ~1 m antes de la madera 1; a ~41 cm de la
-    # madera 1 se cierra hacia la pared y a ~10 cm de ella va a 37 cm (ahi arranco el parking: M2 REV avance ext39)
+    # default = orillas1045: ruta = camino real del carro (CAMINO_1045) y su rv; arranque a 69 cm y ~1 m antes de la madera 1
     ap.add_argument("--ext-cm", type=float, default=69.0, help="costado del carro a la pared al arrancar")
-    ap.add_argument("--antes-mm", type=float, default=1000.0, help="eje trasero a la cara de la madera 1 al arrancar")
-    ap.add_argument("--carril-cm", type=float, default=29.0, help="ext al que la ruta llega")
-    ap.add_argument("--giro-antes-mm", type=float, default=420.0, help="a cuanto de la madera 1 la ruta empieza a ir a la pared")
-    ap.add_argument("--cambio-mm", type=float, default=400.0, help="mm de recta en que la ruta pasa de --ext-cm a --carril-cm")
-    ap.add_argument("--rv", type=float, default=140.0, help="velocidad de la ruta (escala de la Pi, como rv)")
+    ap.add_argument("--antes-mm", type=float, default=1011.0, help="eje trasero a la cara de la madera 1 al arrancar")
+    ap.add_argument("--rampa", action="store_true", help="ruta rampa (--giro-antes/--cambio/--carril/--rv) en vez de la 1045")
+    ap.add_argument("--carril-cm", type=float, default=29.0, help="ext al que la ruta llega (--rampa)")
+    ap.add_argument("--giro-antes-mm", type=float, default=420.0, help="a cuanto de la madera 1 la ruta empieza a ir a la pared (--rampa)")
+    ap.add_argument("--cambio-mm", type=float, default=400.0, help="mm de recta en que la ruta pasa a --carril-cm (--rampa)")
+    ap.add_argument("--rv", type=float, default=140.0, help="velocidad de la ruta (--rampa; escala de la Pi)")
     ap.add_argument("--port", default="/dev/ttyAMA0", help="el del servicio wro-runtime")
     ap.add_argument("--baud", type=int, default=460800, help="PI_BAUD del ESP (carrera.json BAUDRATE)")
     ap.add_argument("--pge", type=int, default=0, help="1 = senal de entrada del cajon verde (como 1045)")
@@ -64,8 +80,11 @@ def main():
     pts = []
     al = al0 - 300.0
     while al <= pka + 2000.0:
-        t = min(1.0, max(0.0, (al - al_giro) / a.cambio_mm))
-        pts.append(pos(al, x_de(a.ext_cm + t * (a.carril_cm - a.ext_cm))))
+        if a.rampa:
+            t = min(1.0, max(0.0, (al - al_giro) / a.cambio_mm))
+            pts.append(pos(al, x_de(a.ext_cm + t * (a.carril_cm - a.ext_cm))))
+        else:
+            pts.append(pos(al, x_de(ext_1045(al - near))))
         al += 40.0
     n = len(pts)
     ruta = [f"RTB,{n},40.00"] + [
@@ -114,14 +133,23 @@ def main():
     # transformacion odometria del ESP -> tapete con su pose actual (px, py, yaw del ACK) = arranque
     tf = None
     v2 = "V2,obs=+0.000,turn=0,state=pp_follow,prio=0,mem=0,pp=1"
-    rv = _rv_mando(a.rv)
+    def rv_ahora(px, py):
+        if a.rampa or tf is None:
+            return _rv_mando(a.rv if a.rampa else RV_1045[0])
+        F = (math.sin(math.radians(tf[2])), math.cos(math.radians(tf[2])))
+        al = (tf[1] + px * F[1] + py * F[0]) * fy   # y del tapete (L = (-F[1], F[0])) -> along en W
+        return _rv_mando(RV_1045[0] if al - near < RV_1045[2] else RV_1045[1])
+
+    px = py = 0.0
     print(f"[fake] GO -> log {out}")
     try:
         while True:
             for ln in leer():
-                if tf is None and ln.startswith("ACK:V2"):
+                if ln.startswith("ACK:V2"):
                     k = dict(p.split("=", 1) for p in ln[7:].split(",") if "=" in p)
                     px, py, yaw = float(k["px"]), float(k["py"]), float(k["yaw"])
+                    if tf is not None:
+                        continue
                     if abs(px) > 100 or abs(py) > 100:
                         continue   # ACK de antes de que el ESP ponga su pose en 0 (PARK_TEST_FINAL)
                     th = hd + yaw   # rumbo del carro en el tapete = rth - anguloTotal
@@ -131,7 +159,7 @@ def main():
                     print(f"[fake] ancla px {px:.0f} py {py:.0f} yaw {yaw:.1f} -> rtx {tf[0]:.0f} rty {tf[1]:.0f} rth {th:.2f}")
             s = v2
             if tf is not None:
-                s += f",rt=1,rtx={tf[0]:.1f},rty={tf[1]:.1f},rth={tf[2]:.3f},pka={pka:.0f},rv={rv}"
+                s += f",rt=1,rtx={tf[0]:.1f},rty={tf[1]:.1f},rth={tf[2]:.3f},pka={pka:.0f},rv={rv_ahora(px, py)}"
                 if a.pge:
                     s += ",pge=1"
             ser.write((s + "\n").encode())
