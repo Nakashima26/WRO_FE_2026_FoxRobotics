@@ -2,6 +2,9 @@
 
 ## DECISIÓN 12-08: `PARK_R_X0_MM = −8` (ya en main) y NO tocar los engranes antes de la competencia.
 
+También 12-08: `PARK_S_FRENTE_LAG_S = 0.30` (antes 0.15). La 1047 pegó con la madera de enfrente: el tramo adelante
+cortaba muy tarde cuando iba rápido. Si ahora tarda más tramos en enderezarse, se puede bajar a 0.25, nunca a 0.15.
+
 ## 0. Antes de correr: flashear main (la ESP tiene un firmware malo)
 1. Abrir en Arduino IDE: `C:\001Escul\WRO2026\WRO2026\src\ESP32\PurePursuitCarrera\PurePursuitCarrera.ino`
    (esa carpeta ya está en main).

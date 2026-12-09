@@ -2113,7 +2113,7 @@ PARK_AJ float PARK_S_ATRAS_MM        = 30.0f;  // orillas445: ~31 al final
 //  // ToF trasero: corta cualquier reversa de acomodo
 PARK_AJ float PARK_S_FRENTE_MM       = 40.0f;  // orillas445: adelante hasta tF ~28-54
 //  // ToF frontal (lectura real y fresca): corta el avance
-PARK_AJ float PARK_S_FRENTE_LAG_S    = 0.15f;  // + v*esto al corte del frente (inercia)
+PARK_AJ float PARK_S_FRENTE_LAG_S    = 0.30f;  // + v*esto al corte del frente (inercia). 12-08: 0.15 -> 0.30: 1047 cortó a tF 62 con 173 mm/s y pegó (tF 0); 1031/1033/1035/1038/1051 quedaron a 1-9 mm. Con 0.30 cortan 15-30 mm antes (replay: >= 14 mm), 2-9 grados más chueco al corte (lo arregla el tramo siguiente)
 PARK_AJ float PARK_S_AVANCE_MAX_MM   = 140.0f; // tope de un tramo adelante
 PARK_AJ float PARK_S_REV_MAX_MM      = 140.0f; // tope de un tramo atras de acomodo
 PARK_AJ float PARK_S2_TB_FIN         = 48.0f;  // 52/2 sigue tras el tope hasta tB ~48: rapidas (602/605/613/624) acaban 52/2 con tB 43-56; con 74-88 (606-611) 53/3 pega FRENTE y acomodo tarda 2.4-3.6 s
