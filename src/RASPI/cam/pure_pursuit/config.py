@@ -23,9 +23,9 @@ from pathlib import Path
 # PI_FPS == FPS_NOMINAL fr()/per_frame()/ema_per_frame() devuelven el valor tal
 # cual. Pi 5 (~28 fps): subir PI_FPS y las ventanas conservan su duración.
 FPS_NOMINAL = 14.0
-# Cámara a 40 fps (vision.open_camera). Si el pipeline completo (visión + BEV + ...)
-# no alcanza 40 en la Pi, exporta FOX_PI_FPS=<fps reales> (el log imprime fps=...).
-PI_FPS = float(os.environ.get("FOX_PI_FPS", "40"))
+# Cámara a 60 fps (vision.open_camera); el ciclo no siempre procesa todos: con el HUD cada 6 cuadros
+# los tiempos reales de 1032-1045 dan ~57 fps procesados. PI_FPS = fps reales del ciclo (el log imprime fps=...).
+PI_FPS = float(os.environ.get("FOX_PI_FPS", "57"))
 
 
 def fr(n):
