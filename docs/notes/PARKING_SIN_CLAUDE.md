@@ -31,7 +31,27 @@ Haz 3–5 estacionadas **en cada sentido** y mira:
 
 No cambies otras constantes del parking: todas se cortan por ToF o por giroscopio, no les afecta el juego.
 
-## 3. Si NO quitas el juego
+## 3. Probar en casa (pared + 2 maderas), igual que en carrera
+1. En el `.ino` (línea ~2169): `PARK_TEST_GUIADO = true`. `PARK_TEST_REVERSA` ya está en `true`. Flashear.
+2. Pared recta de ~2 m. Las 2 maderas perpendiculares a la pared, salen 20 cm, **26.3 cm entre caras de adentro**.
+3. Carro paralelo a la pared, a ~30 cm, unos 50 cm antes de la primera madera. El lado del cajón lo
+   detecta solo (el ToF lateral más cercano).
+4. GO. Hace: sigue la pared → madera 1 → hueco → madera 2 → avanza 28 cm y se para → **reversa
+   buscando la madera 2, como en carrera** → al verla hace exactamente lo mismo que en carrera.
+5. Aquí la **madera de atrás es la primera que pasa** (madera 1).
+6. Para parecerse a la 1045 (llegó a 33 cm de la pared): `PARK_G_PARED_MM = 330` (línea ~2172). La 1041 iba a 30 (300).
+
+Experimento (2–3 intentos de cada uno):
+
+| `PARK_R_X0_MM` | Qué debería pasar |
+|---|---|
+| −18 | lo de siempre |
+| −44 | la llanta de atrás toca la madera de atrás (simula la 1045: 2.6 cm más hondo). Si NO toca, el análisis está mal |
+| −8 | más lejos de atrás; ver que la esquina de enfrente no toque la madera 2 al enderezar |
+
+**Antes de la carrera: `PARK_TEST_GUIADO = false` y flashear.** Si se queda en `true`, el carro no corre la carrera.
+
+## 4. Si NO quitas el juego
 Con −18: de 62 estacionadas (968–1045), 3 rozaron la madera de atrás (983, 1039, 1045) y
 casi todas pasan a 0–2 cm. Opcional: −8 (1 cm más adelante) da ~1 cm más de margen atrás.
 No está probado en pista.

@@ -2167,6 +2167,13 @@ extern unsigned long tofUltimoMs[];   // definido abajo; setMotorTope lo usa par
 // Cada PARK_G_LOG_MS imprime "G,ms,fase,sub,od_mm,yaw_deg,servo,tL,tR,tB,tF,v" (yaw + = izquierda,
 // relativo al rumbo de la recta). Logger/mando en la PC: scripts/parking_geo/guiado.py. false = carrera normal.
 const bool    PARK_TEST_GUIADO = false;
+// PARK_TEST_REVERSA (12-08): con PARK_TEST_GUIADO = true la prueba copia la carrera: pasa la madera 2 hacia adelante,
+// se para, la busca EN REVERSA (fase 63, mismo criterio que la fase 42: 2 lecturas <= pared - PARK_G_BAJADA_MM a
+// PARK_GEOM_BUSCA_PWM) y arranca el replay 70 como la carrera (cara de afuera, PARK_G_REV_EDGE_MM). Asi entran el
+// cambio de sentido (juego del engrane) y la latencia de la deteccion en reversa. false = la prueba vieja (replay al
+// ver la madera 2 yendo adelante, sin reversa). En carrera no hace nada.
+const bool    PARK_TEST_REVERSA = true;
+PARK_AJ float PARK_TEST_REV_PASA_MM = 280.0f;   // tras ver la madera 2 (ida) avanza esto y para: en carrera (1041/1045) la reversa arranca ~29 cm antes de ver la madera
 const bool    PARK_FINAL_GUIADO = true;   // carrera: tras ver la 2a madera del cajon (frente, retorno o media vuelta) entra el replay de Erick (fase 70)
 bool parkGSesion = false;   // guiado activo (test o carrera): cambia PL, T2 y el final de 50-59
 bool parkGHook   = false;   // escaneo armado: el 2o poste (madera 2) arranca el replay 70
@@ -3740,7 +3747,7 @@ const bool          PARK_PLOG    = true;
 const unsigned long PARK_PLOG_MS = 20;
 unsigned long parkPLogMs = 0, parkPLogPerd = 0;
 int parkPLogTramo() {
-  if (parkFase == 60 || parkFase == 61) return parkGSub;
+  if (parkFase == 60 || parkFase == 61 || parkFase == 63) return parkGSub;
   if (parkFase == 70) return parkRLeg;
   if (parkFase >= 50 && parkFase <= 59) return parkSLeg;
   return -1;
@@ -3751,7 +3758,7 @@ int parkPLogEdad(int i) {
 }
 void parkPLog() {
   if (!PARK_PLOG) return;
-  if (!(parkFase == 60 || parkFase == 61 || parkFase == 62 || parkFase == 70 || (parkFase >= 50 && parkFase <= 59))) return;
+  if (!(parkFase == 60 || parkFase == 61 || parkFase == 62 || parkFase == 63 || parkFase == 70 || (parkFase >= 50 && parkFase <= 59))) return;
   if (millis() - parkPLogMs < PARK_PLOG_MS) return;
   parkPLogMs = millis();
   char b[160];
@@ -8664,7 +8671,7 @@ void loop() {
         if (dir > 0) motorAdelante(); else motorReversa();
         // Carrera: el tramo 0 (adelante, volante al centro en la prueba) sostiene el rumbo del carril: el escaneo llega a la
         // madera 2 entrando en diagonal a la pared (orillas531: 15 grados) y el replay supone que arranca paralelo.
-        if (parkRLeg == 0 && PARK_R_T0_RUMBO && parkGSesion && !PARK_TEST_GUIADO) servoRumboPark(parkRumboRef);
+        if (parkRLeg == 0 && PARK_R_T0_RUMBO && parkGSesion && (!PARK_TEST_GUIADO || PARK_TEST_REVERSA)) servoRumboPark(parkRumboRef);
         else escribirServo(srv);
         const float hecho = fabsf(odomMmF - parkROd0);
         const bool tbOk = tofMm[2] > 0 && millis() - PARK_S_TOFT(2) <= 80UL;
@@ -8768,6 +8775,10 @@ void loop() {
             parkGSub = 2;
             parkPEv("HUECO");
             Serial.print("G HUECO od="); Serial.print(od, 0); Serial.print(" r="); Serial.println(r, 0);
+          } else if (parkGSub == 2 && r <= parkGPared - PARK_G_BAJADA_MM && od - parkGOdB1 >= 200.0f && PARK_TEST_GUIADO && PARK_TEST_REVERSA) {
+            parkGSub = 5; parkGOdBorde = od; parkGRumbo = parkGRef;   // como carrera: pasa la madera 2, se para y la busca en reversa (fase 63)
+            parkPEv("MADERA2 ida");
+            Serial.print("G MADERA 2 (ida) od="); Serial.print(od, 0); Serial.print(" r="); Serial.print(r, 0); Serial.println(" -> la paso y la busco en reversa");
           } else if (parkGSub == 2 && r <= parkGPared - PARK_G_BAJADA_MM && od - parkGOdB1 >= 200.0f) {
             if (PARK_G_AUTO == 2) {   // REPLAY: el tramo 0 (adelante 139 mm) cuenta desde esta bajada, sin parar
               parkFase = 70; parkRLeg = 0; parkRMov = true; parkROd0 = odomMmF; parkFaseMs = millis(); parkRumboRef = parkGRef;
@@ -8803,6 +8814,16 @@ void loop() {
             break;
           }
         }
+        if (parkGSub == 5) {   // PARK_TEST_REVERSA: sigue con el rumbo de la pared hasta pasar la madera 2 y se para
+          const float v = max(encVelMmS, 0.0f), coast = v * v / (2.0f * PARK_S_COAST_A);
+          if (od - parkGOdBorde + coast >= PARK_TEST_REV_PASA_MM) {
+            motorCoast(); escribirServo(centroServo);
+            parkFase = 63; parkGSub = 0; parkFaseMs = millis(); parkRevBase = 0.0f; parkRevDrop = 0;
+            parkPEv("REV parar");
+            Serial.print("G PASO madera 2 +"); Serial.print(od - parkGOdBorde, 0); Serial.println(" mm -> para y la busca en reversa");
+            break;
+          }
+        }
         if (!parar && od >= PARK_G_MAX_MM) { parar = true; why = "SIN MADERA 2 (tope)"; }
         if (parar && parkGSesion && !PARK_TEST_GUIADO) { finalizarPark(why); break; }   // carrera: sin volante a mano, cierra
         if (parar) {
@@ -8831,6 +8852,48 @@ void loop() {
           else if (c == 'z' || c == 'Z') { parkGOd0 = odomMmF; parkGRef = anguloGyro; Serial.println("G CERO"); }
         }
         escribirServo(parkGSrv);
+        parkGLog();
+        break;
+      }
+      // ── Fase 63: PARK_TEST_REVERSA. Parado tras pasar la madera 2 -> la busca en reversa como la fase 42 de carrera ──
+      if (parkFase == 63) {
+        const int side = parkParedEsIzquierda ? 0 : 1;
+        if (parkGSub == 0) {   // carrera: se para (M2 alineado) antes de la reversa
+          motorCoast(); escribirServo(centroServo);
+          if (fabsf(encVelMmS) < 15.0f && millis() - parkFaseMs >= 300UL) { parkGSub = 1; parkFaseMs = millis(); parkGOdBorde = odomMmF; parkPEv("REV busca"); }
+          parkGLog();
+          break;
+        }
+        motorReversa();
+        setMotorTope(PARK_GEOM_BUSCA_PWM, PARK_GEOM_TOPE);
+        { float out = -(PARK_KP_ANG * (parkGRef - anguloGyro) - PARK_KD_RATE * gyroRate);   // rumbo de la pared, en reversa el volante va al reves
+          out = constrain(out, (float)-PARK_SERVO_MAX, (float)PARK_SERVO_MAX);
+          escribirServo(constrain(centroServo + (int)out, SERVO_MIN_DEG, SERVO_MAX_DEG)); }
+        if (parkGOdBorde - odomMmF > 900.0f || millis() - parkFaseMs > 6000UL
+            || (tofMm[2] > 0 && tofMm[2] <= PARK_R_SEGURO_MM && millis() - PARK_S_TOFT(2) <= 80UL)) {
+          motorCoast(); escribirServo(centroServo); parkGSrv = centroServo;
+          parkFase = 61; parkFaseMs = millis();
+          parkPEv("REV sin madera"); Serial.println("G REVERSA: no vio la madera 2 -> PARADO");
+          break;
+        }
+        const unsigned long muestra = PARK_S_TOFT(side);
+        if (encVelMmS < -15.0f && muestra != parkGTofMs && millis() - muestra <= 80UL) {   // mismo criterio que la fase 42
+          parkGTofMs = muestra;
+          const float r = (float)tofMm[side];
+          if (r > 0.0f && r < 700.0f && (parkGPared <= 0.0f || r - parkGPared >= -85.0f) && !(parkRevBase > 0.0f && r <= parkRevBase * 10.0f - PARK_G_BAJADA_MM))
+            parkRevBase = parkRevBase > 0.0f ? 0.5f * parkRevBase + 0.05f * r : r * 0.1f;
+          const bool madera = r > 0.0f && parkRevBase > 0.0f && r <= parkRevBase * 10.0f - PARK_G_BAJADA_MM;
+          parkRevDrop = madera ? parkRevDrop + 1 : 0;
+          if (parkRevDrop >= 2) {
+            parkPEvf("M2 tof reversa prueba r%d base%d v%d", (int)r, (int)(parkRevBase * 10.0f), (int)encVelMmS);
+            Serial.print("G MADERA 2 en reversa r="); Serial.print(r, 0); Serial.print(" v="); Serial.println(encVelMmS, 0);
+            const float ref = parkGRef;
+            iniciarParkGuiadoEnMadera2(); parkROd0 -= PARK_G_REV_EDGE_MM; parkPX = PARK_G_REV_EDGE_MM;   // igual que la carrera
+            parkRSepBase = parkRevBase * 10.0f;
+            parkRumboRef = ref; parkGRef = ref; parkGRumbo = ref;   // paralelo = la pared de la prueba (en carrera, el carril)
+            break;
+          }
+        }
         parkGLog();
         break;
       }
