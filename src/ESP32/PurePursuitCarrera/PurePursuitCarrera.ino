@@ -4468,8 +4468,8 @@ PARK_AJ long  PARK_M2_PARED_MS        = 4000;     // tope de tiempo de la fase 4
 PARK_AJ float PARK_M2_PARED_ANG_DEG   = 12.0f;    // |rumbo| para entregar a la reversa pasado pka+400
 PARK_AJ float PARK_M2_PARED_ANG_REL_MM = 400.0f;  // ...desde rel > esto (antes, PARK_GEOM_ANG_DEG como siempre)
 PARK_AJ float PARK_M2_PARED_EXT_MAX_CM = 90.0f;   // entrada del avance M2 hasta esta ext (antes 60)
-PARK_AJ float PARK_M2_PARED_OBJ_CM     = 30.0f;    // M2 fase 45: se acerca/aleja a esta ext antes de la reversa (orillas688: 20-23 rozó la madera)
-PARK_AJ float PARK_M2_PARED_OBJ_TOL_CM = 4.0f;
+PARK_AJ float PARK_M2_PARED_OBJ_CM     = 26.0f;    // M2 fase 45: se acerca/aleja a esta ext antes de la reversa (orillas688: 20-23 rozó la madera). 12-08: 30±4 llegaba desde afuera a 32-34 = SEP 330-360, arriba del tope y0 170 (SEP 320): la maniobra no se ajustaba y quedaba lejos de la pared
+PARK_AJ float PARK_M2_PARED_OBJ_TOL_CM = 2.0f;    // llega desde afuera: se queda en OBJ+TOL (~28 -> SEP ~300-310)
 PARK_AJ float PARK_M2_ACERCA_MM       = 900.0f;   // M2 llega lejos (orillas689: rel 434, ext 73): avanza hasta esto más buscando OBJ antes de la reversa
 PARK_AJ long  PARK_M2_ACERCA_MS       = 0;     // 0 = sin tope de tiempo (692: a 4 s cortó en ext36); queda el de distancia     // |ext - OBJ| para entregar a la reversa
 static void parkM2Detener(const char *motivo) {
