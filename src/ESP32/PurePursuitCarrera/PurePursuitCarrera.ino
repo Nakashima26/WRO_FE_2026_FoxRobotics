@@ -2104,6 +2104,12 @@ PARK_AJ float PARK_S_ATRAS_K         = 0.5f;   // mm por grado: inclinado la esq
 // 2026-12-05 orillas991 (y 989): la 52 acabó a ~30° con tB 24-27 y la esquina de la cola tocó la madera de atrás: el corte de arriba
 // no ve lo que avanza en la latencia (~200 mm/s) ni la esquina (6.3 cm*sin). true = también corta con parkColaEsqMm (lo del zigzag PL).
 const bool    PARK_S_ATRAS_ESQ       = true;
+// 2026-12-08 orillas1045: la 52 cortó bien por la esquina (-6 mm) a 52.5° pero tras el corte (coast) siguió ~0.3 s: 18° y 47 mm
+// de tB y la rueda trasera pegó a la madera de atrás (1039 quedó igual, tB 35 a 33.6°). La esquina solo descuenta 0.15 s.
+// En la 52, ya rodando (no al arrancar: trae la velocidad de la recta), descuenta esto de más. Replay 1039/1041/1045: corta
+// 4-7° antes con tB +20..46 mm.
+PARK_AJ float PARK_S2_LAG_EXTRA_S    = 0.15f;
+PARK_AJ int   PARK_S2_LAG_DESDE_MS   = 300;
 PARK_AJ int   PARK_S_QUIETO_MS       = 400;    // tramo sin giro del BNO (a tope) o sin encoder (recto) -> contacto, se corta
 // // ToF trasero que corta la recta (sim: 100 da la ventana mas ancha de 22 a 30 cm)
 PARK_AJ float PARK_S_RECTA_MAX_MM    = 380.0f; // tope de la recta si el ToF trasero no lee
@@ -10557,7 +10563,8 @@ void loop() {
           else if (mm >= PARK_S_RECTA_MAX_MM) { fin = true; why = "MAX"; }
         } else if (parkSLeg == 2) {
           if (th <= ((parkGSesion && PARK_G_AUTO == 2) ? PARK_R_T2 : PARK_S_T2)) { fin = true; why = "T2"; }
-          else if (tb <= PARK_S_ATRAS_MM + PARK_S_ATRAS_K * fabsf(th) || (PARK_S_ATRAS_ESQ && parkColaEsqMm(th) <= PARK_PL_MTOF_MM)) { fin = true; why = "ATRAS"; }
+          else if (tb <= PARK_S_ATRAS_MM + PARK_S_ATRAS_K * fabsf(th)
+                   || (PARK_S_ATRAS_ESQ && parkColaEsqMm(th) - (millis() - parkFaseMs >= (unsigned long)PARK_S2_LAG_DESDE_MS ? fabsf(encVelMmS) * PARK_S2_LAG_EXTRA_S : 0.0f) <= PARK_PL_MTOF_MM)) { fin = true; why = "ATRAS"; }
           else if (mm >= PARK_S_REV_MAX_MM + (tbOk ? constrain((tb - PARK_S2_TB_FIN) / PARK_S2_TB_POR_MM, 0.0f, PARK_S2_EXTRA_MAX_MM) : 0.0f)) { fin = true; why = "MM"; }   // orillas567/568: esquina trasera pegada, ruedas patinan 230+ mm hasta TIMEOUT (buenas: ~115)
         } else {
           // acomodo: SOLO theta, ToF real y fresco o tope de mm. Un ToF frontal invalido o lejano = aun no llega.
