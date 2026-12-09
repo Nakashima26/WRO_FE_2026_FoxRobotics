@@ -37,6 +37,14 @@ static void on_digital_write(uint8_t pin, uint8_t val);
 
 // ── Tiempo global ────────────────────────────────────────────────────────────
 static uint64_t now_us = 0;
+static constexpr uint64_t kServoPeriodUs = 20000;
+static constexpr uint8_t kServoPin = 13;
+static bool g_servo_clocked = false;
+static bool g_servo_blocking = false;
+static bool g_servo_pending = false;
+static uint32_t g_servo_pending_duty = 0;
+static uint64_t g_servo_latch_us = 0;
+static void latch_servo();
 
 static sil_advance_cb_t g_advance_cb = nullptr;
 // Memoria propiedad del wrapper; solo se publica antes del callback de avance.
@@ -77,7 +85,7 @@ static void set_error(const char *msg) {
 extern "C" bool sil_native_enabled();
 extern "C" void sil_native_advance(uint64_t us, uint64_t clock, const double *actuators);
 
-static void sil_advance_internal(uint64_t us) {
+static void advance_slice(uint64_t us) {
   if (us == 0) return;
   now_us += us;
   if (sil_native_enabled()) {
@@ -92,6 +100,30 @@ static void sil_advance_internal(uint64_t us) {
     g_advance_cb(us);
   }
 }
+
+extern "C" void sil_configure_servo_timing(bool enabled, bool blocking) {
+  g_servo_clocked = enabled;
+  g_servo_blocking = blocking;
+  g_servo_pending = false;
+}
+
+extern "C" void sil_advance(uint64_t us) {
+  if (!g_servo_clocked) {
+    advance_slice(us);
+    return;
+  }
+  // Keep the history timestamps and collision queries at the physics cadence,
+  // including during delay(), timed I/O and external waits between loops.
+  while (us > 0) {
+    uint64_t step = std::min<uint64_t>(us, 1000);
+    if (g_servo_pending) step = std::min(step, g_servo_latch_us - now_us);
+    advance_slice(step);
+    us -= step;
+    if (g_servo_pending && now_us == g_servo_latch_us) latch_servo();
+  }
+}
+
+static void sil_advance_internal(uint64_t us) { sil_advance(us); }
 
 void sil_set_callbacks(sil_advance_cb_t advance, sil_sonar_cb_t sonar,
                        sil_gyro_cb_t gyro, sil_encoder_cb_t encoder,
@@ -184,7 +216,21 @@ bool ledcAttach(uint8_t pin, uint32_t freq, uint8_t resolution) {
   return true;
 }
 
-void ledcWrite(uint8_t pin, uint32_t duty) { g_ledc[pin].duty = duty; }
+static void latch_servo() {
+  g_ledc[kServoPin].duty = g_servo_pending_duty;
+  g_servo_pending = false;
+}
+
+void ledcWrite(uint8_t pin, uint32_t duty) {
+  if (!g_servo_clocked || pin != kServoPin) {
+    g_ledc[pin].duty = duty;
+    return;
+  }
+  g_servo_pending_duty = duty;
+  g_servo_pending = true;
+  g_servo_latch_us = now_us + kServoPeriodUs - now_us % kServoPeriodUs;
+  if (g_servo_blocking) sil_advance_internal(g_servo_latch_us - now_us);
+}
 
 int sil_ledc_duty(uint8_t pin) {
   auto it = g_ledc.find(pin);
