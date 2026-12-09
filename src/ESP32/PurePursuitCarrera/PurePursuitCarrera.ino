@@ -267,7 +267,9 @@ const int ACK_E_MIN_MS = 100;
 unsigned long loopMaxUs = 0;   // loop más largo desde el último ACK (lpm=), diagnóstico del UART
 // lps=a/b/c/d: máximo por sección desde el ACK anterior (ms): a = BNO+gyro, b = ToF, c = readPiSerial,
 // d = el resto del loop (control, motor, servo, log USB). Para ubicar el lpm=40 del carro v2 (ToF ya descartado: ltf 1.3-1.5).
-unsigned long lpsMaxUs[4] = {0, 0, 0, 0};
+// lps 5-7 (diag 12-09): e = fin de readPiSerial -> switch, f = switch de estados, g = odometría + log USB.
+unsigned long lpsMaxUs[7] = {0, 0, 0, 0, 0, 0, 0};
+unsigned long lpnCnt = 0;   // loops desde el ACK anterior (lpn=): loop promedio = tiempo entre ACKs / lpn
 static unsigned long lpsT = 0;
 static unsigned long *lpsFinSerial = nullptr;
 static inline void lpsMarca(int i, unsigned long &t) { unsigned long n = micros(); if (n - t > lpsMaxUs[i]) lpsMaxUs[i] = n - t; t = n; }
@@ -6474,8 +6476,10 @@ void parsePiMessage(String &line) {   // por referencia: el único llamador (rea
 #endif
     ackOut.print(",lpm=");  ackOut.print(loopMaxUs / 1000.0f, 1);   // loop más largo desde el ACK anterior (ms)
     loopMaxUs = 0;
+    ackOut.print(",lpn=");  ackOut.print(lpnCnt);
+    lpnCnt = 0;
     ackOut.print(",lps=");
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 7; i++) {
       if (i) ackOut.print('/');
       ackOut.print(lpsMaxUs[i] / 1000.0f, 1);
       lpsMaxUs[i] = 0;
@@ -7201,6 +7205,7 @@ void setup() {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 void loop() {
+  lpnCnt++;
   {   // duración del loop anterior -> lpm= en el ACK
     static unsigned long prevUs = 0;
     unsigned long nowUs = micros();
@@ -7393,6 +7398,7 @@ void loop() {
     actualizarModoGiro(_de, _extIzq ? leerL : leerR);
   }
 
+  lpsMarca(4, lpsT);
   switch (estado) {
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -11773,6 +11779,7 @@ void loop() {
     }
   }
 
+  lpsMarca(5, lpsT);
   actualizarOdometria();
 
   // ── Log periódico ─────────────────────────────────────────────────────────
@@ -11802,4 +11809,5 @@ void loop() {
     Serial.print(" | giros:");    Serial.print(turnsCompleted);
     Serial.print("/");            Serial.println(TURNS_PER_RACE);
   }
+  lpsMarca(6, lpsT);
 }
