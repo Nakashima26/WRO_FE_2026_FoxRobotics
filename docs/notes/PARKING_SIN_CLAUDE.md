@@ -36,8 +36,10 @@ No cambies otras constantes del parking: todas se cortan por ToF o por giroscopi
 ## 3. Probar en casa (pared + 2 maderas), igual que en carrera
 1. En el `.ino` (Ctrl+F `PARK_TEST_GUIADO`): ponlo en `true`. `PARK_TEST_REVERSA` ya está en `true`. Flashear.
 2. Pared recta de ~2 m. Las 2 maderas perpendiculares a la pared, salen 20 cm, **26.3 cm entre caras de adentro**.
-3. Carro paralelo a la pared, a ~30 cm, unos 50 cm antes de la primera madera. El lado del cajón lo
-   detecta solo (el ToF lateral más cercano).
+3. Carro paralelo a la pared, a 30 cm (no 50: en la 1048 se fue en diagonal a buscarla y confundió la pared
+   con la madera 1), unos 50 cm antes de la primera madera. El lado lo escoge solo a los 10 cm de rodar
+   (ToF lateral entre 8 y 70 cm; evento `PARED IZQ`/`PARED DER`). Antes lo escogía al picar el botón y la mano
+   ganaba: por eso las CW 1053/1054 ignoraron las maderas.
 4. GO. Hace: sigue la pared → madera 1 → hueco → madera 2 → avanza 28 cm y se para → **reversa
    buscando la madera 2, como en carrera** → al verla hace exactamente lo mismo que en carrera.
 5. Aquí la **madera de atrás es la primera que pasa** (madera 1).

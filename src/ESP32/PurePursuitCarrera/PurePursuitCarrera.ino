@@ -2347,7 +2347,11 @@ bool parkGMaderas(float r, float od, bool paralelo, float rel, float paredRef, f
 PARK_AJ float PARK_G_KI        = 2.0f;    // servo por grado*s
 PARK_AJ float PARK_G_I_MAX     = 12.0f;   // tope de la integral (servo)
 // Error a la pared de la fase 60: solo lecturas limpias de pared (sub 0/2). true = limpia. Lo usa tambien el escaneo de carrera (fase 0).
+// Prueba (fase 60): la pared se escoge ya rodando, no al picar el boton (1053/1054 CW: la mano del lado derecho
+// ganaba al arrancar -> siguio una pared que no existia y nunca vio las maderas de la izquierda).
+bool parkGLadoOk = true;
 bool parkGErrPared(float r) {
+  if (!parkGLadoOk) return false;
   static float rPrev = -1.0f;   // pared: lecturas 150-500 sin salto > 40 mm (la bajada de la madera 1 salta; 456: a 265 el filtro +-40 dejaba sin correccion)
   const bool sub02 = parkGSub == 0 || parkGSub == 2;
   const bool limpia = r > 150.0f && r < 600.0f && rPrev > 0.0f && fabsf(r - rPrev) <= 40.0f;
@@ -4042,6 +4046,7 @@ void iniciarParkGuiado() {
   const int l = tofMm[0], r = tofMm[1];
   parkParedEsIzquierda = (l > 0 && (r <= 0 || l < r));
   parkFase = 60; parkGSub = 0; parkGRef = anguloGyro; parkGRumbo = anguloGyro; parkGErr = 0; parkGPared = -1.0f; parkGI = 0.0f;
+  parkGLadoOk = false;   // se decide a los 100 mm (ver fase 60)
   parkGOd0 = odomMmF; parkGOdB1 = 0; parkGSrv = centroServo; parkGMarca = 0; parkFaseMs = millis();
   Serial.print("G INICIO: pared "); Serial.print(parkParedEsIzquierda ? "IZQUIERDA" : "DERECHA");
   Serial.print(" tL="); Serial.print(l); Serial.print(" tR="); Serial.println(r);
@@ -8762,6 +8767,15 @@ void loop() {
 #if FOX_TOF && FOX_ENCODER
       // ── Fases 60-61: PARK_TEST_GUIADO (ver arriba) ──────────────────────────
       if (parkFase == 60) {
+        if (!parkGLadoOk && odomMmF - parkGOd0 >= 100.0f) {   // ya sin la mano: pared = lado con lectura 80-700 (la menor si hay dos)
+          const int l = tofMm[0], r = tofMm[1];
+          const bool lOk = l > 80 && l < 700, rOk = r > 80 && r < 700;
+          if (lOk || rOk || odomMmF - parkGOd0 >= 400.0f) {
+            if (lOk || rOk) parkParedEsIzquierda = lOk && (!rOk || l < r);
+            parkGLadoOk = true; parkGPared = -1.0f; parkGErr = 0.0f;
+            parkPEv(parkParedEsIzquierda ? "PARED IZQ" : "PARED DER");
+          }
+        }
         const int side = parkParedEsIzquierda ? 0 : 1;
         const bool nuevo = PARK_S_TOFT(side) != parkGTofMs; parkGTofMs = PARK_S_TOFT(side);
         const float r = (float)tofMm[side], od = odomMmF - parkGOd0;
