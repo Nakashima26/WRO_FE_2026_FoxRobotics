@@ -2129,6 +2129,7 @@ PARK_AJ float PARK_S_TOK             = 2.0f;   // |theta| final
 // 12-09: lag efectivo medido 0.15 (968-1045) / 0.22 s (casa), pasada med 3.3 / 9.8 grados -> 0.20 y tope 14.
 PARK_AJ float PARK_S_TH_LAG_S        = 0.20f;
 PARK_AJ float PARK_S_TH_LAG_MAX      = 14.0f;
+PARK_AJ int   PARK_S_ARRANQUE_SIN_LAG_MS = 150;   // acomodo: margen por velocidad apagado al arrancar el tramo (pico falso del encoder)
 PARK_AJ int   PARK_S_LEGS            = 6;      // tramos de acomodo maximos
 PARK_AJ float PARK_S_TOF_EJE_MM      = 110.6f; // ToF lateral delante del eje trasero
 PARK_AJ float PARK_S_TOF_LAT_OFS_MM  = 27.3f;  // ToF lateral metido desde el costado (62.5 - 35.2): hueco = lectura - esto
@@ -10708,11 +10709,15 @@ void loop() {
           else if (mm >= PARK_S_REV_MAX_MM + (tbOk ? constrain((tb - PARK_S2_TB_FIN) / PARK_S2_TB_POR_MM, 0.0f, PARK_S2_EXTRA_MAX_MM) : 0.0f)) { fin = true; why = "MM"; }   // orillas567/568: esquina trasera pegada, ruedas patinan 230+ mm hasta TIMEOUT (buenas: ~115)
         } else {
           // acomodo: SOLO theta, ToF real y fresco o tope de mm. Un ToF frontal invalido o lejano = aun no llega.
+          // 12-09 (003301): al arrancar el tramo el encoder marca 140-270 mm/s por el juego del engrane (luego ~80) y el margen v*lag
+          // cortaba FRENTE/ATRAS en el primer ciclo: tramos de 1-4 grados hasta agotarlos. Los primeros PARK_S_ARRANQUE_SIN_LAG_MS sin lag.
+          const bool arrS = millis() - parkFaseMs < (unsigned long)PARK_S_ARRANQUE_SIN_LAG_MS;
+          const float vLagS = arrS ? 0.0f : max(encVelMmS, 0.0f);
           const float lead = (th * rate < 0.0f && millis() - parkFaseMs >= 150UL) ? min(fabsf(rate) * PARK_S_TH_LAG_S, PARK_S_TH_LAG_MAX) : 0.0f;
           if (fabsf(th) <= PARK_S_TOK * 0.5f + lead) { fin = true; why = "TH"; }
-          else if (parkSDir > 0 && tf <= PARK_S_FRENTE_MM + PARK_S_FRENTE_LAG_S * max(encVelMmS, 0.0f)) { fin = true; why = "FRENTE"; }
+          else if (parkSDir > 0 && tf <= PARK_S_FRENTE_MM + PARK_S_FRENTE_LAG_S * vLagS) { fin = true; why = "FRENTE"; }
           else if (parkSDir > 0 && !tfOk && tbOk && tb * cosf(th * DEG_TO_RAD) >= PARK_S_FRENTE_TB_MM) { fin = true; why = "FRENTE tB"; }   // sin ToF frontal: carro 18 en cajon 27
-          else if (parkSDir < 0 && (tb <= PARK_S_ATRAS_MM + PARK_S_ATRAS_K * fabsf(th) || (PARK_S_ATRAS_ESQ && parkColaEsqMm(th) <= PARK_PL_MTOF_MM))) { fin = true; why = "ATRAS"; }
+          else if (parkSDir < 0 && (tb <= PARK_S_ATRAS_MM + PARK_S_ATRAS_K * fabsf(th) || (PARK_S_ATRAS_ESQ && parkColaEsqMm(th) + (arrS ? fabsf(encVelMmS) * PARK_PL_ATRAS_LAG_S : 0.0f) <= PARK_PL_MTOF_MM))) { fin = true; why = "ATRAS"; }
           else if (mm >= (parkSDir > 0 ? PARK_S_AVANCE_MAX_MM : PARK_S_REV_MAX_MM)) { fin = true; why = "MM"; }
         }
         if (!fin && millis() - parkFaseMs >= 4000UL) { fin = true; why = "TIMEOUT"; }
