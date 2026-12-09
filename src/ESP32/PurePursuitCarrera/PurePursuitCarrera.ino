@@ -2685,12 +2685,37 @@ float distB_filtrada = -1;
 
 int ultimoServo = 90;   // último ángulo escrito al servo — para debug en el ACK
 
+// ledcWrite del servo (50 Hz) espera a que el duty anterior se aplique en el siguiente periodo de 20 ms: medido
+// 17-27 ms por loop en el ESP real (banco 12-09, loop clavado en 40 ms). Ahora se escribe solo cuando el registro
+// dice que el duty anterior ya se aplicó (duty_start lo limpia el HW en el periodo siguiente); si no, el último
+// pedido queda pendiente y servoFlush (inicio de loop()) lo manda en cuanto se pueda. Mismo retraso al servo que
+// antes, sin bloquear: banco real con la Pi, loop 40 -> 8 ms. En el SIL ledcWrite no espera: escribe directo.
+#if !defined(FOX_SIL)
+#include "soc/ledc_struct.h"
+#include "esp32-hal-periman.h"
+#endif
+uint32_t servoDutyPend = UINT32_MAX, servoDutyHw = UINT32_MAX;
+void servoFlush() {
+  if (servoDutyPend == servoDutyHw) return;
+#if !defined(FOX_SIL)
+  static int servoCh = -1;
+  if (servoCh < 0) {
+    ledc_channel_handle_t *bus = (ledc_channel_handle_t *)perimanGetPinBus(SERVO_PIN, ESP32_BUS_TYPE_LEDC);
+    if (bus) servoCh = bus->channel;
+  }
+  if (servoCh >= 0 && LEDC.channel_group[servoCh / 8].channel[servoCh % 8].conf1.duty_start) return;
+#endif
+  ledcWrite(SERVO_PIN, servoDutyPend);
+  servoDutyHw = servoDutyPend;
+}
+
 void escribirServo(int angulo) {
   angulo = constrain(angulo, 0, 180);
   ultimoServo = angulo;
   int pulso = map(angulo, 0, 180, 500, 2500);
   int duty  = (pulso * ((1 << resServo) - 1)) / 20000;
-  ledcWrite(SERVO_PIN, duty);
+  servoDutyPend = duty;
+  servoFlush();
 }
 
 // PWM de arranque suave: sube lineal de pwmMin a pwm en rampMs (t = ms desde el arranque).
@@ -7206,6 +7231,7 @@ void setup() {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 void loop() {
+  servoFlush();
   {   // duración del loop anterior -> lpm= en el ACK
     static unsigned long prevUs = 0;
     unsigned long nowUs = micros();
