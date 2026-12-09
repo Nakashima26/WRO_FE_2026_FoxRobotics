@@ -59,6 +59,13 @@ def main():
 
     a = ap.parse_args()
 
+    # carrera.json sobre C como runtime_nuevo: sin esto _rv_mando no traduce a la escala N30 (rv 190 -> 190, no 167: iba rapido)
+    carrera = Path(__file__).with_name("carrera.json")
+    if carrera.is_file():
+        for k, v in json.loads(carrera.read_text(encoding="utf-8")).items():
+            if not k.startswith("_"):
+                setattr(C, k, v)
+
     ccw = a.dir == "CCW"
     hd = _heading(SEC, a.dir)                      # 180 CCW, 0 CW
     fx, fy = math.sin(math.radians(hd)), math.cos(math.radians(hd))
