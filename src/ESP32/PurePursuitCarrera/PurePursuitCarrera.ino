@@ -2239,7 +2239,7 @@ float parkRSepBase = -1.0f;
 // Pose por encoder + BNO desde la bajada de la madera 2: x a lo largo (+ adelante), y hacia la isla (+).
 // La reversa recta corta en x <= PARK_R_X0_MM: el corte por ToF trasero (170) dejaba siempre x0 ~ -35..-47 (473-498)
 // y la reversa contraria se quedaba a 20-30 grados; las buenas arrancaron en x0 -10..-26 (476/486).
-PARK_AJ float PARK_R_X0_MM       = -18.0f;   // x donde debe empezar la reversa contraria (499-502 en -18: termino a 9-17 grados)
+PARK_AJ float PARK_R_X0_MM       = -8.0f;    // 12-08: -18 -> -8 (avanza 1 cm mas antes de meterse: 1039/1045 rozaron la madera de atras con la llanta; la esquina de enfrente tenia 3.5-10 cm a la madera 2). x donde debe empezar la reversa contraria (499-502 en -18: termino a 9-17 grados)
 // Profundidad: la recta corta en y <= -(sep - PARK_R_D_MM). 499-502 con x0 fijo quedaban siempre en y0 ~ -140 y el hueco final
 // a la pared seguia a la separacion (sep 290 -> tR final 51 y rozo afuera; 329 -> 121, quedo afuera). tR_final ~ sep - |y0| - 80.
 PARK_AJ float PARK_R_D_MM        = 150.0f;   // -> tR final ~70

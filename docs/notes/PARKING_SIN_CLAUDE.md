@@ -1,5 +1,7 @@
 # Parking: qué hacer sin Claude (12-09)
 
+## DECISIÓN 12-08: `PARK_R_X0_MM = −8` (ya en main) y NO tocar los engranes antes de la competencia.
+
 ## 0. Antes de correr: flashear main (la ESP tiene un firmware malo)
 1. Abrir en Arduino IDE: `C:\001Escul\WRO2026\WRO2026\src\ESP32\PurePursuitCarrera\PurePursuitCarrera.ino`
    (esa carpeta ya está en main).
@@ -9,7 +11,7 @@
    `ssh raspi5 'sudo systemctl stop wro-runtime; sleep 4; sudo systemctl start wro-runtime'`
    (nunca `systemctl restart`: traba la cámara).
 
-## 1. La perilla: `PARK_R_X0_MM` (búscala con Ctrl+F; hoy −18)
+## 1. La perilla: `PARK_R_X0_MM` (búscala con Ctrl+F; hoy **−8**, decidido 12-08; antes −18)
 Dice qué tan adelante se para el carro antes de meterse en reversa.
 - Más grande (−8, 0) = se para más adelante = **más lejos de la madera de atrás**, más cerca de la madera 2 (la de adelante del cajón).
 - Más chico (−28) = al revés.
