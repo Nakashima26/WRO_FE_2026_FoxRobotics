@@ -132,7 +132,8 @@ def main():
         time.sleep(0.005)
     # transformacion odometria del ESP -> tapete con su pose actual (px, py, yaw del ACK) = arranque
     tf = None
-    v2 = "V2,obs=+0.000,turn=0,state=pp_follow,prio=0,mem=0,pp=1"
+    # prio=1/mem=1 como la Pi en modo ruta (turn_block): con prio=0 el ESP en SIGUIENDO maneja solo con el gyro a rumbo 0
+    v2 = "V2,obs=+0.000,turn=0,state=pp_follow,prio=1,mem=1,pp=1"
     def rv_ahora(px, py):
         if a.rampa or tf is None:
             return _rv_mando(a.rv if a.rampa else RV_1045[0])
