@@ -1931,6 +1931,17 @@ class RouteMode:
         tight = getattr(C, "ROUTE_PROFILE_TIGHT_KAPPA", None)
         a_c = a_lat if tight is None else np.where(
             kmax > float(tight), float(getattr(C, "ROUTE_PROFILE_A_LAT_TIGHT_MM_S2", 1500.0)), a_lat)
+        a_lib = getattr(C, "ROUTE_L23_A_LAT_LIBRE_MM_S2", None)
+        if l23 and a_lib is not None:
+            # Vueltas 2-3: a_lat alto solo donde la ruta no pasa cerca de señal ni de cara de isla (misma noción de peligro que HAZARD_MIN_PWM).
+            hz_xy = np.stack((r.x[j], r.y[j]), axis=1)
+            hz_r = float(getattr(C, "ROUTE_L23_LIBRE_HAZ_MM", 350.0))
+            near_hz = np.zeros(j.size, dtype=bool)
+            if signs is not None and len(signs):
+                near_hz |= np.hypot(hz_xy[:, None, 0] - signs[None, :, 0], hz_xy[:, None, 1] - signs[None, :, 1]).min(axis=1) < hz_r
+            hz_h = float(INNER_HALF_MM)
+            near_hz |= np.hypot(np.maximum(np.abs(hz_xy[:, 0]) - hz_h, 0.0), np.maximum(np.abs(hz_xy[:, 1]) - hz_h, 0.0)) < hz_r
+            a_c = np.where(near_hz | (a_c != a_lat), a_c, float(a_lib))   # curvas apretadas (tight) y zona de peligro: sin cambio
         v_c = np.where(kmax < 1e-9, v_max,
                        np.clip(np.sqrt(a_c / np.maximum(kmax, 1e-12)), v_min, v_max))
         v_c_curve = v_c
