@@ -2180,6 +2180,12 @@ PARK_AJ float PARK_TEST_REV_PASA_MM = 280.0f;   // tras ver la madera 2 (ida) av
 const bool    PARK_FINAL_GUIADO = true;   // carrera: tras ver la 2a madera del cajon (frente, retorno o media vuelta) entra el replay de Erick (fase 70)
 bool parkGSesion = false;   // guiado activo (test o carrera): cambia PL, T2 y el final de 50-59
 bool parkGHook   = false;   // escaneo armado: el 2o poste (madera 2) arranca el replay 70
+// PARK_TEST_COMO_1045 (12-08): la prueba copia la ultima recta de orillas1045 (carrera, CCW, la llanta pego atras):
+// pared a PARK_TEST_1045_PARED_MM (1045: base 345, SEP 329) y la reversa de busqueda con la nariz PARK_TEST_1045_RUMBO_DEG
+// hacia la pared (1045: -2.9 grados al ver la madera 2). Solo prueba (PARK_TEST_GUIADO); la carrera no cambia.
+const bool    PARK_TEST_COMO_1045 = true;
+const float   PARK_TEST_1045_PARED_MM = 345.0f;
+const float   PARK_TEST_1045_RUMBO_DEG = 3.0f;
 PARK_AJ float PARK_G_PARED_MM  = 300.0f;  // usuario 11-28: 330 casi pega atras (471 reverseo a 380 por el rumbo en el hueco)
 //  // lectura del ToF lateral a seguir (hueco 26 cm + 27.3 del montaje)
 PARK_AJ int   PARK_G_PWM       = 95;
@@ -2373,7 +2379,7 @@ bool parkGErrPared(float r) {
   static float rPrev = -1.0f;   // pared: lecturas 150-500 sin salto > 40 mm (la bajada de la madera 1 salta; 456: a 265 el filtro +-40 dejaba sin correccion)
   const bool sub02 = parkGSub == 0 || parkGSub == 2;
   const bool limpia = r > 150.0f && r < 600.0f && rPrev > 0.0f && fabsf(r - rPrev) <= 40.0f;
-  if (sub02 && limpia && r < 500.0f && (parkGPared < 0.0f || r >= parkGPared - 40.0f)) parkGErr = r - PARK_G_PARED_MM;   // 486: la orilla de la madera 2 (309->189 en pasos < 40) entro al error y lo abrio +6 grados
+  if (sub02 && limpia && r < 500.0f && (parkGPared < 0.0f || r >= parkGPared - 40.0f)) parkGErr = r - (PARK_TEST_COMO_1045 ? PARK_TEST_1045_PARED_MM : PARK_G_PARED_MM);   // 486: la orilla de la madera 2 (309->189 en pasos < 40) entro al error y lo abrio +6 grados
   rPrev = sub02 ? r : -1.0f;
   return limpia;
 }
@@ -8912,7 +8918,8 @@ void loop() {
         }
         motorReversa();
         setMotorTope(PARK_GEOM_BUSCA_PWM, PARK_GEOM_TOPE);
-        { float out = -(PARK_KP_ANG * (parkGRef - anguloGyro) - PARK_KD_RATE * gyroRate);   // rumbo de la pared, en reversa el volante va al reves
+        { const float obj = parkGRef + (PARK_TEST_COMO_1045 ? (parkParedEsIzquierda ? 1.0f : -1.0f) * PARK_TEST_1045_RUMBO_DEG : 0.0f);   // 1045: nariz hacia la pared
+          float out = -(PARK_KP_ANG * (obj - anguloGyro) - PARK_KD_RATE * gyroRate);   // rumbo de la pared, en reversa el volante va al reves
           out = constrain(out, (float)-PARK_SERVO_MAX, (float)PARK_SERVO_MAX);
           escribirServo(constrain(centroServo + (int)out, SERVO_MIN_DEG, SERVO_MAX_DEG)); }
         if (parkGOdBorde - odomMmF > 900.0f || millis() - parkFaseMs > 6000UL
