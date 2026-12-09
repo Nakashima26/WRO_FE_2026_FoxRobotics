@@ -100,7 +100,7 @@ class PPConfig:
     record_fps:      float       = 5.0
 
     # Vista en vivo (VNC) — CAM_FRAME_PATH, ver _write_cam_frame()
-    cam_frame_every_n: int = 2   # cada cuántos frames procesados se actualiza
+    cam_frame_every_n: int = 6   # cada cuántos frames procesados se actualiza
                                   # la captura para la vista remota; no afecta
                                   # el video grabado (record_every_n, aparte)
 
@@ -2949,7 +2949,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--record-output",    type=str,   default=None)
     p.add_argument("--record-every",     type=int,   default=6)
     p.add_argument("--record-fps",       type=float, default=5.0)
-    p.add_argument("--cam-frame-every",  type=int,   default=2,
+    p.add_argument("--cam-frame-every",  type=int,   default=6,
                    help="Cada cuántos frames procesados se actualiza la captura para vista remota (VNC)")
     p.add_argument("--start-delay",      type=float, default=0.0,
                    help="Segundos de espera entre el botón y el arranque (quitar la mano). 0 = sin espera")

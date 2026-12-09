@@ -128,6 +128,8 @@ _bad = [k for k in _extra if not hasattr(_PC, k)]
 if _bad: sys.exit(f"TWIN_PI_EXTRA: claves sin default en config.py (serían no-op): {_bad}")
 _cfg.setdefault("pi", {}).update(_extra)
 _cfg.setdefault("fw", {}).update(json.loads(os.environ.get("TWIN_FW_OVER", "{}")))  # p. ej. {"PARK_PL_W_DET": "145"}
+if os.environ.get("TWIN_PERIOD"):  # periodo de cuadro de la Pi (s); p. ej. 1/60 para cámara a 60 fps
+    _cfg["period"] = float(os.environ["TWIN_PERIOD"])
 if os.environ.get("TWIN_CAL_1202") == "1" and os.environ.get("TWIN_INO") != "carrera":  # constantes de servo del PurePursuitCarrera.ino real (servo nuevo)
     for _k, _v in (("SERVO_MAX_DEG", "173"), ("RUTA_CENTRO_SERVO", "83.5f")):
         _cfg["fw"].setdefault(_k, _v)

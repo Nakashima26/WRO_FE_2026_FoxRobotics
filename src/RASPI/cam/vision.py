@@ -149,10 +149,11 @@ def open_camera(cam_index=0, undistort=True):
             gains = "<1.10,1.37>"
         else:
             gains = "<1.2,1.5>"
-        # 40 fps = máximo del modo 1640x1232 del IMX219 (el modo de 3280x2464 solo da
-        # 21). format=BGRx: en la Pi 5 libcamerasrc sin formato explícito falla con
+        # 60 fps: el modo 1640x1232 del IMX219 da hasta 81 fps en la Pi 5 (rpicam-hello --list-cameras,
+        # medido 12-09: pedido 60 -> 59.7, 80 -> 79.6). La exposición queda topada al cuadro (16.6 ms):
+        # con poca luz la imagen sale más oscura (casa: brillo 50 -> 36). format=BGRx: en la Pi 5 libcamerasrc sin formato explícito falla con
         # "not-negotiated"; BGRx sale directo del ISP (NV12 cae al CPU y baja fps).
-        fps = int(os.environ.get("FOX_CAM_FPS", "40"))
+        fps = int(os.environ.get("FOX_CAM_FPS", "60"))
         # Pi 5: Picamera2 con el escalado en el ISP (ver _Picam2Cap). FOX_CAM_PIPE=gst|old = GStreamer.
         if gains == "<1.10,1.37>" and os.environ.get("FOX_CAM_PIPE") not in ("gst", "old"):
             try:

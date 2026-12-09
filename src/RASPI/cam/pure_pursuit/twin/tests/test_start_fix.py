@@ -77,6 +77,23 @@ def test_ignores_readings_outside_s_c_r():
     assert got is None and sf.n_frames == 0
 
 
+@pytest.mark.parametrize("dt,yaw_step,accepted", [
+    (1 / 60, 2.24, False),
+    (1 / 40, 3.32, False),
+    (1 / 60, 1.50, True),
+    (1 / 40, 2.25, True),
+    (1 / 40, 2.50, True),
+    (0.0, 0.50, False),
+])
+def test_yaw_rate_filter(monkeypatch, dt, yaw_step, accepted):
+    monkeypatch.setattr(C, "ROUTE_FIX_MAX_YAW_RATE_DPS", 100)
+    sf = StartFix("S", "CCW")
+    pose = (0.0, 0.0, 0.0)
+    sf.update("px=0,py=0,yaw=359,est=S", pose, 10.0)
+    sf.update(f"px=1,py=0,yaw={(359 + yaw_step) % 360},est=S", pose, 10.0 + dt)
+    assert sf.n_frames == int(accepted)
+
+
 def test_box_hits_matches_raycast():
     from pure_pursuit.localizer import raycast
     from pure_pursuit.start_fix import _box_hits
@@ -126,3 +143,25 @@ def test_incoherent_or_missing_tape_keeps_tof_fallback(monkeypatch, votes):
         return mode.park_w, mode.loc.pose()
 
     assert drive(True) == drive(False)
+
+
+@pytest.mark.parametrize("gap,votes,peak,mass,n_inform,expected", [
+    (None, ["recta"], -202, 0.90, 34, False),
+    (120, ["recta"], -202, 0.90, 34, True),
+    (120, ["recta", "recta"], -162, 0.80, 21, True),
+    (120, ["recta"], -136, 0.90, 34, False),
+    (120, ["recta"], -202, 0.74, 34, False),
+    (120, ["recta"], -202, 0.90, 8, True),
+    (120, ["recta"], -202, 0.90, 7, False),
+    (120, ["recta", "recta"], -416, 0.83, 3, False),
+    (120, ["recta", "azul"], -202, 0.90, 34, False),
+    (120, ["recta"] * 3, -202, 0.90, 34, False),
+])
+def test_forced_recta_yields_only_to_disagreeing_firm_tof(
+        monkeypatch, gap, votes, peak, mass, n_inform, expected):
+    monkeypatch.setattr(C, "ROUTE_FIX_FORCE_RECTA_TOF_GAP_MM", gap)
+    mode = RouteMode()
+    mode.fix = StartFix("S", "CCW")
+    mode.fix.n_inform = n_inform
+    mode._line_vote_src.extend(votes)
+    assert mode._force_recta_prefers_tof(-16, peak, mass) is expected

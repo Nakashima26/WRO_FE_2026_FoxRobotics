@@ -19,6 +19,7 @@ rumbo = th - yaw. Las correcciones solo mueven esa transformación.
 
 from __future__ import annotations
 
+from collections import deque
 import functools
 import math
 import os
@@ -136,6 +137,7 @@ class Localizer:
         self._prev_ack_yaw = None
         self._dyaw = 0.0                 # |Δyaw| (°) entre este ACK y el anterior (giro rápido)
         self._yaw_rate = 0.0             # |°/s| medido en ventanas de >= 0.1 s (LOC_TURN_RATE_DPS)
+        self._odom_yaw_history = deque()
         self._rate_ref = None            # (t, yaw) del inicio de la ventana
         self.anchor_segs = None          # señales reales (DigitalMap.confirmed) como referencia del ToF lateral
         self._anchor_key = None
@@ -395,7 +397,22 @@ class Localizer:
                   f"descontados {self.slip_mm:.0f} mm", flush=True)
         return max(0.0, ratio)
 
-    def _predict(self, px, py, yaw):
+    def _odom_yaw_advance(self, now, yaw, lag_s):
+        """Estima el giro que falta en la odometría integrada con yaw retrasado."""
+        history = self._odom_yaw_history
+        window_s = 0.06
+        if history and now - history[-1][0] > 0.15:
+            history.clear()
+        history.append((now, yaw))
+        while len(history) > 1 and history[1][0] <= now - window_s:
+            history.popleft()
+        t0, y0 = history[0]
+        if now - t0 < window_s:
+            return 0.0
+        dyaw = (yaw - y0 + 180.0) % 360.0 - 180.0
+        return math.radians(dyaw * lag_s / (now - t0))
+
+    def _predict(self, px, py, yaw, yaw_advance=0.0):
         if self.odom is None:
             self.odom = (px, py, yaw)
             return
@@ -405,7 +422,7 @@ class Localizer:
         if k < 1.0:
             dpx, dpy = dpx * k, dpy * k
         # incremento de odometría al tapete con la transformación actual
-        th = self.x[2] + math.radians(y0)
+        th = self.x[2] + math.radians(y0) - yaw_advance
         fx, fy = math.sin(th), math.cos(th)
         lx, ly = -math.cos(th), math.sin(th)
         self.x[0] += dpx * fx + dpy * lx
@@ -570,7 +587,16 @@ class Localizer:
         if self.odom is not None and (px, py, yaw) == self.odom:
             return                      # ACK repetido: nada nuevo
         self._slip_ack = ack
-        self._predict(px, py, yaw)
+        advance = 0.0
+        lag_s = C.LOC_ODOM_YAW_LAG_S
+        if lag_s > 0.0:
+            tc_odom = _ack_num(ack, "tc")
+            tcs = C.LOC_ODOM_YAW_LAG_TC   # None = todas las esquinas
+            if tcs is None or (tc_odom is not None and tcs[0] <= tc_odom <= tcs[1]):
+                advance = self._odom_yaw_advance(time.monotonic(), yaw, lag_s)
+            else:
+                self._odom_yaw_history.clear()
+        self._predict(px, py, yaw, advance)
         self._dyaw = abs(yaw - self._prev_ack_yaw) if self._prev_ack_yaw is not None else 0.0
         self._prev_ack_yaw = yaw
         # orillas756: llegan ~60 ACK/s, a 120 °/s son 2° por ACK y la compuerta de 8°/ACK nunca se abrió (corrección de

@@ -309,7 +309,7 @@ def warm_caches() -> None:
         RR.plan(d, {}, None, prm=_prm_for([]))
 
 
-def pix_line_delta(pix, pose, axis, direction, fwd_add: float = 0.0):
+def pix_line_delta(pix, pose, axis, direction, fwd_add: float = 0.0, *, blind=False):
     """(δ, texto) de la cinta vista en `pix` (pixeles BEV) con el carro en `pose` (x, y, rumbo°), o None.
     Ver RouteMode._pix_line_vote. Función suelta para re-probarla offline con los BEV grabados."""
     pix = np.asarray(pix, float)
@@ -322,6 +322,11 @@ def pix_line_delta(pix, pose, axis, direction, fwd_add: float = 0.0):
     win = float(getattr(C, "ROUTE_FIX_PIX_LINE_W_MM", 30.0))
     min_n = int(getattr(C, "ROUTE_FIX_LINE_MIN_PIX", 25))
     min_span = float(getattr(C, "ROUTE_FIX_PIX_LINE_SPAN_MM", 100.0))
+    if blind:
+        # Al terminar la maniobra solo se ve un tramo de la cinta de canto.
+        # Exige más píxeles para aceptar ese tramo corto en el ajuste geométrico.
+        min_n = max(min_n, 100)
+        min_span = min(min_span, 80.0)
     # Con la línea entera (no un punto) la cinta empinada de CCW (|n·a| 0.5) también sirve: el error
     # lateral de la pose se multiplica x1.7, pero tras la S queda en ~2-3 cm (2026-11-21).
     min_na = float(getattr(C, "ROUTE_FIX_PIX_LINE_MIN_NA", 0.45))
@@ -794,6 +799,8 @@ class RouteMode:
     def step(self, dm, est: str | None, ack: str | None, armed: bool):
         """(obs normalizado o None, sufijo del V2, línea de subida o None)."""
         self._step_frame += 1
+        # El gemelo sustituye este reloj cuando TWIN_RELOJ_SIM=1.
+        frame_time = time.monotonic() if C.ROUTE_FIX_MAX_YAW_RATE_DPS is not None else None
         if C.ROUTE_MOTOR_CURVE_LIVE:
             mv = _ack_num(ack or "", "vb")
             now = time.monotonic()
@@ -881,7 +888,7 @@ class RouteMode:
             d_fx = _ack_num(ack or "", "dF")
             stuck_cm = getattr(C, "ROUTE_FIX_STUCK_DF_CM", None)
             if not (stuck_cm is not None and d_fx is not None and 0.0 < d_fx <= float(stuck_cm)):
-                self.fix.update(ack, pose)
+                self.fix.update(ack, pose, frame_time)
                 if getattr(C, "ROUTE_FIX_LINE", None): self._line_vote(dm, pose)
                 # orillas758/761: el arranque puso el cajón 476-622 mm mal (masa 0.92) y no había con qué ver por qué.
                 try:
@@ -903,7 +910,9 @@ class RouteMode:
                     and (d_f is None or d_f > 100.0)):
                 # Sin la línea, el pico de antes de la pared del fondo es de señales
                 # (n3 s24: δ=-87 a dF=200 y cruza E/T3; la base cierra con dF=97).
-                delta = None
+                if not (C.ROUTE_FIX_EARLY_STABLE_TOF and ack_est == "S" and tc == 0
+                        and self._early_stable_tof(delta)):
+                    delta = None
             sn = getattr(C, "ROUTE_FIX_STABLE_INFORM", None)
             if (delta is None and sn is not None and self._fix_hist
                     and len(self._line_d) < int(getattr(C, "ROUTE_FIX_LINE_MIN", 3))):
@@ -973,12 +982,13 @@ class RouteMode:
                     # (gemelo s9: cinta +649, pico +546 m=0.62, verdad +587; s22: +83 / -10, verdad +17).
                     blend = getattr(C, "ROUTE_FIX_FORCE_BLEND_MM", None)
                     pk, pm = self.fix.estimate(float(getattr(C, "ROUTE_FIX_WIN_MM", 20.0)))
-                    if (C.ROUTE_FIX_LINE_WEIGH_TOF
-                            and self._line_vote_src == ["recta"]
-                            and not PARK_W_MIN <= self.fix.w0_guess + delta <= PARK_W_MAX
-                            and tol is not None and abs(pk - delta) > float(tol)
-                            and self._tof_has_start_peak(pm)):
-                        # Un voto oblicuo aislado fuera del rango no invalida el pico de ToF.
+                    if (self._force_recta_prefers_tof(delta, pk, pm)
+                            or (C.ROUTE_FIX_LINE_WEIGH_TOF
+                                and self._line_vote_src == ["recta"]
+                                and not PARK_W_MIN <= self.fix.w0_guess + delta <= PARK_W_MAX
+                                and tol is not None and abs(pk - delta) > float(tol)
+                                and self._tof_has_start_peak(pm))):
+                        # Un pico firme puede prevalecer ante pocos votos de recta.
                         delta = pk
                     elif (blend is not None and len(self._line_d) < 3 and pm >= 0.2
                           and abs(pk - delta) <= float(blend)):
@@ -1909,7 +1919,8 @@ class RouteMode:
             elif lap_cut <= tc_l < 11 and getattr(C, "ROUTE_LAP3_L23_LATENCY_S", None) is not None:
                 lat_s = float(C.ROUTE_LAP3_L23_LATENCY_S)
         lead = v_lead * lat_s
-        span = float(C.ROUTE_PROFILE_HORIZON_MM) + lead
+        horizon = C.ROUTE_L23_PROFILE_HORIZON_MM if l23 else None
+        span = float(C.ROUTE_PROFILE_HORIZON_MM if horizon is None else horizon) + lead
         step = r.length_mm / n
         m = int(span / step) + 1
         i = max(self.follower.i, 0)
@@ -1931,8 +1942,39 @@ class RouteMode:
         tight = getattr(C, "ROUTE_PROFILE_TIGHT_KAPPA", None)
         a_c = a_lat if tight is None else np.where(
             kmax > float(tight), float(getattr(C, "ROUTE_PROFILE_A_LAT_TIGHT_MM_S2", 1500.0)), a_lat)
+        clear_a = (C.ROUTE_L23_PROFILE_CLEAR_A_LAT_MM_S2 if l23 else
+                   C.ROUTE_L1_PROFILE_CLEAR_A_LAT_MM_S2 if l1 else None)
+        legacy_a = C.ROUTE_L23_A_LAT_LIBRE_MM_S2 if l23 else None
+        clear_floor = C.ROUTE_L23_PROFILE_CLEAR_MIN_PWM if l23 else None
+        curve_min = v_min
+        if clear_a is not None or legacy_a is not None or clear_floor is not None:
+            preview = (int(math.ceil(C.ROUTE_PROFILE_CLEAR_PREVIEW_MM / step))
+                       if clear_a is not None or clear_floor is not None else 0)
+            ahead = (i + np.arange(m + preview)) % n
+            x, y = r.x[ahead], r.y[ahead]
+            island = np.hypot(np.maximum(np.abs(x) - INNER_HALF_MM, 0.0),
+                              np.maximum(np.abs(y) - INNER_HALF_MM, 0.0))
+            hazard = island
+            if signs is not None and len(signs):
+                sign_dist = np.hypot(x[:, None] - signs[None, :, 0],
+                                     y[:, None] - signs[None, :, 1]).min(axis=1)
+                hazard = np.minimum(hazard, sign_dist)
+            threshold = C.ROUTE_L23_LIBRE_HAZ_MM
+            if legacy_a is not None:
+                a_c = np.where((hazard[:m] >= threshold) & (a_c == a_lat), legacy_a, a_c)
+            if clear_a is not None or clear_floor is not None:
+                wall = OUTER_HALF_MM - np.maximum(np.abs(x), np.abs(y))
+                # The wall is a continuous boundary. Use its own centerline buffer.
+                reserve = np.minimum(hazard - threshold, wall - 150.0)
+                reserve = np.lib.stride_tricks.sliding_window_view(reserve, preview + 1).min(axis=1)
+                fraction = np.clip(reserve / 150.0, 0.0, 1.0)
+                if clear_a is not None:
+                    a_c = np.where(a_c == a_lat, a_lat + fraction * (max(clear_a, a_lat) - a_lat), a_c)
+                if clear_floor is not None:
+                    raised = max(v_min, min(v_max, K * (clear_floor - pwm0)))
+                    curve_min = np.where(a_c < a_lat, v_min, v_min + fraction * (raised - v_min))
         v_c = np.where(kmax < 1e-9, v_max,
-                       np.clip(np.sqrt(a_c / np.maximum(kmax, 1e-12)), v_min, v_max))
+                       np.clip(np.sqrt(a_c / np.maximum(kmax, 1e-12)), curve_min, v_max))
         v_c_curve = v_c
         inside_t1 = np.zeros(j.size, dtype=bool)
         if l23:
@@ -2263,6 +2305,16 @@ class RouteMode:
             if pall is not None and len(pall) >= int(getattr(C, "ROUTE_FIX_LINE_MIN_PIX", 25)):
                 self._pix_line_vote(dm, pose, np.asarray(pall, float))
             return
+        if C.ROUTE_FIX_RAW_TAPE_GEOMETRY and o and self._pix_blind_heading_ok(pose):
+            raw = o.get("_pix_all")
+            # Solo si los píxeles del tracker no dan una línea: con una línea del tracker (ac2) el voto
+            # ciego tomó otra cinta (+44 vs +432, choque S/T4 a 4.35 s), y el voto normal era el bueno.
+            tr_line = (pix is not None and len(pix) >= int(C.ROUTE_FIX_LINE_MIN_PIX)
+                       and pix_line_delta(np.asarray(pix, float), pose, np.array(self.axis), dm.direction,
+                                          self._fwd_add(dm)) is not None)
+            if (raw is not None and len(raw) >= int(C.ROUTE_FIX_LINE_MIN_PIX) and not tr_line
+                    and self._pix_line_vote(dm, pose, np.asarray(raw, float), blind=True)):
+                return
         # Con pixeles crudos del frame no hace falta que el tracker ya haya persistido la línea
         if not o or o.get("dead_reckoned") or not (o.get("seen") or (
                 pix is not None and getattr(C, "ROUTE_FIX_PIX_RAW", False))):
@@ -2469,7 +2521,7 @@ class RouteMode:
             return None
         return best[0], len(fwd), c, pose
 
-    def _pix_line_vote(self, dm, pose, pix) -> None:
+    def _pix_line_vote(self, dm, pose, pix, *, blind=False) -> bool:
         """Voto del cajón buscando UNA LÍNEA con la dirección de la cinta, no la mediana de todo lo naranja.
 
         Corridas 110/113-117 (2026-11-20, de noche): la orilla de la base de una señal roja (H 6-8, fuera
@@ -2487,20 +2539,32 @@ class RouteMode:
             pose = self._pre_poses[-1 - k]
         turn = abs((cur_h - pose[2] + 180.0) % 360.0 - 180.0)
         if turn > float(getattr(C, "ROUTE_FIX_PIX_MAX_TURN_DEG", 3.0)):
-            return
+            return False
         a = np.array(self.axis)
         h0 = math.radians(pose[2])
-        if abs(math.sin(h0) * a[1] - math.cos(h0) * a[0]) > math.sin(math.radians(float(getattr(C, "ROUTE_FIX_PIX_MAX_ANG_DEG", 15.0)))):
-            return
-        res = pix_line_delta(pix, pose, a, dm.direction, self._fwd_add(dm))
+        if not blind and abs(math.sin(h0) * a[1] - math.cos(h0) * a[0]) > math.sin(math.radians(float(getattr(C, "ROUTE_FIX_PIX_MAX_ANG_DEG", 15.0)))):
+            return False
+        res = pix_line_delta(pix, pose, a, dm.direction, self._fwd_add(dm), blind=blind)
         if res is None:
-            return
+            return False
         d, info = res
         if getattr(C, "ROUTE_FIX_PIX_AT_INICIO", False) and not self.fixed and not self._pix_inicio_vote_ok(d):
-            return
+            return False
         accepted = self._line_vote_append(d, "linea")
         print(f"[FIXVOTE] linea d={d:+.0f} {info} pose=({pose[0]:.0f},{pose[1]:.0f},{pose[2]:.1f})"
               f"{'' if accepted else ' rechazada por rango del cajón'}", flush=True)
+        return accepted
+
+    def _force_recta_prefers_tof(self, line_delta: float, peak: float, mass: float) -> bool:
+        """En el forzado, pondera un pico firme frente a 1–2 votos de recta."""
+        # Un pico de masa alta con pocas lecturas puede aparecer de golpe (A5 s1).
+        gap = C.ROUTE_FIX_FORCE_RECTA_TOF_GAP_MM
+        return (gap is not None
+                and 1 <= len(self._line_vote_src) <= 2
+                and all(src == "recta" for src in self._line_vote_src)
+                and self.fix.n_inform >= 8
+                and mass >= 0.75
+                and abs(peak - line_delta) > gap)
 
     def _line_ok(self, d: float) -> bool:
         """La cinta no contradice a los ToF: en ±ROUTE_FIX_WIN_MM de su δ el histograma de los
@@ -2623,6 +2687,17 @@ class RouteMode:
         P = cen[None, :, :] + D[:, None, None] * np.array([ax, ay])[None, None, :]
         d2 = ((P[:, :, None, :] - self._seat_pts[None, None, :, :]) ** 2).sum(-1).min(-1)
         return -np.minimum(d2 / (2.0 * 60.0 ** 2), 4.5).sum(1), len(cen)
+
+    def _early_stable_tof(self, delta: float) -> bool:
+        """Exige que dos lecturas informativas refuercen el mismo pico."""
+        latest = self.fix.n_inform
+        window = float(C.ROUTE_FIX_WIN_MM)
+        for count, peak, mass in reversed(self._fix_hist):
+            if abs(peak - delta) > window or mass < 0.65:
+                break
+            if latest - count >= 2:
+                return True
+        return False
 
     def _unique_prefix_seat_delta(self, dm, pose) -> float | None:
         """Ancla el avance con una señal seguida desde dos posiciones distintas."""

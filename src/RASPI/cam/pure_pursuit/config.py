@@ -23,9 +23,9 @@ from pathlib import Path
 # PI_FPS == FPS_NOMINAL fr()/per_frame()/ema_per_frame() devuelven el valor tal
 # cual. Pi 5 (~28 fps): subir PI_FPS y las ventanas conservan su duración.
 FPS_NOMINAL = 14.0
-# Cámara a 40 fps (vision.open_camera). Si el pipeline completo (visión + BEV + ...)
-# no alcanza 40 en la Pi, exporta FOX_PI_FPS=<fps reales> (el log imprime fps=...).
-PI_FPS = float(os.environ.get("FOX_PI_FPS", "40"))
+# Cámara a 60 fps (vision.open_camera); el ciclo no siempre procesa todos: con el HUD cada 6 cuadros
+# los tiempos reales de 1032-1045 dan ~57 fps procesados. PI_FPS = fps reales del ciclo (el log imprime fps=...).
+PI_FPS = float(os.environ.get("FOX_PI_FPS", "57"))
 
 
 def fr(n):
@@ -207,6 +207,8 @@ LOC_MANEUVER_MAX_INNOV_MM = 80.0
 LOC_MANEUVER_WOOD_SIGMA_MM = 44.0  # incertidumbre de asociar el cono con la madera
 LOC_MANEUVER_FRONT_OFFSET_MM = 32.0  # frontal Long en el rango cercano (calib. 2026-10-19)
 # Ruido de proceso lineal del localizador (mm² por mm recorrido); None = el de antes. Ver localizer._predict.
+LOC_ODOM_YAW_LAG_S = 0.0  # Retardo medido de IMU para predecir el desplazamiento en carrera.
+LOC_ODOM_YAW_LAG_TC = (7, 8)  # tc donde aplica (deriva de ac5 v3); None = siempre
 LOC_Q_XY_PER_MM = 2.0   # gemelo (s19/s7/s23, encoder 1.00 y 1.04): 2 -> 12+12+3 y 12+12+2 vueltas-esquina; sin esto con 1.04: 1+1+1
 # Procedencia, para el twin (describe()) y para quien mida.
 VEHICLE_DIMS_PROVENANCE = {
@@ -1490,6 +1492,7 @@ ROUTE_FIX_LINE_DECIDE_SPAN_MM = None   # rango máx de esos votos (None = sin ch
 ROUTE_FIX_LINE_FRESH = None   # True: el voto por recta solo con la cinta vista en este frame (no la sostenida)
 # Arranque ciego en est=INICIO: la cinta viva sigue en el BEV pero corner_lines no extraía pix (in_turn_cooldown).
 ROUTE_FIX_PIX_AT_INICIO = False
+ROUTE_FIX_RAW_TAPE_GEOMETRY = False  # permite ajustar la cinta de arranque sin esperar al tracker
 LINE_PIX_INICIO_HALF_COLS = 200   # banda lateral más ancha en INICIO (cinta vista por columna lejana)
 ROUTE_FIX_PIX_INICIO_MIN_Y = 150.0   # px BEV: no votar pix_line en INICIO si la cinta queda pegada al robot
 ROUTE_FIX_PIX_INICIO_MAX_BAND = 750  # masas enormes de naranja en el BEV (p. ej. fila entera) no son cinta de esquina
@@ -1508,6 +1511,7 @@ ROUTE_FIX_FORCE_MAX_NO_LINE_MM = None
 ROUTE_FIX_LINE_VOTE_REJECT = False
 ROUTE_FIX_LINE_VOTE_K_MAD = 2.5
 ROUTE_FIX_LINE_RECTA_DRIFT_MM = 40.0
+ROUTE_FIX_FORCE_RECTA_TOF_GAP_MM = None  # a más de esta distancia, un pico firme gana a 1–2 votos de recta
 ROUTE_FIX_FORCE_BLEND_MM = None   # forzado con 1-2 votos de cinta: promedia con el pico del sonar (masa ≥0.2) si están a ≤ esto
 ROUTE_FIX_FWD_ADD_MM = 0.0   # número o {"CW":mm,"CCW":mm}: mm que se suman al avance (BEV->mundo) de los votos de cinta de StartFix; corrige el sesgo +37 mm de la cinta (gemelo N20)
 ROUTE_LOC_HOLD_AT_START = None   # True: sin corrección del localizador mientras la odometría sigue en 0 (parado en el cajón)
@@ -1610,6 +1614,14 @@ ROUTE_PROFILE_MAX_PWM = 255           # techo en recta
 ROUTE_PROFILE_A_LAT_MM_S2 = 1500.0    # aceleración lateral máxima
 ROUTE_PROFILE_A_BRAKE_MM_S2 = 600.0   # desaceleración disponible para frenar antes de una curva
 ROUTE_PROFILE_LATENCY_S = 0.25        # adelanto por latencia Pi->ESP->motor
+# Optional race-lap speed envelope. Distances are measured from the route centerline.
+ROUTE_L23_A_LAT_LIBRE_MM_S2 = None
+ROUTE_L23_LIBRE_HAZ_MM = 350.0
+ROUTE_L23_PROFILE_CLEAR_A_LAT_MM_S2 = None
+ROUTE_L1_PROFILE_CLEAR_A_LAT_MM_S2 = None
+ROUTE_PROFILE_CLEAR_PREVIEW_MM = 400.0
+ROUTE_L23_PROFILE_CLEAR_MIN_PWM = None
+ROUTE_L23_PROFILE_HORIZON_MM = None
 ROUTE_PROFILE_HORIZON_MM = 1500.0     # cuánto mirar hacia adelante
 ROUTE_PROFILE_KAPPA_WIN = 5           # muestras (20 mm c/u, route_planner out_ds_mm) para el máximo móvil de |kappa|
 # Cerca de una señal o asiento sin resolver (a menos de esto, mm) la ruta va a la velocidad base:
@@ -1845,12 +1857,14 @@ DIGITAL_MAP_CARD_CONFLICT_RAY_MM = 900.0
 # atrás posible y el avance se fija con los sonares (pared del fondo a ≤119 cm).
 # Lo que ve la cámara antes se guarda y se vota ya con la pose corregida.
 ROUTE_START_BLIND = True
+ROUTE_FIX_MAX_YAW_RATE_DPS = None  # °/s del yaw del ACK; None conserva el límite por lectura
 # Convergencia: masa del histograma en ±ROUTE_FIX_WIN_MM y lecturas informativas mínimas.
 ROUTE_FIX_MASS = 0.97
 ROUTE_FIX_WIN_MM = 20.0
 ROUTE_FIX_MIN_INFORM = 4
 ROUTE_FIX_STABLE_INFORM = None  # fija sin línea si el pico no se movió (±WIN, masa >= ROUTE_FIX_STABLE_MASS) en N lecturas informativas
 ROUTE_FIX_STABLE_MASS = 0.75
+ROUTE_FIX_EARLY_STABLE_TOF = False  # permite fijar antes de ver la pared si el pico convergió y se mantuvo
 
 # 2026-08-28: Excepción "interior pass". Cuando el obstáculo se esquiva hacia
 # el mismo lado que la pista va a girar, la Pi mandaba intr=1 y el ESP32 dejaba
