@@ -1532,6 +1532,7 @@ ROUTE_FAR_PWM = None
 # nueva hacía una S de ~200 mm desde la boca del carro y el carro oscilaba (wallPanic). Con 9 se replanea en la recta S.
 ROUTE_FINAL_HUG_TC = None
 ROUTE_L1_A_LAT_MM_S2 = None   # perfil de la vuelta 1 (1<=tc<4); None = ROUTE_PROFILE_A_LAT_MM_S2. No cambia la forma de la ruta
+ROUTE_L23_PROFILE_LOOKAHEAD_MM = None  # vueltas 2-3: lookahead de la κ de pursuit del perfil (ESP usa 340); None = ROUTE_LOOKAHEAD_MM
 ROUTE_L1_PURSUIT_KAPPA = False   # vuelta 1: el perfil mide la curva con la κ del pure pursuit (como la vuelta 2), no con la κ cruda
 ROUTE_CORR_EXCESS_DEG = None
 ROUTE_CORR_PWM = 150
