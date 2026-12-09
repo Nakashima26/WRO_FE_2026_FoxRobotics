@@ -273,7 +273,12 @@ unsigned long loopMaxUs = 0;   // loop más largo desde el último ACK (lpm=), d
 // lps 5-7 (diag 12-09): e = fin de readPiSerial -> switch, f = switch de estados, g = odometría + log USB.
 unsigned long lpsMaxUs[7] = {0, 0, 0, 0, 0, 0, 0};
 unsigned long lpnCnt = 0;
-unsigned long ackUsMax = 0, lineaUsMax = 0;   // diag 12-09: lpa = armar+enviar el ACK, lpl = procesarLineaPi completo (incluye ACK), máx desde el ACK anterior   // loops desde el ACK anterior (lpn=): loop promedio = tiempo entre ACKs / lpn
+unsigned long ackUsMax = 0, lineaUsMax = 0;
+// diag 12-09 lpx=: máximo (ms) desde el ACK anterior de 0 controlPID, 1 rutaSteer, 2 rutaSteerPuntos, 3 GIRO_RAPIDO, 4 GIRANDO, 5 MANIOBRA, 6 SIGUIENDO, 7 CRUCERO, 8 Serial2.write del ACK, 9 setMotorTope
+unsigned long diagUs[14] = {0};
+unsigned long diagTC = 0;   // diag 12-09b: 10 controlPID hasta piAlive, 11 escribirServo, 12 rama hasta Serial.print, 13 Serial.print USB
+inline void diagLap(int i) { const unsigned long n = micros(); if (n - diagTC > diagUs[i]) diagUs[i] = n - diagTC; diagTC = n; }
+struct DiagT { int i; unsigned long t; DiagT(int k) : i(k), t(micros()) {} ~DiagT() { const unsigned long d = micros() - t; if (d > diagUs[i]) diagUs[i] = d; } };   // diag 12-09: lpa = armar+enviar el ACK, lpl = procesarLineaPi completo (incluye ACK), máx desde el ACK anterior   // loops desde el ACK anterior (lpn=): loop promedio = tiempo entre ACKs / lpn
 static unsigned long lpsT = 0;
 static unsigned long *lpsFinSerial = nullptr;
 static inline void lpsMarca(int i, unsigned long &t) { unsigned long n = micros(); if (n - t > lpsMaxUs[i]) lpsMaxUs[i] = n - t; t = n; }
@@ -2689,12 +2694,29 @@ float distB_filtrada = -1;
 
 int ultimoServo = 90;   // último ángulo escrito al servo — para debug en el ACK
 
+// ledcWrite del servo (50 Hz) espera a que el duty anterior se aplique en el siguiente periodo de 20 ms: medido
+// 17-27 ms por loop en el ESP real (lpx 12-09). El servo solo lee un pulso por periodo, así que se escribe a lo más
+// una vez por periodo y el último pedido queda pendiente para el siguiente loop (servoFlush al inicio de loop()).
+#ifndef SERVO_SIN_ESPERA
+#define SERVO_SIN_ESPERA 1
+#endif
+uint32_t servoDutyPend = UINT32_MAX, servoDutyHw = UINT32_MAX;
+unsigned long servoHwUs = 0;
+void servoFlush() {
+  if (servoDutyPend == servoDutyHw) return;
+  if (SERVO_SIN_ESPERA && servoDutyHw != UINT32_MAX && micros() - servoHwUs < 1000000UL / freqServo + 500) return;
+  ledcWrite(SERVO_PIN, servoDutyPend);
+  servoDutyHw = servoDutyPend; servoHwUs = micros();
+}
+
 void escribirServo(int angulo) {
+  DiagT _diagT(11);
   angulo = constrain(angulo, 0, 180);
   ultimoServo = angulo;
   int pulso = map(angulo, 0, 180, 500, 2500);
   int duty  = (pulso * ((1 << resServo) - 1)) / 20000;
-  ledcWrite(SERVO_PIN, duty);
+  servoDutyPend = duty;
+  servoFlush();
 }
 
 // PWM de arranque suave: sube lineal de pwmMin a pwm en rampMs (t = ms desde el arranque).
@@ -2984,6 +3006,7 @@ int corteChoque(int velocidad) {
 }
 
 void setMotorTope(int velocidad, int tope) {
+  DiagT _diagT(9);
   velocidad = constrain(velocidad, 0, tope);
   if (motorDirActual == -1 && MOTOR_REV_RAMPA_MS > 0 && velocidad > MOTOR_REV_RAMPA_MIN) {
     unsigned long t = millis() - motorDirMs;
@@ -5946,6 +5969,7 @@ void rutaPoseSeguir(float &x, float &y, float &h, float &x0, float &y0) {
 // Modo 'Q' (ps=1 con pq=): pure pursuit del ESP hacia los puntos de la ruta nueva que manda la Pi. Objetivo = el punto de
 // la polilínea a rutaLookMm (el último lookahead del modo E) de la pose predicha, adelante del carro.
 bool rutaSteerPuntos(float &ruedaDeg) {
+  DiagT _diagT(2);
   if (piPqN < 2 || !rutaTfOk) return false;
   float x, y, h, x0, y0;
   rutaPoseSeguir(x, y, h, x0, y0);
@@ -5979,6 +6003,7 @@ bool rutaSteerPuntos(float &ruedaDeg) {
 }
 
 bool rutaSteer(float &ruedaDeg) {
+  DiagT _diagT(1);
   if (!piRuta || rutaN < 10 || !rutaTfOk) return false;
   float x, y, h, x0, y0;
   rutaPoseSeguir(x, y, h, x0, y0);
@@ -6489,6 +6514,8 @@ void parsePiMessage(String &line) {   // por referencia: el único llamador (rea
     ackOut.print(",lpa=");  ackOut.print(ackUsMax / 1000.0f, 1);
     ackOut.print(",lpl=");  ackOut.print(lineaUsMax / 1000.0f, 1);
     ackUsMax = lineaUsMax = 0;
+    ackOut.print(",lpx=");
+    for (int i = 0; i < 14; i++) { if (i) ackOut.print('/'); ackOut.print(diagUs[i] / 1000.0f, 1); diagUs[i] = 0; }
     ackOut.print(",lps=");
     for (int i = 0; i < 7; i++) {
       if (i) ackOut.print('/');
@@ -6519,7 +6546,7 @@ void parsePiMessage(String &line) {   // por referencia: el único llamador (rea
     }
     ackOut.println();
 #if !defined(FOX_SIL)
-    ackOut.enviar();
+    { DiagT _diagT(8); ackOut.enviar(); }
     { const unsigned long d = micros() - _tAck; if (d > ackUsMax) ackUsMax = d; }
 #endif
     return;
@@ -6625,6 +6652,8 @@ void readPiSerial() {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 void controlPID(long distL, long distR) {
+  DiagT _diagT(0);
+  diagTC = micros();
   unsigned long now = millis();
   float dt = (now - lastPIDTime) / 1000.0;
   lastPIDTime = now;
@@ -6766,6 +6795,7 @@ void controlPID(long distL, long distR) {
   }
 
   // ── Decisión según modo ───────────────────────────────────────────────────
+  diagLap(10);
   bool piAlive = (millis() - lastPiMsgMs) <= piTimeoutMs;
   bool rutaSola = !piAlive && RUTA_SOLA_PWM > 0 && rondaObstaculos && piPurePursuit && piRuta && rutaN >= 10 && rutaTfOk
                   && estado != INICIO && estado != ESTACIONANDO;
@@ -6873,12 +6903,14 @@ void controlPID(long distL, long distR) {
     escribirServo(servoRecup);
     setMotor(velocidadMotor);
 
+    diagLap(12);
     Serial.print(estado == CRUCERO ? " | Mode:CRUCERO"
                  : (estado == SIGUIENDO ? " | Mode:SIG-GYRO" : " | Mode:RECUPERANDO"));
     Serial.print(" | ErrGyro:"); Serial.print(errorGyroRecup);
     Serial.print(" | Wall:");    Serial.print(wallCorr);
     Serial.print(" | Vis:");     Serial.print(visCorr);
     Serial.print(" | Servo:");   Serial.print(servoRecup);
+    diagLap(13);
     return;
 
   } else if (piPurePursuit) {
@@ -6899,7 +6931,7 @@ void controlPID(long distL, long distR) {
       } else {
         setMotor(rutaVel >= 0 ? min(rutaVel, velocidadMotor) : velocidadMotor);
       }
-      Serial.print(" | Mode:RUTA-PI"); Serial.print(" | Servo:"); Serial.print(servoAngle);
+      diagLap(12); Serial.print(" | Mode:RUTA-PI"); Serial.print(" | Servo:"); Serial.print(servoAngle); diagLap(13);
       return;
     }
     if (rutaSteer(ruedaDeg)) {
@@ -6920,8 +6952,8 @@ void controlPID(long distL, long distR) {
         if (rutaSola) vm = min(vm, RUTA_SOLA_PWM);
         setMotor(vm);
       }
-      Serial.print(" | Mode:RUTA i="); Serial.print(rutaI);
-      Serial.print(" | Servo:");  Serial.print(servoAngle);
+      diagLap(12); Serial.print(" | Mode:RUTA i="); Serial.print(rutaI);
+      Serial.print(" | Servo:");  Serial.print(servoAngle); diagLap(13);
       return;
     }
     // ── Modo Pure Pursuit ────────────────────────────────────────────────────
@@ -6948,9 +6980,11 @@ void controlPID(long distL, long distR) {
     setMotor(velocidadMotor);
 
     // ── Debug UART ────────────────────────────────────────────────────────────
+    diagLap(12);
     Serial.print(" | Mode:PP");
     Serial.print(" | Steer:");  Serial.print(steerDeg);
     Serial.print(" | Servo:");  Serial.print(servoAngle);
+    diagLap(13);
     return;
 
   } else {
@@ -6967,6 +7001,7 @@ void controlPID(long distL, long distR) {
   setMotor(velocidadMotor);
 
   // ── Debug UART ────────────────────────────────────────────────────────────
+  diagLap(12);
   Serial.print(" | Mode:");
   Serial.print(!rondaObstaculos ? "ABIERTA"
                : (piPurePursuit ? "PP" : (piAlive ? "V1" : "FALLBACK")));
@@ -6976,6 +7011,7 @@ void controlPID(long distL, long distR) {
   Serial.print(" | Gyro:");   Serial.print(outputGyro);
   Serial.print(" | Vis:");    Serial.print(outputVision);
   Serial.print(" | Servo:");  Serial.print(centroServo + (int)outputFinal);
+  diagLap(13);
 }
 
 
@@ -7219,6 +7255,7 @@ void setup() {
 
 void loop() {
   lpnCnt++;
+  servoFlush();
   {   // duración del loop anterior -> lpm= en el ACK
     static unsigned long prevUs = 0;
     unsigned long nowUs = micros();
@@ -7812,6 +7849,7 @@ void loop() {
     }
 
     case SIGUIENDO: {
+  DiagT _diagT(6);
       vigilarSinU();
       if (estado != SIGUIENDO) break;
       if (parkUturnPendiente) {
@@ -8014,6 +8052,7 @@ void loop() {
     }
 
     case GIRANDO: {
+  DiagT _diagT(4);
       float delta = abs(anguloGyro);
 
       if (turnsCompleted == 0) {
@@ -8057,6 +8096,7 @@ void loop() {
     // vuelve a SIGUIENDO para esquivarlo.
     // ═══════════════════════════════════════════════════════════════════════════
     case CRUCERO: {
+  DiagT _diagT(7);
       vigilarSinU();
       if (estado != CRUCERO) break;
       if (parkUturnPendiente) {
@@ -8324,6 +8364,7 @@ void loop() {
     // GIRO_RAPIDO — pivote adelante en lazo cerrado (sin coast/backoff/settle).
     // ═══════════════════════════════════════════════════════════════════════════
     case GIRO_RAPIDO: {
+  DiagT _diagT(3);
       maniobraGirarDer = maniobraGirarDerGr;
       float err = grObjetivo - anguloGyro;
       int pwmGr = (fabs(err) > 20.0f) ? GR_PWM : GR_PWM_FIN;
@@ -8374,6 +8415,7 @@ void loop() {
     //   Fin: endereza, resetea (recta nueva desde 0), turnsCompleted++, SIGUIENDO.
     // ═══════════════════════════════════════════════════════════════════════════
     case MANIOBRA: {
+  DiagT _diagT(5);
       if (!maniobraDecidida) decidirManiobra(distL, distR);   // safety (normalmente CRUCERO ya decidió)
 
       if (maniobraFase < 0) {   // phase-init (una vez por maniobra)

@@ -249,7 +249,10 @@ unsigned long loopMaxUs = 0;   // loop más largo desde el último ACK (lpm=), d
 // lps 5-7 (diag 12-09): e = fin de readPiSerial -> switch, f = switch de estados, g = odometría + log USB.
 unsigned long lpsMaxUs[7] = {0, 0, 0, 0, 0, 0, 0};
 unsigned long lpnCnt = 0;
-unsigned long ackUsMax = 0, lineaUsMax = 0;   // diag 12-09: lpa = armar+enviar el ACK, lpl = procesarLineaPi completo (incluye ACK), máx desde el ACK anterior   // loops desde el ACK anterior (lpn=): loop promedio = tiempo entre ACKs / lpn
+unsigned long ackUsMax = 0, lineaUsMax = 0;
+// diag 12-09 lpx=: máximo (ms) desde el ACK anterior de 0 controlPID, 1 rutaSteer, 2 rutaSteerPuntos, 3 GIRO_RAPIDO, 4 GIRANDO, 5 MANIOBRA, 6 SIGUIENDO, 7 CRUCERO, 8 Serial2.write del ACK, 9 setMotorTope
+unsigned long diagUs[10] = {0};
+struct DiagT { int i; unsigned long t; DiagT(int k) : i(k), t(micros()) {} ~DiagT() { const unsigned long d = micros() - t; if (d > diagUs[i]) diagUs[i] = d; } };   // diag 12-09: lpa = armar+enviar el ACK, lpl = procesarLineaPi completo (incluye ACK), máx desde el ACK anterior   // loops desde el ACK anterior (lpn=): loop promedio = tiempo entre ACKs / lpn
 static unsigned long lpsT = 0;
 static unsigned long *lpsFinSerial = nullptr;
 static inline void lpsMarca(int i, unsigned long &t) { unsigned long n = micros(); if (n - t > lpsMaxUs[i]) lpsMaxUs[i] = n - t; t = n; }
@@ -2859,6 +2862,7 @@ int antiAtasco(int pedido, int salida) {
 }
 
 void setMotorTope(int velocidad, int tope) {
+  DiagT _diagT(9);
   velocidad = constrain(velocidad, 0, tope);
   if (motorDirActual == -1 && MOTOR_REV_RAMPA_MS > 0 && velocidad > MOTOR_REV_RAMPA_MIN) {
     unsigned long t = millis() - motorDirMs;
@@ -5593,6 +5597,7 @@ float rutaLookAdapt(float base) {
 // Pure pursuit sobre la ruta (modo RUTA) con la pose del eje trasero.
 // Devuelve false si no aplica. ruedaDeg: + = derecha.
 bool rutaSteer(float &ruedaDeg) {
+  DiagT _diagT(1);
   if (!piRuta || rutaN < 10 || !rutaTfOk) return false;
   float x, y;
   rutaPoseTapete(x, y);
@@ -6108,6 +6113,8 @@ void parsePiMessage(String &line) {   // por referencia: el único llamador (rea
     ackOut.print(",lpa=");  ackOut.print(ackUsMax / 1000.0f, 1);
     ackOut.print(",lpl=");  ackOut.print(lineaUsMax / 1000.0f, 1);
     ackUsMax = lineaUsMax = 0;
+    ackOut.print(",lpx=");
+    for (int i = 0; i < 10; i++) { if (i) ackOut.print('/'); ackOut.print(diagUs[i] / 1000.0f, 1); diagUs[i] = 0; }
     ackOut.print(",lps=");
     for (int i = 0; i < 7; i++) {
       if (i) ackOut.print('/');
@@ -6138,7 +6145,7 @@ void parsePiMessage(String &line) {   // por referencia: el único llamador (rea
     }
     ackOut.println();
 #if !defined(FOX_SIL)
-    ackOut.enviar();
+    { DiagT _diagT(8); ackOut.enviar(); }
     { const unsigned long d = micros() - _tAck; if (d > ackUsMax) ackUsMax = d; }
 #endif
     return;
@@ -6244,6 +6251,7 @@ void readPiSerial() {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 void controlPID(long distL, long distR) {
+  DiagT _diagT(0);
   unsigned long now = millis();
   float dt = (now - lastPIDTime) / 1000.0;
   lastPIDTime = now;
@@ -7412,6 +7420,7 @@ void loop() {
     }
 
     case SIGUIENDO: {
+  DiagT _diagT(6);
       vigilarSinU();
       if (estado != SIGUIENDO) break;
       if (parkUturnPendiente) {
@@ -7614,6 +7623,7 @@ void loop() {
     }
 
     case GIRANDO: {
+  DiagT _diagT(4);
       float delta = abs(anguloGyro);
 
       if (turnsCompleted == 0) {
@@ -7657,6 +7667,7 @@ void loop() {
     // vuelve a SIGUIENDO para esquivarlo.
     // ═══════════════════════════════════════════════════════════════════════════
     case CRUCERO: {
+  DiagT _diagT(7);
       vigilarSinU();
       if (estado != CRUCERO) break;
       if (parkUturnPendiente) {
@@ -7924,6 +7935,7 @@ void loop() {
     // GIRO_RAPIDO — pivote adelante en lazo cerrado (sin coast/backoff/settle).
     // ═══════════════════════════════════════════════════════════════════════════
     case GIRO_RAPIDO: {
+  DiagT _diagT(3);
       maniobraGirarDer = maniobraGirarDerGr;
       float err = grObjetivo - anguloGyro;
       int pwmGr = (fabs(err) > 20.0f) ? GR_PWM : GR_PWM_FIN;
@@ -7974,6 +7986,7 @@ void loop() {
     //   Fin: endereza, resetea (recta nueva desde 0), turnsCompleted++, SIGUIENDO.
     // ═══════════════════════════════════════════════════════════════════════════
     case MANIOBRA: {
+  DiagT _diagT(5);
       if (!maniobraDecidida) decidirManiobra(distL, distR);   // safety (normalmente CRUCERO ya decidió)
 
       if (maniobraFase < 0) {   // phase-init (una vez por maniobra)
