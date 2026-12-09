@@ -135,6 +135,9 @@ int32_t bnoAxSum=0, bnoAySum=0, bnoAzSum=0;
 int16_t bnoAxMax=0, bnoAyMax=0;
 uint16_t bnoAccN=0;
 #endif
+// Parking (12-08): aceleracion del BNO entre renglones PL (mg, ejes del BNO, con gravedad): media, min y max de x/y
+// y cuantos paquetes. Para ver el golpe contra una madera y si el carro sigue rodando con el encoder ya quieto (juego).
+int32_t parkAxSum = 0, parkAySum = 0; int16_t parkAxMin = 32767, parkAxMax = -32768, parkAyMin = 32767, parkAyMax = -32768; uint16_t parkAccN = 0;
 
 // ── RONDA OBSTACULOS ──────────────────────────────────────────────────────────
 const bool rondaObstaculos  = true;    // false = giro continuo de siempre (ronda abierta)
@@ -3765,12 +3768,17 @@ void parkPLog() {
   if (!(parkFase == 60 || parkFase == 61 || parkFase == 62 || parkFase == 63 || parkFase == 70 || (parkFase >= 50 && parkFase <= 59))) return;
   if (millis() - parkPLogMs < PARK_PLOG_MS) return;
   parkPLogMs = millis();
-  char b[160];
-  const int n = snprintf(b, sizeof(b), "PL,%lu,%d,%d,%d,%d,%d,%ld,%d,%ld,%ld,%d,%d,%d,%d,%d,%d,%d,%d,%lu,%d,%d\n",
+  char b[240];
+  // columnas 22-28 (12-08): acel. BNO desde el renglon anterior: n paquetes, x media/min/max, y media/min/max (mg)
+  const int accN = parkAccN;
+  const int axM = accN ? (int)(parkAxSum / accN) : 0, ayM = accN ? (int)(parkAySum / accN) : 0;
+  const int axLo = accN ? parkAxMin : 0, axHi = accN ? parkAxMax : 0, ayLo = accN ? parkAyMin : 0, ayHi = accN ? parkAyMax : 0;
+  parkAxSum = parkAySum = 0; parkAccN = 0; parkAxMin = parkAyMin = 32767; parkAxMax = parkAyMax = -32768;
+  const int n = snprintf(b, sizeof(b), "PL,%lu,%d,%d,%d,%d,%d,%ld,%d,%ld,%ld,%d,%d,%d,%d,%d,%d,%d,%d,%lu,%d,%d,%d,%d,%d,%d,%d,%d,%d\n",
     millis(), parkFase, parkPLogTramo(), ultimoServo, motorDirActual, pwmActual,
     lroundf(odomMmF * 10.0f), (int)lroundf(encVelMmS), lroundf(anguloGyro * 100.0f), lroundf(parkRumboRef * 100.0f),
     tofMm[0], tofMm[1], tofMm[2], tofMm[3], parkPLogEdad(0), parkPLogEdad(1), parkPLogEdad(2), parkPLogEdad(3), parkPLogPerd,
-    (int)lroundf(parkGPared), (int)lroundf(parkGI * 10.0f));
+    (int)lroundf(parkGPared), (int)lroundf(parkGI * 10.0f), accN, axM, axLo, axHi, ayM, ayLo, ayHi);
 #if !defined(FOX_SIL)   // el shim SIL del gemelo no tiene Serial2.write/availableForWrite
   if (n > 0 && Serial2.availableForWrite() > n) Serial2.write((const uint8_t *)b, n); else parkPLogPerd++;
 #endif
@@ -4900,6 +4908,10 @@ void leerBNO() {
       bnoAxSum += ax; bnoAySum += ay; bnoAzSum += az; bnoAccN++;
       if (abs(ax) > bnoAxMax) bnoAxMax = abs(ax);
       if (abs(ay) > bnoAyMax) bnoAyMax = abs(ay);
+      if (parkAccN >= 60000) { parkAxSum = parkAySum = 0; parkAccN = 0; }   // fuera del parking nadie lo vacia
+      parkAxSum += ax; parkAySum += ay; parkAccN++;
+      if (ax < parkAxMin) parkAxMin = ax; if (ax > parkAxMax) parkAxMax = ax;
+      if (ay < parkAyMin) parkAyMin = ay; if (ay > parkAyMax) parkAyMax = ay;
     }
     // Acumula el delta de CADA paquete (llegan a 100 Hz y el loop tarda más de 10 ms:
     // con solo los dos últimos se perdería casi todo el giro).
