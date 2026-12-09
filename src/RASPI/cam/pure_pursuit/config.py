@@ -1621,6 +1621,7 @@ ROUTE_PROFILE_PWM0 = 25.0
 # (sqrt(A_LAT/κ) < base) pueden bajar hasta aquí, también cerca de señales.
 ROUTE_PROFILE_MIN_PWM = None
 ROUTE_L23_MIN_PWM = 190    # piso del perfil en vueltas 2-3 (tc 4..11). Con el lazo sin tope en 2-3 (255 = no frenar) chocaban señales; 170 frena cerca de señales/isla. None = ROUTE_PROFILE_MIN_PWM
+ROUTE_L23_HAZARD_MIN_PWM = None   # piso de zona señal/isla en vueltas 2-3 (None = ROUTE_L23_MIN_PWM)
 # Tope en curvas de vueltas 2-3: {pwm, mm, radius_mm}.
 # inside_exit_only limita a señales confirmadas con paso por la isla, en los primeros exit_mm de recta.
 ROUTE_L23_CORNER_SIGN = None

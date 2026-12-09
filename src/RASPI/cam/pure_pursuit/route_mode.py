@@ -1876,6 +1876,9 @@ class RouteMode:
             v_min = min(v_min, v_max)
             top = min(top, int(v_max / K + pwm0 + 1e-9))
             floor = min(floor, top)
+        # ROUTE_L23_HAZARD_MIN_PWM: en 2-3 el piso de señal/isla puede quedar abajo del piso general (curvas/rectas)
+        hz = getattr(C, "ROUTE_L23_HAZARD_MIN_PWM", None) if l23 else None
+        v_min_h = v_min if hz is None else min(v_min, K * (float(hz) - pwm0))
         tight_on = False
         corner_floor = None
         a_lat = float(C.ROUTE_PROFILE_A_LAT_MM_S2)
@@ -1981,14 +1984,14 @@ class RouteMode:
                 else:
                     near = float(near)
                     f = np.clip((dd - near) / max(sign_mm - near, 1.0), 0.0, 1.0)
-                    v_sign = v_min + (v_base - v_min) * f
+                    v_sign = v_min_h + (v_base - v_min_h) * f
                 tight_mm = getattr(C, "ROUTE_PROFILE_SIGN_TIGHT_MM", None)
                 if tight_mm is not None and near is not None:
                     # Paso muy justo (centro de ruta a centro de señal < NEAR): baja de MIN_PWM hasta TIGHT_PWM en TIGHT_MM.
                     tight_mm = float(tight_mm)
                     v_t = K * (float(getattr(C, "ROUTE_PROFILE_SIGN_TIGHT_PWM", 110)) - pwm0)
                     g = np.clip((dd - tight_mm) / max(near - tight_mm, 1.0), 0.0, 1.0)
-                    v_sign = np.where(dd < near, v_t + (v_min - v_t) * g, v_sign)
+                    v_sign = np.where(dd < near, v_t + (v_min_h - v_t) * g, v_sign)
                     tight_on = True
                 v_c = np.where(dd < sign_mm, np.minimum(v_c, v_sign), v_c)
             corner_sign = getattr(C, "ROUTE_L1_CORNER_SIGN", None)
@@ -2077,7 +2080,7 @@ class RouteMode:
             isl_mm = float(C.ROUTE_PROFILE_ISLAND_MM)
             isl_near = float(getattr(C, "ROUTE_PROFILE_ISLAND_NEAR_MM", 200.0))
             f = np.clip((di - isl_near) / max(isl_mm - isl_near, 1.0), 0.0, 1.0)
-            v_isl = v_min + (v_base - v_min) * f
+            v_isl = v_min_h + (v_base - v_min_h) * f
             v_c = np.where(di < isl_mm, np.minimum(v_c, v_isl), v_c)
         k_pursuit = None
         if l23 and bool(getattr(C, "ROUTE_L23_CLEAR_CURVE_CURVE_K_PURSUIT", False)):
