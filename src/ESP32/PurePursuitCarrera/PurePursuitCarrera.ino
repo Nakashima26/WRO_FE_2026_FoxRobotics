@@ -2126,8 +2126,9 @@ PARK_AJ float PARK_S_FRENTE_TB_MM     = 80.0f;  // tramo adelante del acomodo si
 PARK_AJ float PARK_S_TOK             = 2.0f;   // |theta| final
 // 506/508/509: el tramo del acomodo cortaba en 0-1 grados y al frenar (~0.3 s, el volante tarda en volver) seguia
 // girando 2.6/7.2/5.1 grados (rate 29/40/46 grados/s). Corta antes: |th| <= TOK/2 + rate*LAG (solo si th va hacia 0).
-PARK_AJ float PARK_S_TH_LAG_S        = 0.12f;
-PARK_AJ float PARK_S_TH_LAG_MAX      = 8.0f;
+// 12-09: lag efectivo medido 0.15 (968-1045) / 0.22 s (casa), pasada med 3.3 / 9.8 grados -> 0.20 y tope 14.
+PARK_AJ float PARK_S_TH_LAG_S        = 0.20f;
+PARK_AJ float PARK_S_TH_LAG_MAX      = 14.0f;
 PARK_AJ int   PARK_S_LEGS            = 6;      // tramos de acomodo maximos
 PARK_AJ float PARK_S_TOF_EJE_MM      = 110.6f; // ToF lateral delante del eje trasero
 PARK_AJ float PARK_S_TOF_LAT_OFS_MM  = 27.3f;  // ToF lateral metido desde el costado (62.5 - 35.2): hueco = lectura - esto
