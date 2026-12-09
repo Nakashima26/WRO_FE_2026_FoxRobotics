@@ -259,7 +259,10 @@ bool  piPurePursuit = false;  // pp=1: Pi en modo Pure Pursuit
 // manda siempre (como antes); 1 = se salta solo en ESTACIONANDO/ESTACIONANDO_PUNTA
 // (el ACK largo del parking satura el UART y el loop se iba a >1 s).
 // La Pi usa el último ACK, así que saltar los viejos no le quita información.
-const int ACK_SALTA_VIEJOS = 0;
+#ifndef ACK_SALTA_VIEJOS_DEF
+#define ACK_SALTA_VIEJOS_DEF 0   // variante de medición: -DACK_SALTA_VIEJOS_DEF=2
+#endif
+const int ACK_SALTA_VIEJOS = ACK_SALTA_VIEJOS_DEF;
 const int  PARK_ACK_SALTA_BYTES = 200;   // 2026-11-24: solo con cola profunda en pkf 1..43 (orillas250)
 // Estacionando el ACK (316 B = 27 ms a 115200) llega a 40 Hz y satura Serial2: cada loop dura 30-60 ms.
 // Mínimo de ms entre ACKs en ESTACIONANDO/ESTACIONANDO_PUNTA; 0 = cada V2 (antes). 2026-10-16: 100 (prepark motor físico 0/100 -> 100/100 junto con LOG_MIN_MS y PARK_ANG_IN_DEG 70 / PARK_POSTE2_MM 60; ver docs/HANDOFF_PARKING.md).
@@ -269,13 +272,17 @@ unsigned long loopMaxUs = 0;   // loop más largo desde el último ACK (lpm=), d
 // d = el resto del loop (control, motor, servo, log USB). Para ubicar el lpm=40 del carro v2 (ToF ya descartado: ltf 1.3-1.5).
 // lps 5-7 (diag 12-09): e = fin de readPiSerial -> switch, f = switch de estados, g = odometría + log USB.
 unsigned long lpsMaxUs[7] = {0, 0, 0, 0, 0, 0, 0};
-unsigned long lpnCnt = 0;   // loops desde el ACK anterior (lpn=): loop promedio = tiempo entre ACKs / lpn
+unsigned long lpnCnt = 0;
+unsigned long ackUsMax = 0, lineaUsMax = 0;   // diag 12-09: lpa = armar+enviar el ACK, lpl = procesarLineaPi completo (incluye ACK), máx desde el ACK anterior   // loops desde el ACK anterior (lpn=): loop promedio = tiempo entre ACKs / lpn
 static unsigned long lpsT = 0;
 static unsigned long *lpsFinSerial = nullptr;
 static inline void lpsMarca(int i, unsigned long &t) { unsigned long n = micros(); if (n - t > lpsMaxUs[i]) lpsMaxUs[i] = n - t; t = n; }
 unsigned long ackEUltimoMs = 0;
 // Log periódico (~170 B por loop = ~15 ms a 115200) frena el loop al estacionar; mínimo de ms entre logs SOLO en ESTACIONANDO/ESTACIONANDO_PUNTA. 0 = cada loop (antes).
 const int LOG_MIN_MS = 100;
+#ifndef LOG_MIN_TODO
+#define LOG_MIN_TODO 0   // variante de medición: 1 = LOG_MIN_MS también fuera del parking (log USB a 10 Hz)
+#endif
 unsigned long logUltimoMs = 0;
 bool logEsteLoop = true;
 
@@ -6314,6 +6321,7 @@ void parsePiMessage(String &line) {   // por referencia: el único llamador (rea
     }
     // Regresamos el heading integrado del gyro para que la Pi pueda mantener
     // su mapa rodante de obstáculos alineado al doblar (obstacle_memory.py).
+    const unsigned long _tAck = micros();
     ackOut.print("ACK:V2,ang=");
     ackOut.print(anguloGyro, 2);
     ackOut.print(",est=");
@@ -6478,6 +6486,9 @@ void parsePiMessage(String &line) {   // por referencia: el único llamador (rea
     loopMaxUs = 0;
     ackOut.print(",lpn=");  ackOut.print(lpnCnt);
     lpnCnt = 0;
+    ackOut.print(",lpa=");  ackOut.print(ackUsMax / 1000.0f, 1);
+    ackOut.print(",lpl=");  ackOut.print(lineaUsMax / 1000.0f, 1);
+    ackUsMax = lineaUsMax = 0;
     ackOut.print(",lps=");
     for (int i = 0; i < 7; i++) {
       if (i) ackOut.print('/');
@@ -6509,6 +6520,7 @@ void parsePiMessage(String &line) {   // por referencia: el único llamador (rea
     ackOut.println();
 #if !defined(FOX_SIL)
     ackOut.enviar();
+    { const unsigned long d = micros() - _tAck; if (d > ackUsMax) ackUsMax = d; }
 #endif
     return;
   }
@@ -6560,6 +6572,7 @@ int checaLineaPi(String &line) {
 }
 
 void procesarLineaPi(String &line) {
+  struct MideLinea { unsigned long t = micros(); ~MideLinea() { const unsigned long d = micros() - t; if (d > lineaUsMax) lineaUsMax = d; } } _mideLinea;
   if (line.endsWith("\r")) line = line.substring(0, line.length() - 1);
   if (line.length() == 0) return;
   if (checaLineaPi(line) < 0) { lineasMalas++; return; }
@@ -7219,7 +7232,7 @@ void loop() {
 #if defined(FOX_SIL)
   { static bool sembrado = false; if (!sembrado) { sembrado = true; silRutaSeed(); } }   // antes del 1er ACK
 #endif
-  logEsteLoop = (LOG_MIN_MS == 0 || (estado != ESTACIONANDO && estado != ESTACIONANDO_PUNTA)
+  logEsteLoop = (LOG_MIN_MS == 0 || (!LOG_MIN_TODO && estado != ESTACIONANDO && estado != ESTACIONANDO_PUNTA)
                  || millis() - logUltimoMs >= (unsigned long)LOG_MIN_MS);
   if (logEsteLoop) logUltimoMs = millis();
 #if FOX_BNO && !defined(FOX_SIL)
