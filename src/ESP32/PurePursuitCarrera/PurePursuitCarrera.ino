@@ -2170,6 +2170,9 @@ extern unsigned long tofUltimoMs[];   // definido abajo; setMotorTope lo usa par
 // Cada PARK_G_LOG_MS imprime "G,ms,fase,sub,od_mm,yaw_deg,servo,tL,tR,tB,tF,v" (yaw + = izquierda,
 // relativo al rumbo de la recta). Logger/mando en la PC: scripts/parking_geo/guiado.py. false = carrera normal.
 const bool    PARK_TEST_GUIADO = false;
+// PARK_TEST_FINAL (12-08): parking de carrera sin pista. Al GO arranca como recien salido de la esquina 12 (U pendiente);
+// la Pi falsa (pure_pursuit/fake_final.py) le da la ruta de la ultima recta, la pose y el pka. Con PARK_TEST_GUIADO = false.
+const bool    PARK_TEST_FINAL = false;
 // PARK_TEST_REVERSA (12-08): con PARK_TEST_GUIADO = true la prueba copia la carrera: pasa la madera 2 hacia adelante,
 // se para, la busca EN REVERSA (fase 63, mismo criterio que la fase 42: 2 lecturas <= pared - PARK_G_BAJADA_MM a
 // PARK_GEOM_BUSCA_PWM) y arranca el replay 70 como la carrera (cara de afuera, PARK_G_REV_EDGE_MM). Asi entran el
@@ -7318,6 +7321,13 @@ void loop() {
       iniciarParkGuiado();
     } else
 #endif
+    if (pruebaPark && PARK_TEST_FINAL) {
+      turnsCompleted = TURNS_PER_RACE;   // igual que al cerrar la esquina 12 (finalizarManiobra)
+      poseX = 0; poseY = 0; poseXf = 0.0f; poseYf = 0.0f;   // la Pi falsa ancla la pose de arranque a este (0,0)
+      if (!PARK_MEDIA_VUELTA) iniciarEstacionamiento(false);
+      else { parkUturnPendiente = true; parkUturnOdom0 = odomMm; contadorEsquina13 = 0; }
+      Serial.println("-> PARK_TEST_FINAL: ultima recta (tc 12)");
+    } else
     if (pruebaPark && PARK_MODO == PARK_PARALELO && PARK_TEST_DIRECTO) {
       iniciarEstacionando();
     } else if (pruebaPark && PARK_TEST_RETORNO) {
