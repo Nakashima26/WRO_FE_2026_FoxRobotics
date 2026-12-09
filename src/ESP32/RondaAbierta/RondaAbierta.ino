@@ -124,14 +124,14 @@ const int SERVO_MAX      = 173;   // servo nuevo 12-01 (PurePursuitCarrera SERVO
 const int SERVO_TOPE_DER = 1;     // giro a tope
 const int SERVO_TOPE_IZQ = 161;   // 12-04: 156 (servo viejo) daba 75 a la izquierda vs 80 a la derecha con centro 81 -> giros CCW más abiertos; 161 = simétrico
 
-// ── Velocidades (PWM 0-255) — números del carro viejo, calibrar en pista ─────
-const int MOTOR_MAX         = 220;   // rectas
-const int VEL_INICIAL       = 180;   // antes del giro 1 (y todo el giro 1)
-const int VEL_APROX_CERRADA = 120;   // pared de enfrente < FRONT_SLOWDOWN_CM
-const int VEL_APROX2        = 90;    // giro 1: pared de enfrente < FRONT_SLOWDOWN2_CM
-const int VEL_GIRO_INICIO   = 210;   // GIRANDO, |ángulo| < 45
-const int VEL_GIRO_MEDIO    = 200;   // GIRANDO, |ángulo| < 70
-const int VEL_GIRO_FINAL    = 220;   // GIRANDO, resto
+// ── Velocidades (PWM 0-255) — 12-08: todo -30 (piso de la competencia iba muy rápido) ─────
+const int MOTOR_MAX         = 190;   // rectas
+const int VEL_INICIAL       = 150;   // antes del giro 1 (y todo el giro 1)
+const int VEL_APROX_CERRADA = 90;   // pared de enfrente < FRONT_SLOWDOWN_CM
+const int VEL_APROX2        = 60;    // giro 1: pared de enfrente < FRONT_SLOWDOWN2_CM
+const int VEL_GIRO_INICIO   = 180;   // GIRANDO, |ángulo| < 45
+const int VEL_GIRO_MEDIO    = 170;   // GIRANDO, |ángulo| < 70
+const int VEL_GIRO_FINAL    = 190;   // GIRANDO, resto
 
 // ── Recta en dos tramos por distancia (encoder), 2026-12-04 ──────────────────
 // Tras cada giro el carro tiene recorrido mínimo antes de la siguiente esquina: la cara de la isla
@@ -144,21 +144,21 @@ const bool  RECTA_POR_DISTANCIA = true;
 const float DIST_RAPIDA_L1_MM   = 700.0f;
 const float DIST_RAPIDA_MIN_MM  = 700.0f;
 const float DIST_MARGEN_MM      = 600.0f;   // 450: giro 6 (12-04 CCW) la caída llegó 135 mm antes que en la vuelta 1 y solo hubo 0.2 s a 120 antes de girar   // 12-04 03:24: con 250 la recta 6 midió 1696 en la vuelta 1 y cayó a 1503 en la 2 -> llegó a la esquina a 245 y chocó de frente
-const int   VEL_RAPIDA          = 220;  // 245 de verdad (antes recortado a 220) llegaba a la esquina sin frenar   // tramo rápido (los frenos por frontal siguen aplicando)
+const int   VEL_RAPIDA          = 190;  // 245 de verdad (antes recortado a 220) llegaba a la esquina sin frenar   // tramo rápido (los frenos por frontal siguen aplicando)
 const float RAPIDA_ERR_RUMBO_DEG = 20.0f;  // 8 frenaba con el vaivén normal de pared (-10..-18) tras el giro PD   // acelerar a VEL_RAPIDA solo con el rumbo ya asentado tras el giro
-const int   VEL_GIRO_MAX        = 190;   // tope de PWM dentro del giro (antes 210-230: llegaba con la viada y no cerraba)
-const int   VEL_BUSCA           = 190;   // tramo de búsqueda de la caída
+const int   VEL_GIRO_MAX        = 160;   // tope de PWM dentro del giro (antes 210-230: llegaba con la viada y no cerraba)
+const int   VEL_BUSCA           = 160;   // tramo de búsqueda de la caída
 const float ENC_CUENTAS_POR_MM  = 7.523f;   // N30 7 CPR, igual que PurePursuitCarrera
 // Vueltas 2–3 con MAP (pasillo 60|100 cm por sección, tras esquina 4).
 // frontSlow: distF < X → frena; X MÁS BAJO = frena MÁS TARDE (más cerca de la pared).
-const int MAP_ANCHO_PWM         = 220;
-const int MAP_ANGOSTO_PWM       = 220;   // nunca más lento que sin mapa
+const int MAP_ANCHO_PWM         = 190;
+const int MAP_ANGOSTO_PWM       = 190;   // nunca más lento que sin mapa
 const int MAP_ANCHO_SLOW_CM     = 90;    // 2026-11-24: 70 llegaba a la esquina a >1 m/s (giro 5 chocó con F=15);
                                          // la pared del fondo depende del pasillo SIGUIENTE, no del actual
 const int MAP_ANGOSTO_SLOW_CM   = 90;    // = FRONT_SLOWDOWN_CM
-const int MAP_ANCHO_GIRO_INI    = 220;
-const int MAP_ANCHO_GIRO_MED    = 215;
-const int MAP_ANCHO_GIRO_FIN    = 230;
+const int MAP_ANCHO_GIRO_INI    = 190;
+const int MAP_ANCHO_GIRO_MED    = 185;
+const int MAP_ANCHO_GIRO_FIN    = 200;
 
 // ── PID paredes ───────────────────────────────────────────────────────────────
 // En CASCADA: la pared no mueve el servo directo, corre el rumbo objetivo como
