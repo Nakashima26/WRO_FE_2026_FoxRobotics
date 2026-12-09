@@ -2289,7 +2289,7 @@ PARK_AJ float PARK_R_K_RECTA     = 0.45f;    // recta a ~67 grados: dx/dy medido
 PARK_AJ float PARK_R_XS_DEF_MM   = 150.0f;   // si no midio la separacion
 PARK_AJ float PARK_R_X_MIN_MM    = -45.0f;   // seguro: la recta nunca deja x mas atras que esto
 PARK_AJ float PARK_R_X_MIN_TB    = 165.0f;   // 12-09: 190 no adelanto nada (001957 x -40 igual) y quedo menos hondo (y -151): inclinado el ToF trasero ve la pared, no la madera 1. X MIN con eco trasero: las buenas 605-615 acaban 70/2 con ToF 161-179
-PARK_AJ float PARK_R_X_MIN_TB_PIZQ = 145.0f; // igual con la pared a la izquierda (CW): el T1 acaba 2-4 cm mas adelante (pose x 58-72 vs 0-45 en CCW) y la contravuelta paso a 34-49 mm de la madera 2 (820/821; CCW 61-107)
+PARK_AJ float PARK_R_X_MIN_TB_PIZQ = 165.0f; // 12-09: 145->165 (1114/1115 CW: recta cortaba con tB 137-139, la contravuelta arrancaba pegada y giraba 8-12 vs 21-30 en CCW; con TH0 72 el T1 de CW ya acaba en x 8-21 como CCW). Antes: igual con la pared a la izquierda (CW): el T1 acaba 2-4 cm mas adelante (pose x 58-72 vs 0-45 en CCW) y la contravuelta paso a 34-49 mm de la madera 2 (820/821; CCW 61-107)
 float parkRY0 = 140.0f, parkRXs = 150.0f;
 PARK_AJ float PARK_R_RECTA_TB_SEG = 100.0f;   // seguro: la recta corta igual si el ToF trasero baja a esto (472 a 109 pego afuera)
 float parkPX = 0.0f, parkPY = 0.0f, parkPOd = 0.0f;
