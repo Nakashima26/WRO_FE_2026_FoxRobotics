@@ -1982,9 +1982,10 @@ PARK_AJ float        PARK_M2_FWD_LENTO_MM        = 80.0f;   // M2: tambien lento
 PARK_AJ float        PARK_GEOM_W_REV             = 181.0f;  // w del eje al ver la cara de atras de la madera en reversa con el eje a 300 mm de la pared (gemelo, 21 corridas)
 PARK_AJ float        PARK_GEOM_W_REV_KH          = -0.29f;  // mm de w por mm de altura del sonar sobre 300 (cono del ToF)
 PARK_AJ int          PARK_GEOM_TOPE              = 200;     // tope de PWM de la busqueda en reversa
-PARK_AJ float        PARK_GEOM_H_OBJ             = 400.0f;  // altura del eje (mm de la pared) que busca la reversa. 300 -> 400: con 300 la reversa larga (913/914/918/919, 0.7-0.9 m) acercaba el carro 10° hacia la pared y el ToF pasaba a 6-10 cm de la punta de la madera 2 (punta = pared - ~230); 400 se queda en ToF ~330 = ~10 cm
+PARK_AJ float        PARK_GEOM_H_OBJ             = 340.0f;  // 12-08: 400 -> 340 = lo que deja M2 (28 cm): con 400 la reversa lo abria 2-4 cm a -5 grados (fake 224825-225539: base 279-320 -> SEP 309-341, arriba del tope y0). altura del eje (mm de la pared) que busca la reversa. 300 -> 400: con 300 la reversa larga (913/914/918/919, 0.7-0.9 m) acercaba el carro 10° hacia la pared y el ToF pasaba a 6-10 cm de la punta de la madera 2 (punta = pared - ~230); 400 se queda en ToF ~330 = ~10 cm
 PARK_AJ float        PARK_GEOM_KH                = 0.15f;   // grados de nariz a la isla por mm de altura de mas, en reversa
 PARK_AJ float        PARK_GEOM_TH_MAX            = 10.0f;
+PARK_AJ float        PARK_M2_REV_TH_MAX          = 5.0f;    // reversa de la fase 42 tras M2: tope del rumbo para sostener la altura del ToF
 PARK_AJ float        PARK_GEOM_WSTOP             = 268.0f;  // w de parada antes del plan (el escaneo directo arranca en ~285 tras el coast); 0 = formula de la reversa en S
 PARK_AJ long         PARK_GEOM_BUSCA_MS          = 9000;   // con BUSCA_FIN 560 la parte lenta son ~460 mm a ~80 mm/s
 PARK_AJ float        PARK_GEOM_BUSCA_FIN_MM      = 560.0f;  // sin ver la madera con el eje ya a esto detras de pka: a la U (carro 371 la vio en pka-471; 374 paro en pka-427 sin verla y se estaciono con el ancla)
@@ -2043,7 +2044,7 @@ PARK_AJ int          PARK_PL_AVANCE_MS           = 900;     // tramo sin cambio 
 PARK_AJ int          PARK_PL_PAUSA_MS            = 220;     // parado con el volante girando antes de cada tramo nuevo
 PARK_AJ float        PARK_PL_PAUSA_MS_GRADO      = 1.7f;    // + ms por grado de volante que cambia (servo 600 grados/s del gemelo): de tope a tope (155) la pausa de 220 arrancaba con las ruedas a medio camino y cada tramo giraba de menos (baile 6-10 tramos, carro 371-379)
 PARK_AJ int          PARK_PL_PAUSA_LAG_MS        = 100;     // margen estimado con el modelo del servo del gemelo
-PARK_AJ int          PARK_PL_PAUSA_SOLAPE_MS     = 150;     // el motor arranca esto antes de que termine la pausa del volante: el despegue (piso) tarda en mover el carro y se encima con el final del servo
+PARK_AJ int          PARK_PL_PAUSA_SOLAPE_MS     = 0;       // 12-09: 150 -> 0 (volante a tope y luego avanza). 002801 tramo 53: arrancaba 310 ms tras mandar 173->1 y los primeros ~20 mm giraba 1.4 grados (luego 3.4 en 6 mm): avanzaba sin girar y la nariz pego. Antes: el motor arranca esto antes de que termine la pausa del volante: el despegue (piso) tarda en mover el carro y se encima con el final del servo
 unsigned long parkPlPausaMs = 0;  // se inicializa al entrar a cada tramo
 PARK_AJ float        PARK_PL_Z1_MM               = 150.0f;  // 21.0 -> 150 2026-11-23: tope de seguridad; el tramo corta por ángulo (BNO) o ToF   // zigzag de la busqueda de trayectorias: adelante 14, atras 28, adelante 28, atras 14
 PARK_AJ float        PARK_PL_Z2_MM               = 150.0f;  // 42.0 -> 150 2026-11-23: tope de seguridad; el tramo corta por ángulo (BNO) o ToF
@@ -2125,8 +2126,11 @@ PARK_AJ float PARK_S_FRENTE_TB_MM     = 80.0f;  // tramo adelante del acomodo si
 PARK_AJ float PARK_S_TOK             = 2.0f;   // |theta| final
 // 506/508/509: el tramo del acomodo cortaba en 0-1 grados y al frenar (~0.3 s, el volante tarda en volver) seguia
 // girando 2.6/7.2/5.1 grados (rate 29/40/46 grados/s). Corta antes: |th| <= TOK/2 + rate*LAG (solo si th va hacia 0).
-PARK_AJ float PARK_S_TH_LAG_S        = 0.12f;
-PARK_AJ float PARK_S_TH_LAG_MAX      = 8.0f;
+// 12-09: lag efectivo medido 0.15 (968-1045) / 0.22 s (casa), pasada med 3.3 / 9.8 grados -> 0.20 y tope 14.
+PARK_AJ float PARK_S_TH_LAG_S        = 0.20f;
+PARK_AJ float PARK_S_TH_LAG_MAX      = 14.0f;
+PARK_AJ int   PARK_S_ARRANQUE_SIN_LAG_MS = 150;
+PARK_AJ float PARK_S_V_LAG_MAX         = 120.0f; // acomodo: v maxima creible para el margen (real 60-110; el encoder marca 140-270 al arrancar)   // acomodo: margen por velocidad apagado al arrancar el tramo (pico falso del encoder)
 PARK_AJ int   PARK_S_LEGS            = 6;      // tramos de acomodo maximos
 PARK_AJ float PARK_S_TOF_EJE_MM      = 110.6f; // ToF lateral delante del eje trasero
 PARK_AJ float PARK_S_TOF_LAT_OFS_MM  = 27.3f;  // ToF lateral metido desde el costado (62.5 - 35.2): hueco = lectura - esto
@@ -2253,7 +2257,10 @@ PARK_AJ float PARK_R_T1_MIN_DEG   = 40.0f;
 // (angulo al iniciarla) - 0.34*mm. La recta se tuerce mas entre mas larga (55 mm -> +4.6..6.3, 90-138 -> +7.3..7.9):
 // 503-505 (recta 90-138) llegaban a 68 grados y quedaban a 14-18 (acomodo termina pegado enfrente); 501/502 a 66 -> 9-12.
 // El tramo 1 corta en TH0_OBJ - deriva esperada de la recta (deriva = A + K*mm, tope MAX).
-PARK_AJ float PARK_R_TH0_OBJ_DEG  = 66.0f;
+// 12-09: 66 -> 72 y T1 hasta 66. CW de competencia (972-999) acababa la recta en y 205-245 y la contravuelta llegaba a 15-28 grados;
+// CCW (983/992/995 y casa) en y 150-220 y llegaba a la madera 1 a 40-55 (rueda trasera, luego nariz). Mas inclinado = mas hondo con menos x.
+PARK_AJ float PARK_R_TH0_OBJ_DEG  = 72.0f;
+PARK_AJ float PARK_R_T1_MAX_DEG   = 66.0f;   // tope del T1 del replay (era PARK_S_T1 - PARK_R_T1_ANT_DEG = 61)
 PARK_AJ float PARK_R_DERIVA_A     = 3.0f;
 PARK_AJ float PARK_R_DERIVA_K     = 0.05f;   // grados por mm de recta
 PARK_AJ float PARK_R_DERIVA_MAX   = 8.0f;
@@ -2278,7 +2285,7 @@ PARK_AJ float PARK_R_DY_EXT_MM   = 84.0f;
 PARK_AJ float PARK_R_K_RECTA     = 0.45f;    // recta a ~67 grados: dx/dy medido 0.44-0.45
 PARK_AJ float PARK_R_XS_DEF_MM   = 150.0f;   // si no midio la separacion
 PARK_AJ float PARK_R_X_MIN_MM    = -45.0f;   // seguro: la recta nunca deja x mas atras que esto
-PARK_AJ float PARK_R_X_MIN_TB    = 165.0f;   // X MIN con eco trasero: las buenas 605-615 acaban 70/2 con ToF 161-179
+PARK_AJ float PARK_R_X_MIN_TB    = 165.0f;   // 12-09: 190 no adelanto nada (001957 x -40 igual) y quedo menos hondo (y -151): inclinado el ToF trasero ve la pared, no la madera 1. X MIN con eco trasero: las buenas 605-615 acaban 70/2 con ToF 161-179
 PARK_AJ float PARK_R_X_MIN_TB_PIZQ = 145.0f; // igual con la pared a la izquierda (CW): el T1 acaba 2-4 cm mas adelante (pose x 58-72 vs 0-45 en CCW) y la contravuelta paso a 34-49 mm de la madera 2 (820/821; CCW 61-107)
 float parkRY0 = 140.0f, parkRXs = 150.0f;
 PARK_AJ float PARK_R_RECTA_TB_SEG = 100.0f;   // seguro: la recta corta igual si el ToF trasero baja a esto (472 a 109 pego afuera)
@@ -3731,7 +3738,7 @@ bool parkAtoroDetecta(unsigned long faseMs) {
 // el corte usaba distB_filtrada (EMA, atrasado) contra 2 cm sin ver la inclinación. Ahora: holgura de la
 // esquina de la cola con el ToF crudo, theta (tope PARK_PL_TOF_TH_MAX) y lo que avanza en la latencia.
 const bool  PARK_PL_ATRAS_ESQ   = true;
-const float PARK_PL_ATRAS_LAG_S = 0.15f;
+const float PARK_PL_ATRAS_LAG_S = 0.25f;   // 12-09: 0.15 -> 0.25. La 52 corta a 154-173 mm/s y rueda 42-48 mm (tB 82-89 -> 37-41) en 235505/000403/000625: 0.15 contaba 26
 float parkColaEsqMm(float th) {
   float dB = (tofMm[2] > 0 && tofMm[2] < 300) ? tofMm[2] / 10.0f : distB_filtrada;
   if (dB <= 0.0f) return 1e9f;
@@ -8765,8 +8772,9 @@ void loop() {
               const float sepU = (PARK_R_SEP_BASE_MARGEN > 0.0f && parkRSepBase > 0.0f) ? max(parkRSep, parkRSepBase - PARK_R_SEP_BASE_MARGEN) : parkRSep;
               parkRY0 = constrain(sepU - PARK_R_D_MM, PARK_R_Y0_MIN_MM, PARK_R_Y0_MAX_MM);
               // T1 segun la deriva esperada de la recta; el arco del tramo 1 (radio fijo) escala dx/dy con T1.
-              const float t1Base = PARK_S_T1 - PARK_R_T1_ANT_DEG;
-              const float sB = sinf(t1Base * DEG_TO_RAD), cB = 1.0f - cosf(t1Base * DEG_TO_RAD);
+              const float t1Ref = PARK_S_T1 - PARK_R_T1_ANT_DEG;   // DX/DY_EXT se midieron a este T1 (61)
+              const float t1Base = PARK_R_T1_MAX_DEG;
+              const float sB = sinf(t1Ref * DEG_TO_RAD), cB = 1.0f - cosf(t1Ref * DEG_TO_RAD);
               float dy1 = PARK_R_DY_EXT_MM, dx1 = PARK_R_DX_EXT_MM;
               for (int it = 0; it < 2; it++) {
                 const float lRecta = max(0.0f, parkRY0 - dy1) / PARK_R_RECTA_DY_MM;
@@ -10301,7 +10309,18 @@ void loop() {
             const float rumbo = (direccionIzquierda ? anguloGyro : -anguloGyro) * DEG_TO_RAD;
             altura = (parkRevBase * 10.0f + 68.0f) * cosf(rumbo) - 64.0f * sinf(rumbo);
           }
-          float thObj = constrain(PARK_GEOM_KH * (altura - PARK_GEOM_H_OBJ), -PARK_GEOM_TH_MAX, PARK_GEOM_TH_MAX);
+          // M2 ya dejo el carro a su distancia (fase 45): la reversa sostiene la altura que trae (la 1a del ToF de pared),
+          // no PARK_GEOM_H_OBJ. Con H_OBJ lo torcia +-5..7 grados y lo abria 2-4 cm antes de la maniobra (fake 12-08
+          // 224825-234040: base -> SEP +20, entraba topado). Sin ToF de pared todavia: rumbo 0 (BNO, paralelo al carril).
+          static unsigned long m2HFase = 0; static float m2HRef = NAN;
+          if (m2HFase != parkFaseMs) { m2HFase = parkFaseMs; m2HRef = NAN; }
+          float thObj;
+          if (parkM2ReversaActiva) {
+            if (isnan(m2HRef) && PARK_SCAN_ARRIVAL_COMP && parkRevBase > 0.0f) m2HRef = altura;
+            thObj = isnan(m2HRef) ? 0.0f : constrain(PARK_GEOM_KH * (altura - m2HRef), -PARK_M2_REV_TH_MAX, PARK_M2_REV_TH_MAX);
+          } else {
+            thObj = constrain(PARK_GEOM_KH * (altura - PARK_GEOM_H_OBJ), -PARK_GEOM_TH_MAX, PARK_GEOM_TH_MAX);
+          }
           float ref = direccionIzquierda ? thObj : -thObj;
           float out = -(PARK_KP_ANG * (ref - anguloGyro) - PARK_KD_RATE * gyroRate);
           out = constrain(out, (float)-PARK_SERVO_MAX, (float)PARK_SERVO_MAX);
@@ -10622,7 +10641,7 @@ void loop() {
         float th = -haciaPared * (anguloGyro - parkRumboRef);   // nariz hacia la isla (+)
         if (!parkGSesion && PARK_PL_THLANE && !isnan(parkThCarril())) th = parkThCarril();
         const bool tbOk = tofMm[2] > 0 && millis() - PARK_S_TOFT(2) <= 80UL;
-        const bool tfOk = tofMm[3] > 0 && millis() - PARK_S_TOFT(3) <= 80UL;
+        const bool tfOk = tofMm[3] >= 0 &&   /* 0 = status 0 a 0 mm: tocando (000403/000625 la nariz pego con tF -1 -> 0) */ millis() - PARK_S_TOFT(3) <= 80UL;
         const float tb = tbOk ? (float)tofMm[2] : 1e9f, tf = tfOk ? (float)tofMm[3] : 1e9f;
         if (!parkSMov) {
           // parado: elige sentido y volante del tramo, espera al servo y a que el carro pare
@@ -10691,11 +10710,17 @@ void loop() {
           else if (mm >= PARK_S_REV_MAX_MM + (tbOk ? constrain((tb - PARK_S2_TB_FIN) / PARK_S2_TB_POR_MM, 0.0f, PARK_S2_EXTRA_MAX_MM) : 0.0f)) { fin = true; why = "MM"; }   // orillas567/568: esquina trasera pegada, ruedas patinan 230+ mm hasta TIMEOUT (buenas: ~115)
         } else {
           // acomodo: SOLO theta, ToF real y fresco o tope de mm. Un ToF frontal invalido o lejano = aun no llega.
+          // 12-09 (003301): al arrancar el tramo el encoder marca 140-270 mm/s por el juego del engrane (luego ~80) y el margen v*lag
+          // cortaba FRENTE/ATRAS en el primer ciclo: tramos de 1-4 grados hasta agotarlos. Los primeros PARK_S_ARRANQUE_SIN_LAG_MS sin lag.
+          const bool arrS = millis() - parkFaseMs < (unsigned long)PARK_S_ARRANQUE_SIN_LAG_MS;
+          // y despues el pico sigue (003659: 258-265 mm/s con pwm 38 y 0.6 grados de giro): el margen usa la v topada a PARK_S_V_LAG_MAX.
+          const float vAbsS = fabsf(encVelMmS), vCapS = arrS ? 0.0f : min(vAbsS, PARK_S_V_LAG_MAX);
+          const float vLagS = (encVelMmS > 0.0f) ? vCapS : 0.0f;
           const float lead = (th * rate < 0.0f && millis() - parkFaseMs >= 150UL) ? min(fabsf(rate) * PARK_S_TH_LAG_S, PARK_S_TH_LAG_MAX) : 0.0f;
           if (fabsf(th) <= PARK_S_TOK * 0.5f + lead) { fin = true; why = "TH"; }
-          else if (parkSDir > 0 && tf <= PARK_S_FRENTE_MM + PARK_S_FRENTE_LAG_S * max(encVelMmS, 0.0f)) { fin = true; why = "FRENTE"; }
+          else if (parkSDir > 0 && tf <= PARK_S_FRENTE_MM + PARK_S_FRENTE_LAG_S * vLagS) { fin = true; why = "FRENTE"; }
           else if (parkSDir > 0 && !tfOk && tbOk && tb * cosf(th * DEG_TO_RAD) >= PARK_S_FRENTE_TB_MM) { fin = true; why = "FRENTE tB"; }   // sin ToF frontal: carro 18 en cajon 27
-          else if (parkSDir < 0 && (tb <= PARK_S_ATRAS_MM + PARK_S_ATRAS_K * fabsf(th) || (PARK_S_ATRAS_ESQ && parkColaEsqMm(th) <= PARK_PL_MTOF_MM))) { fin = true; why = "ATRAS"; }
+          else if (parkSDir < 0 && (tb <= PARK_S_ATRAS_MM + PARK_S_ATRAS_K * fabsf(th) || (PARK_S_ATRAS_ESQ && parkColaEsqMm(th) + (vAbsS - vCapS) * PARK_PL_ATRAS_LAG_S <= PARK_PL_MTOF_MM))) { fin = true; why = "ATRAS"; }
           else if (mm >= (parkSDir > 0 ? PARK_S_AVANCE_MAX_MM : PARK_S_REV_MAX_MM)) { fin = true; why = "MM"; }
         }
         if (!fin && millis() - parkFaseMs >= 4000UL) { fin = true; why = "TIMEOUT"; }

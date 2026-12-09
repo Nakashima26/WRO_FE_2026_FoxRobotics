@@ -155,7 +155,10 @@ def main():
             for ln in leer():
                 if ln.startswith("ACK:V2"):
                     k = dict(p.split("=", 1) for p in ln[7:].split(",") if "=" in p)
-                    px, py, yaw = float(k["px"]), float(k["py"]), float(k["yaw"])
+                    try:
+                        px, py, yaw = float(k["px"]), float(k["py"]), float(k["yaw"])
+                    except (KeyError, ValueError):
+                        continue   # ACK cortado/corrupto en el serial
                     if tf is not None:
                         continue
                     if abs(px) > 100 or abs(py) > 100:

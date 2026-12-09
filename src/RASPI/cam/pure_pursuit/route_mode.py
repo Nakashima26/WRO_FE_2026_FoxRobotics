@@ -1919,9 +1919,7 @@ class RouteMode:
         if lap2 or (l1 and getattr(C, "ROUTE_L1_PURSUIT_KAPPA", False)):
             # 12-03 (809): en la vuelta 1 la κ cruda (máximo móvil) dejaba el perfil en el piso 235 en todo el
             # slalom de E (~0.65 m/s); la vuelta 2 con la κ del pure pursuit lo hace a 1.0-1.2 m/s.
-            # ROUTE_L23_PROFILE_LOOKAHEAD_MM: en vueltas 2-3 el ESP sigue con RUTA_LOOKAHEAD_L23_MM (340), no 200
-            la = getattr(C, "ROUTE_L23_PROFILE_LOOKAHEAD_MM", None) if l23 else None
-            kmax = _pursuit_kappa(r, j, float(C.ROUTE_LOOKAHEAD_MM if la is None else la), getattr(C, "ROUTE_L23_LEFT_K_FACTOR", None) if (l23 and float(getattr(self, "_tc_max", 0) or 0) < float(getattr(C, "ROUTE_L23_LEFT_K_TC_MAX", 12))) else None)
+            kmax = _pursuit_kappa(r, j, float(C.ROUTE_LOOKAHEAD_MM), getattr(C, "ROUTE_L23_LEFT_K_FACTOR", None) if (l23 and float(getattr(self, "_tc_max", 0) or 0) < float(getattr(C, "ROUTE_L23_LEFT_K_TC_MAX", 12))) else None)
         else:
             _k = r.kappa[idx]
             _f = getattr(C, "ROUTE_PROFILE_LEFT_K_FACTOR", None)   # kappa + = izquierda
