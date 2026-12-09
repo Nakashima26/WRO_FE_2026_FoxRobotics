@@ -65,8 +65,10 @@ PARK_GAP_MM = 1.5 * _C.ROBOT_LENGTH_MM  # separación nominal que usa la Pi
 # jueces lo pueden mover a lo largo de la recta, pegado a la pared exterior
 # (pasó en el nacional 2026). w0 = cara de atrás de la primera madera.
 PARK_LEN_MM = 2.0 * PARK_BARRIER_THICK_MM + PARK_GAP_MM
-PARK_W_MIN = 1000.0
-PARK_W_MAX = 2000.0 - PARK_LEN_MM     # 1696 con el carro de 176
+# Reglamento: en la orilla el hueco del cajón empieza en la línea de la recta y la
+# madera queda afuera (su grosor no cuenta), así que w0 va de 980 a 1716.
+PARK_W_MIN = 1000.0 - PARK_BARRIER_THICK_MM
+PARK_W_MAX = 2000.0 - PARK_GAP_MM - PARK_BARRIER_THICK_MM   # 1716 con el carro de 176
 
 # Coordenadas de una recta norte, como el programa oficial:
 # (h, w) con h = mm desde el borde exterior y w = mm desde el oeste del tapete.
