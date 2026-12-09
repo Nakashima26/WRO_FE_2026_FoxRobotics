@@ -9,7 +9,7 @@
    `ssh raspi5 'sudo systemctl stop wro-runtime; sleep 4; sudo systemctl start wro-runtime'`
    (nunca `systemctl restart`: traba la cámara).
 
-## 1. La perilla: `PARK_R_X0_MM` (línea ~2235, hoy −18)
+## 1. La perilla: `PARK_R_X0_MM` (búscala con Ctrl+F; hoy −18)
 Dice qué tan adelante se para el carro antes de meterse en reversa.
 - Más grande (−8, 0) = se para más adelante = **más lejos de la madera de atrás**, más cerca de la madera 2 (la de adelante del cajón).
 - Más chico (−28) = al revés.
@@ -32,14 +32,14 @@ Haz 3–5 estacionadas **en cada sentido** y mira:
 No cambies otras constantes del parking: todas se cortan por ToF o por giroscopio, no les afecta el juego.
 
 ## 3. Probar en casa (pared + 2 maderas), igual que en carrera
-1. En el `.ino` (línea ~2169): `PARK_TEST_GUIADO = true`. `PARK_TEST_REVERSA` ya está en `true`. Flashear.
+1. En el `.ino` (Ctrl+F `PARK_TEST_GUIADO`): ponlo en `true`. `PARK_TEST_REVERSA` ya está en `true`. Flashear.
 2. Pared recta de ~2 m. Las 2 maderas perpendiculares a la pared, salen 20 cm, **26.3 cm entre caras de adentro**.
 3. Carro paralelo a la pared, a ~30 cm, unos 50 cm antes de la primera madera. El lado del cajón lo
    detecta solo (el ToF lateral más cercano).
 4. GO. Hace: sigue la pared → madera 1 → hueco → madera 2 → avanza 28 cm y se para → **reversa
    buscando la madera 2, como en carrera** → al verla hace exactamente lo mismo que en carrera.
 5. Aquí la **madera de atrás es la primera que pasa** (madera 1).
-6. Para parecerse a la 1045 (llegó a 33 cm de la pared): `PARK_G_PARED_MM = 330` (línea ~2172). La 1041 iba a 30 (300).
+6. Para parecerse a la 1045 (llegó a 33 cm de la pared): `PARK_G_PARED_MM = 330` (Ctrl+F). La 1041 iba a 30 (300).
 
 Experimento (2–3 intentos de cada uno):
 
