@@ -1982,7 +1982,7 @@ PARK_AJ float        PARK_M2_FWD_LENTO_MM        = 80.0f;   // M2: tambien lento
 PARK_AJ float        PARK_GEOM_W_REV             = 181.0f;  // w del eje al ver la cara de atras de la madera en reversa con el eje a 300 mm de la pared (gemelo, 21 corridas)
 PARK_AJ float        PARK_GEOM_W_REV_KH          = -0.29f;  // mm de w por mm de altura del sonar sobre 300 (cono del ToF)
 PARK_AJ int          PARK_GEOM_TOPE              = 200;     // tope de PWM de la busqueda en reversa
-PARK_AJ float        PARK_GEOM_H_OBJ             = 400.0f;  // altura del eje (mm de la pared) que busca la reversa. 300 -> 400: con 300 la reversa larga (913/914/918/919, 0.7-0.9 m) acercaba el carro 10° hacia la pared y el ToF pasaba a 6-10 cm de la punta de la madera 2 (punta = pared - ~230); 400 se queda en ToF ~330 = ~10 cm
+PARK_AJ float        PARK_GEOM_H_OBJ             = 340.0f;  // 12-08: 400 -> 340 = lo que deja M2 (28 cm): con 400 la reversa lo abria 2-4 cm a -5 grados (fake 224825-225539: base 279-320 -> SEP 309-341, arriba del tope y0). altura del eje (mm de la pared) que busca la reversa. 300 -> 400: con 300 la reversa larga (913/914/918/919, 0.7-0.9 m) acercaba el carro 10° hacia la pared y el ToF pasaba a 6-10 cm de la punta de la madera 2 (punta = pared - ~230); 400 se queda en ToF ~330 = ~10 cm
 PARK_AJ float        PARK_GEOM_KH                = 0.15f;   // grados de nariz a la isla por mm de altura de mas, en reversa
 PARK_AJ float        PARK_GEOM_TH_MAX            = 10.0f;
 PARK_AJ float        PARK_GEOM_WSTOP             = 268.0f;  // w de parada antes del plan (el escaneo directo arranca en ~285 tras el coast); 0 = formula de la reversa en S
