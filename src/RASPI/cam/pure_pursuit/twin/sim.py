@@ -448,6 +448,13 @@ class Sim:
             if not hasattr(obj, name):
                 raise KeyError(f"TWIN_PARAMS: {key} no existe")
             setattr(obj, name, type(getattr(obj, name))(val) if not isinstance(getattr(obj, name), tuple) else tuple(tuple(x) if isinstance(x, list) else x for x in val))
+        esp_loop_ms = os.environ.get("TWIN_ESP_LOOP_MS", "").strip()
+        self.esp_loop_us = None
+        if esp_loop_ms.lower() not in ("", "none"):
+            period_ms = float(esp_loop_ms)
+            if not math.isfinite(period_ms) or period_ms < 0.001:
+                raise ValueError("TWIN_ESP_LOOP_MS debe ser al menos 0.001 ms")
+            self.esp_loop_us = round(period_ms * 1000)
         self.battery = battery
         self.battery_voltage_v = float(os.environ.get("TWIN_VBAT") or 12.0)
         pack_resistance = os.environ.get("TWIN_BATTERY_RESISTANCE_OHM")
@@ -875,6 +882,9 @@ class Sim:
                         deltas.append(rate * dt_ms / 1000 if abs(rate) >= 1.0 else 0.0)
                     bias = fw.calibrate_stationary_yaw(deltas, dt)
                     print(f"[ZUPT] stationary_s=3.00 bias_dps={bias:.4f}", flush=True)
+                if self.esp_loop_us is not None:
+                    # The slow configuration represents the blocking 50 Hz driver.
+                    fw.configure_servo_timing(blocking=self.esp_loop_us >= 20000)
                 fw.push_serial2("READY")
                 fw.setup()
 
@@ -884,6 +894,7 @@ class Sim:
                 unarmed_left = _UNARMED_FRAMES
                 max_us = int(self.max_time_s * 1e6) + fw.now_us
                 loops = 0
+                next_esp_us = fw.now_us
                 loop_e_us = float(os.environ["TWIN_FW_LOOP_E_US"]) if os.environ.get("TWIN_FW_LOOP_E_US") else None
                 loop_base_us = float(self.fw_params.get("loop_overhead_us", 300.0))
                 loop_prev_est = None
@@ -896,11 +907,20 @@ class Sim:
                     if collision_cause:
                         break
                     t_loop_start = time.perf_counter()
-                    if self.battery is not None:
-                        fw.set_param("battery_voltage_v", self.battery.terminal_voltage_v)
-                    fw.loop()
+                    if self.esp_loop_us is None or fw.now_us >= next_esp_us:
+                        if self.battery is not None:
+                            fw.set_param("battery_voltage_v", self.battery.terminal_voltage_v)
+                        if self.esp_loop_us is not None:
+                            next_esp_us = fw.now_us + self.esp_loop_us
+                        fw.loop()
+                        loops += 1
+                    else:
+                        # Run Pi frames during the idle time, without exposing
+                        # future firmware outputs or skipping the next ESP tick.
+                        next_pi_us = math.ceil((t_k + self.pi_period_s) * 1e6)
+                        wake_us = min(next_esp_us, next_pi_us, max_us)
+                        fw.advance(max(1, wake_us - fw.now_us))
                     link.drain_tx()
-                    loops += 1
                     sim_t = _t_s()
                     t_loop_end = time.perf_counter()
 
