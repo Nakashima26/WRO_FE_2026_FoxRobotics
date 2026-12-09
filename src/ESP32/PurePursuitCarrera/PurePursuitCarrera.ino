@@ -2212,6 +2212,11 @@ const int   PARK_R_RECTA_TB_LIBRE  = 180;    // 70/2: eco trasero fresco >= esto
 const float PARK_R_T1_DEG_MM       = 0.34f;  // 70/1 real: grados de yaw por mm a tope (40->80 mm)
 const float PARK_S2_TB_POR_MM      = 0.75f;  // 52/2 real: el ToF trasero baja ~0.75 mm por mm (145->47 en 140)
 const float PARK_S2_TH_POR_MM      = 0.33f;  // 52/2 real: grados por mm (46 en 140)
+// 12-08: la zona de frenado del 52 (parkMandoLibre) solo veia los cortes MM/ATRAS-recto/T2, pero el 52 corta por la
+// esquina (parkColaEsqMm): en 30 parkings (1030-1063) frenaba 1 ciclo antes del corte y cortaba a 174-256 mm/s; despues
+// rodaba 37-68 mm mas y giraba 16-23 grados sin control (ahi la nariz pasa a 0-9 mm de la madera 2 en 11 de 30).
+// true = la zona tambien cuenta la distancia al corte de la esquina: llega al corte a la base (PARK_PL_PWM_REV ~141 mm/s).
+PARK_AJ bool  PARK_S2_ZONA_ESQ       = true;
 int parkMandoLibre(int base, float rem, int dir, int tramo);
 PARK_AJ float PARK_R_T0_RODADA_MM = -10.0f;  // tramo 0 = 139 + 10 mm (antes 139 - 10). 473-488: la reversa contraria arranca 36-47 mm atras y queda a 20-30 grados; las buenas (476/481/486) arrancaron 10-35 mm atras
 PARK_AJ float PARK_R_T1_ANT_DEG = 2.0f;    // tramo 1 (rev a tope hacia la pared) corta a PARK_S_T1 - esto por BNO
@@ -10631,6 +10636,10 @@ void loop() {
             remS = min(min(PARK_S_REV_MAX_MM - fabsf(odomMmF - parkSOd0),
                            (tb - (PARK_S_ATRAS_MM + PARK_S_ATRAS_K * fabsf(th))) / PARK_S2_TB_POR_MM),
                        (th - ((parkGSesion && PARK_G_AUTO == 2) ? PARK_R_T2 : PARK_S_T2)) / PARK_S2_TH_POR_MM);
+          if (remS >= 0.0f && PARK_S2_ZONA_ESQ && PARK_S_ATRAS_ESQ) {   // el corte real del 52 es la esquina (ATRAS por parkColaEsqMm)
+            const float esq = parkColaEsqMm(th);
+            if (esq < 1e8f) remS = min(remS, max(0.0f, esq - PARK_PL_MTOF_MM) / PARK_S2_TB_POR_MM);
+          }
           setMotor(min(parkMandoLibre(baseS, remS, parkSDir, parkFase * 16 + parkSLeg) + extra, 255));
           parkArranquePwm = 0; parkPisoMov = 0;
         }
