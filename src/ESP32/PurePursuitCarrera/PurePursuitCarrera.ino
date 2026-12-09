@@ -2255,7 +2255,10 @@ PARK_AJ float PARK_R_T1_MIN_DEG   = 40.0f;
 // (angulo al iniciarla) - 0.34*mm. La recta se tuerce mas entre mas larga (55 mm -> +4.6..6.3, 90-138 -> +7.3..7.9):
 // 503-505 (recta 90-138) llegaban a 68 grados y quedaban a 14-18 (acomodo termina pegado enfrente); 501/502 a 66 -> 9-12.
 // El tramo 1 corta en TH0_OBJ - deriva esperada de la recta (deriva = A + K*mm, tope MAX).
-PARK_AJ float PARK_R_TH0_OBJ_DEG  = 66.0f;
+// 12-09: 66 -> 72 y T1 hasta 66. CW de competencia (972-999) acababa la recta en y 205-245 y la contravuelta llegaba a 15-28 grados;
+// CCW (983/992/995 y casa) en y 150-220 y llegaba a la madera 1 a 40-55 (rueda trasera, luego nariz). Mas inclinado = mas hondo con menos x.
+PARK_AJ float PARK_R_TH0_OBJ_DEG  = 72.0f;
+PARK_AJ float PARK_R_T1_MAX_DEG   = 66.0f;   // tope del T1 del replay (era PARK_S_T1 - PARK_R_T1_ANT_DEG = 61)
 PARK_AJ float PARK_R_DERIVA_A     = 3.0f;
 PARK_AJ float PARK_R_DERIVA_K     = 0.05f;   // grados por mm de recta
 PARK_AJ float PARK_R_DERIVA_MAX   = 8.0f;
@@ -2280,7 +2283,7 @@ PARK_AJ float PARK_R_DY_EXT_MM   = 84.0f;
 PARK_AJ float PARK_R_K_RECTA     = 0.45f;    // recta a ~67 grados: dx/dy medido 0.44-0.45
 PARK_AJ float PARK_R_XS_DEF_MM   = 150.0f;   // si no midio la separacion
 PARK_AJ float PARK_R_X_MIN_MM    = -45.0f;   // seguro: la recta nunca deja x mas atras que esto
-PARK_AJ float PARK_R_X_MIN_TB    = 190.0f;   // 12-09: 165 -> 190. CCW 983-1085 y casa: X MIN con tB 160-165 dejaba pose x -40..-71 (objetivo -18) y la contravuelta llegaba a la madera 1 a 40-55 grados (rueda trasera). X MIN con eco trasero: las buenas 605-615 acaban 70/2 con ToF 161-179
+PARK_AJ float PARK_R_X_MIN_TB    = 165.0f;   // 12-09: 190 no adelanto nada (001957 x -40 igual) y quedo menos hondo (y -151): inclinado el ToF trasero ve la pared, no la madera 1. X MIN con eco trasero: las buenas 605-615 acaban 70/2 con ToF 161-179
 PARK_AJ float PARK_R_X_MIN_TB_PIZQ = 145.0f; // igual con la pared a la izquierda (CW): el T1 acaba 2-4 cm mas adelante (pose x 58-72 vs 0-45 en CCW) y la contravuelta paso a 34-49 mm de la madera 2 (820/821; CCW 61-107)
 float parkRY0 = 140.0f, parkRXs = 150.0f;
 PARK_AJ float PARK_R_RECTA_TB_SEG = 100.0f;   // seguro: la recta corta igual si el ToF trasero baja a esto (472 a 109 pego afuera)
@@ -8767,8 +8770,9 @@ void loop() {
               const float sepU = (PARK_R_SEP_BASE_MARGEN > 0.0f && parkRSepBase > 0.0f) ? max(parkRSep, parkRSepBase - PARK_R_SEP_BASE_MARGEN) : parkRSep;
               parkRY0 = constrain(sepU - PARK_R_D_MM, PARK_R_Y0_MIN_MM, PARK_R_Y0_MAX_MM);
               // T1 segun la deriva esperada de la recta; el arco del tramo 1 (radio fijo) escala dx/dy con T1.
-              const float t1Base = PARK_S_T1 - PARK_R_T1_ANT_DEG;
-              const float sB = sinf(t1Base * DEG_TO_RAD), cB = 1.0f - cosf(t1Base * DEG_TO_RAD);
+              const float t1Ref = PARK_S_T1 - PARK_R_T1_ANT_DEG;   // DX/DY_EXT se midieron a este T1 (61)
+              const float t1Base = PARK_R_T1_MAX_DEG;
+              const float sB = sinf(t1Ref * DEG_TO_RAD), cB = 1.0f - cosf(t1Ref * DEG_TO_RAD);
               float dy1 = PARK_R_DY_EXT_MM, dx1 = PARK_R_DX_EXT_MM;
               for (int it = 0; it < 2; it++) {
                 const float lRecta = max(0.0f, parkRY0 - dy1) / PARK_R_RECTA_DY_MM;
