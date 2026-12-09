@@ -2177,6 +2177,9 @@ const bool    PARK_TEST_GUIADO = false;
 // PARK_TEST_FINAL (12-08): parking de carrera sin pista. Al GO arranca como recien salido de la esquina 12 (U pendiente);
 // la Pi falsa (pure_pursuit/fake_final.py) le da la ruta de la ultima recta, la pose y el pka. Con PARK_TEST_GUIADO = false.
 const bool    PARK_TEST_FINAL = false;
+#ifndef FOX_GIT
+#define FOX_GIT "nogit"
+#endif
 // PARK_TEST_REVERSA (12-08): con PARK_TEST_GUIADO = true la prueba copia la carrera: pasa la madera 2 hacia adelante,
 // se para, la busca EN REVERSA (fase 63, mismo criterio que la fase 42: 2 lecturas <= pared - PARK_G_BAJADA_MM a
 // PARK_GEOM_BUSCA_PWM) y arranca el replay 70 como la carrera (cara de afuera, PARK_G_REV_EDGE_MM). Asi entran el
@@ -3779,6 +3782,8 @@ bool parkFinTramo(float mm, unsigned long ms) {
 // ── Log del parking hacia la Pi (Serial2): sale en el "esp" del _tele.jsonl ─────────────────────────
 // PL  cada PARK_PLOG_MS durante las fases 60/61/70/50-59:
 //     PL,ms,fase,tramo,srv,dir,pwm,od(mm*10),v(mm/s),yaw(deg*100, anguloGyro),ref(deg*100),tL,tR,tB,tF,edadL,edadR,edadB,edadF,perdidos,pared(mm),integral(servo*10)
+//     ... 22-28 acel. BNO; 29-32 (12-09): tF crudo (mm, cualquier status), status del tF, esquina de la cola y de la nariz SIN lag
+//     (mm a la madera por geometria = parkColaEsqMm/parkNarizEsqMm + v*lag; 9999 / -1 = sin lectura)
 // PEV en cada evento (madera, corte de tramo, fin): PEV,ms,fase,tramo,motivo,od(mm*10),yaw*100,tL,tR,tB,tF,v
 // Solo escribe si cabe en el buffer de TX (no bloquea el loop); los que no caben cuentan en "perdidos".
 const bool          PARK_PLOG    = true;
@@ -3799,19 +3804,24 @@ void parkPLog() {
   if (!(parkFase == 60 || parkFase == 61 || parkFase == 62 || parkFase == 63 || parkFase == 70 || (parkFase >= 50 && parkFase <= 59))) return;
   if (millis() - parkPLogMs < PARK_PLOG_MS) return;
   parkPLogMs = millis();
-  char b[240];
+  char b[280];
   // columnas 22-28 (12-08): acel. BNO desde el renglon anterior: n paquetes, x media/min/max, y media/min/max (mg)
   const int accN = parkAccN;
   const int axM = accN ? (int)(parkAxSum / accN) : 0, ayM = accN ? (int)(parkAySum / accN) : 0;
   const int axLo = accN ? parkAxMin : 0, axHi = accN ? parkAxMax : 0, ayLo = accN ? parkAyMin : 0, ayHi = accN ? parkAyMax : 0;
   parkAxSum = parkAySum = 0; parkAccN = 0; parkAxMin = parkAyMin = 32767; parkAxMax = parkAyMax = -32768;
-  const int n = snprintf(b, sizeof(b), "PL,%lu,%d,%d,%d,%d,%d,%ld,%d,%ld,%ld,%d,%d,%d,%d,%d,%d,%d,%d,%lu,%d,%d,%d,%d,%d,%d,%d,%d,%d\n",
+  const float thL = anguloGyro - parkRumboRef;
+  const float colaL = parkColaEsqMm(thL), narizL = parkNarizEsqMm(thL);
+  const int cola0 = colaL > 1e8f ? 9999 : (int)lroundf(colaL + fabsf(encVelMmS) * PARK_PL_ATRAS_LAG_S);
+  const int nariz0 = (tofMm[3] <= 0 || tofMm[3] >= 300) ? -1 : (int)lroundf(narizL + max(encVelMmS, 0.0f) * PARK_PL_FRENTE_LAG_S);
+  const int n = snprintf(b, sizeof(b), "PL,%lu,%d,%d,%d,%d,%d,%ld,%d,%ld,%ld,%d,%d,%d,%d,%d,%d,%d,%d,%lu,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n",
     millis(), parkFase, parkPLogTramo(), ultimoServo, motorDirActual, pwmActual,
     lroundf(odomMmF * 10.0f), (int)lroundf(encVelMmS), lroundf(anguloGyro * 100.0f), lroundf(parkRumboRef * 100.0f),
     tofMm[0], tofMm[1], tofMm[2], tofMm[3], parkPLogEdad(0), parkPLogEdad(1), parkPLogEdad(2), parkPLogEdad(3), parkPLogPerd,
-    (int)lroundf(parkGPared), (int)lroundf(parkGI * 10.0f), accN, axM, axLo, axHi, ayM, ayLo, ayHi);
+    (int)lroundf(parkGPared), (int)lroundf(parkGI * 10.0f), accN, axM, axLo, axHi, ayM, ayLo, ayHi,
+    tofRx[3], (int)tofSt[3], cola0, nariz0);
 #if !defined(FOX_SIL)   // el shim SIL del gemelo no tiene Serial2.write/availableForWrite
-  if (n > 0 && Serial2.availableForWrite() > n) Serial2.write((const uint8_t *)b, n); else parkPLogPerd++;
+  if (n > 0 && n < (int)sizeof(b) && Serial2.availableForWrite() > n) Serial2.write((const uint8_t *)b, n); else parkPLogPerd++;
 #endif
 }
 void parkPEv(const char *motivo) {
@@ -6174,6 +6184,8 @@ void enviarPRE() {
   Serial2.print(" enc="); Serial2.print(leerEncoder());   // banco: escala del encoder empujando a mano
 #endif
   // Qué firmware trae el ESP (el dashboard distingue open / obstáculos) y de cuándo es el build.
+  Serial2.print(" git="); Serial2.print(FOX_GIT);              // commit del build (arduino-cli: -DFOX_GIT=...); "nogit" desde el IDE
+  Serial2.print(" pf="); Serial2.print(PARK_TEST_FINAL ? 1 : 0);  // 1 = build de prueba del parking (FINAL), no de carrera
   Serial2.print(" fw=obs bld=");
   { const char* d = __DATE__; Serial2.print(d[0]); Serial2.print(d[1]); Serial2.print(d[2]);
     if (d[4] != ' ') Serial2.print(d[4]); Serial2.print(d[5]); Serial2.print('-');
