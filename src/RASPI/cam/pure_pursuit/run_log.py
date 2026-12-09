@@ -17,6 +17,33 @@ import time
 
 from .telemetry import _jsonable
 
+
+def _git_info() -> dict:
+    """Rama y commit del repo leyendo .git directo (sin subprocess: corre al picar GO). Nunca truena."""
+    try:
+        from pathlib import Path
+        d = next((d / ".git" for d in Path(__file__).resolve().parents if (d / ".git").exists()), None)
+        if d is None:
+            return {}
+        g = d
+        if d.is_file():   # worktree: ".git" = "gitdir: <ruta>"; las refs viven en el commondir
+            g = Path(d.read_text().split("gitdir:", 1)[1].strip())
+        head = (g / "HEAD").read_text().strip()
+        if (g / "commondir").is_file():
+            g = (g / (g / "commondir").read_text().strip()).resolve()
+        if not head.startswith("ref: "):
+            return {"git": head[:8], "branch": "(detached)"}
+        ref = head[5:]
+        f = g / ref
+        sha = f.read_text().strip() if f.is_file() else ""
+        if not sha and (g / "packed-refs").is_file():
+            for ln in (g / "packed-refs").read_text().splitlines():
+                if ln.endswith(" " + ref):
+                    sha = ln.split()[0]
+        return {"git": sha[:8], "branch": ref.replace("refs/heads/", "")}
+    except Exception:
+        return {}
+
 EV_TAGS = ("[ROUTE]", "[PARK", "[INICIO]", "[REC]", "[FIXVOTE]", "[DMAP]", "[CAM]", "[carrera]",
            "[LOCUPD]", "[LOC]", "[TURNDIR]", "[LINEUP]", "[MEMREJ]", "[PROVBLOCK]", "[TELE]", "[GPIO]",
            "[CALIB]", "[INFO]", "[SURPRISE]", "[DMVOTO]", "[DMLINE]", "[DET]")
@@ -124,6 +151,7 @@ class RunLog:
         self._orig = prev.orig if isinstance(prev, _Tee) else prev   # corrida anterior: su Tee queda sin uso
         self._disk = _Disk(self.f, self._orig)
         hdr = {"hdr": 1, "t": round(time.time(), 3)}
+        hdr.update(_git_info())   # 12-09: con que codigo de la Pi corrio (rama + commit)
         hdr.update(header)
         self._disk.put("f", json.dumps(hdr, default=_jsonable) + "\n")
         sys.stdout = _Tee(self._orig, self.ev, self.lock, self._disk)
