@@ -2249,7 +2249,7 @@ float parkRSepBase = -1.0f;
 // Pose por encoder + BNO desde la bajada de la madera 2: x a lo largo (+ adelante), y hacia la isla (+).
 // La reversa recta corta en x <= PARK_R_X0_MM: el corte por ToF trasero (170) dejaba siempre x0 ~ -35..-47 (473-498)
 // y la reversa contraria se quedaba a 20-30 grados; las buenas arrancaron en x0 -10..-26 (476/486).
-PARK_AJ float PARK_R_X0_MM       = -8.0f;    // 12-08: -18 -> -8 (avanza 1 cm mas antes de meterse: 1039/1045 rozaron la madera de atras con la llanta; la esquina de enfrente tenia 3.5-10 cm a la madera 2). x donde debe empezar la reversa contraria (499-502 en -18: termino a 9-17 grados)
+PARK_AJ float PARK_R_X0_MM       = -18.0f;   // 12-08 noche: de vuelta a -18 para probar. Antes: 12-08: -18 -> -8 (avanza 1 cm mas antes de meterse: 1039/1045 rozaron la madera de atras con la llanta; la esquina de enfrente tenia 3.5-10 cm a la madera 2). x donde debe empezar la reversa contraria (499-502 en -18: termino a 9-17 grados)
 // Profundidad: la recta corta en y <= -(sep - PARK_R_D_MM). 499-502 con x0 fijo quedaban siempre en y0 ~ -140 y el hueco final
 // a la pared seguia a la separacion (sep 290 -> tR final 51 y rozo afuera; 329 -> 121, quedo afuera). tR_final ~ sep - |y0| - 80.
 PARK_AJ float PARK_R_D_MM        = 150.0f;   // -> tR final ~70
@@ -2262,7 +2262,7 @@ PARK_AJ float PARK_R_K_RECTA     = 0.45f;    // recta a ~67 grados: dx/dy medido
 PARK_AJ float PARK_R_XS_DEF_MM   = 150.0f;   // si no midio la separacion
 PARK_AJ float PARK_R_X_MIN_MM    = -45.0f;   // seguro: la recta nunca deja x mas atras que esto
 PARK_AJ float PARK_R_X_MIN_TB    = 165.0f;   // X MIN con eco trasero: las buenas 605-615 acaban 70/2 con ToF 161-179
-PARK_AJ float PARK_R_X_MIN_TB_PIZQ = 160.0f; // 12-08: 145 -> 160. Casa CW 1060-1072 quedaba a 5-25 mm de la pared (CCW 48-67, carrera CW 18-69): en el 52 el ToF trasero veia la PARED (130->100 bajando parejo), cortaba ATRAS a 47-57 grados, el 53 salia ciego y la nariz quedaba a 0-15 mm de la madera 2. Antes: igual con la pared a la izquierda (CW): el T1 acaba 2-4 cm mas adelante (pose x 58-72 vs 0-45 en CCW) y la contravuelta paso a 34-49 mm de la madera 2 (820/821; CCW 61-107)
+PARK_AJ float PARK_R_X_MIN_TB_PIZQ = 145.0f; // igual con la pared a la izquierda (CW): el T1 acaba 2-4 cm mas adelante (pose x 58-72 vs 0-45 en CCW) y la contravuelta paso a 34-49 mm de la madera 2 (820/821; CCW 61-107)
 float parkRY0 = 140.0f, parkRXs = 150.0f;
 PARK_AJ float PARK_R_RECTA_TB_SEG = 100.0f;   // seguro: la recta corta igual si el ToF trasero baja a esto (472 a 109 pego afuera)
 float parkPX = 0.0f, parkPY = 0.0f, parkPOd = 0.0f;
