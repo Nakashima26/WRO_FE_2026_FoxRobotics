@@ -125,14 +125,12 @@
  "ROUTE_GHOST_FALLBACK": true,
  "ROUTE_HARD_CLEAR_MM": 55.0,
  "ROUTE_L1_CORNER_SIGN": {
-  "pwm": 150,
+  "pwm": 200,
   "mm": 300.0,
   "radius_mm": 300.0,
   "unk_only": true,
   "planned_clearance_resolved": true,
-  "inner_island": true,
-  "return_pwm": 150,
-  "return_mm": 300.0
+  "inner_island": true
  },
  "ROUTE_L1_A_LAT_MM_S2": 1540.0,
  "ROUTE_L1_PURSUIT_KAPPA": true,
@@ -304,5 +302,7 @@
   "inside_exit_only": true,
   "exit_mm": 500.0
  },
- "ROUTE_CORNER_EXIT_CLEAR_MM": 79.3
+ "ROUTE_CORNER_EXIT_CLEAR_MM": 79.3,
+ "ROUTE_DP_W_VIEW_FAR": 60.0,
+ "ROUTE_DP_VIEW_FAR_ENTRY": true
 }
