@@ -2245,7 +2245,7 @@ const int   PARK_R_PWM_LIBRE       = 120;    // mando en lazo cerrado (vMando RE
 // por PARK_R_T0_QUIETO_MS) y avanza lento y parejo a PARK_R_T0_PWM hasta XS (sin PARK_R_T0_LIBRE).
 PARK_AJ bool  PARK_R_T0_PARADO     = true;
 PARK_AJ float PARK_R_T0_V_PARADO   = 8.0f;    // mm/s
-PARK_AJ int   PARK_R_T0_QUIETO_MS  = 150;
+PARK_AJ int   PARK_R_T0_QUIETO_MS  = 150;     // sugerencia para prueba aparte: 60-80 ms
 PARK_AJ int   PARK_R_T0_PWM        = 85;      // mando en lazo (~90 mm/s recto)
 PARK_AJ bool PARK_R_T0_LIBRE      = true;   // 12-04: tramo 0 (adelante, recto) tambien a PARK_R_PWM_LIBRE con frenado al corte XS (852-903: 135 mm en ~1 s a PARK_G_PWM)
 const int   PARK_R_PWM_LIBRE_T1    = 100;    // 70/1 a tope: 141 mm/s = lo que iba en 605-615 (121-143); a 213 patina con pila llena (618-620)
@@ -3936,6 +3936,7 @@ PARK_AJ float PARK_G_CENTRAR_OFF_MM = 0.0f;    // tF - tB objetivo
 PARK_AJ int   PARK_G_CENTRAR_MIN_MM = 25;      // corta si el ToF del lado al que va baja a esto
 PARK_AJ float PARK_G_CENTRAR_TH_MAX = 5.0f;    // mas chueco no centra (el tramo recto se mete de lado)
 PARK_AJ int   PARK_G_CENTRAR_HOLGURA_MM = 30;  // tF y tB ya con esto: paralelo y dentro basta, no centra (624-632: tB 38-61, tF 86-109, centrar costaba 0.5-0.66 s)
+PARK_AJ float PARK_PAUSA_ADAPT_VMAX_MM_S = 0.0f;  // 0 conserva la pausa fija
 void parkCentrarGuiado(const char *motivo, float th) {
   (void)th;   // el angulo se revisa ya parado, en la fase 62
   if (!PARK_G_CENTRAR) { finalizarPark(motivo); return; }
@@ -10552,7 +10553,16 @@ void loop() {
         escribirServo(centroServo);
         if (parkCentrarDir == 0) {
           motorCoast();
-          if (millis() - parkFaseMs < (unsigned long)PARK_PL_PAUSA_MS || fabsf(encVelMmS) >= 15.0f) break;   // que pare y el volante llegue al centro
+          const unsigned long ahora = millis(), espera = ahora - parkFaseMs;
+          const float velocidad = fabsf(encVelMmS);
+          if (velocidad >= 15.0f) break;   // guardia de velocidad original
+          if (espera < (unsigned long)PARK_PL_PAUSA_MS) {
+            const bool tofNuevo =
+                (tofMm[2] > 0 && ahora - PARK_S_TOFT(2) < espera && ahora - PARK_S_TOFT(2) <= 80UL) ||
+                (tofMm[3] > 0 && ahora - PARK_S_TOFT(3) < espera && ahora - PARK_S_TOFT(3) <= 80UL);
+            if (!(velocidad < PARK_PAUSA_ADAPT_VMAX_MM_S && tofNuevo)) break;
+            parkPEv("CENTRAR pausa adapt");
+          }
           // Angulo ya parado: si se paso (o no llego) mas de TOK, otro tramo del acomodo.
           const float th62 = -(parkParedEsIzquierda ? 1.0f : -1.0f) * (anguloGyro - parkRumboRef);
           if (fabsf(th62) > PARK_S_TOK && parkSLeg < 3 + PARK_S_LEGS && !parkSOmitirTramo(parkSLeg, fabsf(th62))) {
