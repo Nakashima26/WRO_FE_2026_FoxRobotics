@@ -148,6 +148,11 @@ def _prm_for(unknown, tc=0.0):
         prm.rival_corner = 0
     if unknown and float(tc or 0) < 4.0:
         prm.l1_island_mm = float(getattr(C, "ROUTE_L1_ISLAND_MM", 0.0) or 0.0)   # solo vuelta 1: en la 2 empujaba hacia S/T1 verde (banco isla350 4/66)
+    if not unknown or (bool(getattr(C, "ROUTE_SUAVIZA_L1", False)) and float(tc or 0) >= 1.0):
+        prm.suaviza_mm = float(getattr(C, "ROUTE_SUAVIZA_MM", 0.0) or 0.0)
+        prm.suaviza_fija = bool(getattr(C, "ROUTE_SUAVIZA_FIJA", False))
+        prm.suaviza_extra = float(getattr(C, "ROUTE_SUAVIZA_EXTRA_MM", 0.0) or 0.0)
+        prm.suaviza_pp_mm = float(getattr(C, "ROUTE_SUAVIZA_PP_MM", 0.0) or 0.0)
     if not unknown:
         prm.soft_clear_mm = float(getattr(C, "ROUTE_FULL_SOFT_CLEAR_MM", 100.0))
         for k in ("w_kappa", "w_clear"):   # mapa completo: ROUTE_FULL_W_KAPPA / ROUTE_FULL_W_CLEAR pisan el peso

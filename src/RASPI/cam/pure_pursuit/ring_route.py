@@ -92,6 +92,12 @@ class RouteParams:
     corner_exit_inside_extra_mm: float = 0.0  # reserva adicional si se pasa hacia la isla
     sign_extra_mm: float = 0.0      # holgura extra solo blanda (castigo) contra señales; la dura sigue en hard_clear_mm
     l1_island_mm: float = 0.0       # vuelta 1 (hay asientos sin ver): castigo blando en las rectas a d < esto de la isla; 0 = apagado
+    suaviza_pp_mm: float = 0.0     # >0: valida la suavizada simulando el seguidor con este lookahead
+    suaviza_pp_tol_mm: float = 15.0
+    suaviza_pp_zona_mm: float = 600.0
+    suaviza_extra: float = 0.0     # con suaviza_fija: donde la DP pasa a menos de suaviza_mm, exigir esto de más
+    suaviza_fija: bool = False     # holgura exigida fija desde la ruta de la DP (sin trinquete entre iteraciones)
+    suaviza_mm: float = 0.0         # >0: después de la DP, línea de curvatura mínima con esta holgura (o la que ya tenía la DP)
     w_l1_island: float = 20.0       # por estación · ((l1_island_mm - d) / 100 mm)²
     # Esquivable (vuelta 1): con un asiento sin ver entre dodge_from y dodge_to mm adelante (eje trasero, marco de su
     # recta), castigo por estación · (peor desplazamiento lateral a cualquiera de los dos lados de paso − dodge_ok)/100.
@@ -822,6 +828,10 @@ def _solve(direction, seats, parking, prm, start_section, laps, unknown, anchor,
     d_lap = D[mid].astype(float)
     xy = O + d_lap[:, None] * V
     route = _resample(xy, prm.step_mm, direction)
+    if prm.suaviza_mm > 0.0 and feasible and hug is None and not extra:
+        s = _suaviza(xy, direction, parking, park_w, pillars, unknown, prm, lock, anchor, O, V, D, side_rules)
+        if s is not None:
+            route, d_lap = s
     route.report = check(route, pillars, parking, park_w)
     route.report["feasible"] = bool(feasible)
     route.report["continuidad"] = "lock" if lock else ("ancla" if anchor is not None else "libre")
@@ -833,6 +843,145 @@ def _solve(direction, seats, parking, prm, start_section, laps, unknown, anchor,
     route.station_V = V
     route.feasible = bool(feasible)
     return route
+
+
+def _pp_min_dist(Q, look_mm, pts, ds=25.0, k_max=1.0 / 180.0):
+    """Distancia mínima de cada punto `pts` a la trayectoria de un pure pursuit (lookahead `look_mm`) sobre el lazo Q."""
+    c = np.vstack([Q, Q[:1]])
+    s = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(c, axis=0).T))])
+    n = max(int(s[-1] / 10.0), 8)
+    q = np.arange(n) * s[-1] / n
+    R = np.stack((np.interp(q, s, c[:, 0]), np.interp(q, s, c[:, 1])), axis=1)   # lazo cada ~10 mm
+    step = s[-1] / n
+    la = int(round(look_mm / step))
+    p = R[0].astype(float).copy()
+    th = math.atan2(R[1, 1] - R[0, 1], R[1, 0] - R[0, 0])
+    u = 0
+    traj = []
+    w = np.arange(-5, int(3 * ds / step) + 6)
+    for _ in range(int((s[-1] + 1000.0) / ds)):
+        cand = (u + w) % n
+        u = int(cand[int(np.argmin(np.hypot(R[cand, 0] - p[0], R[cand, 1] - p[1])))])
+        g = R[(u + la) % n] - p
+        lat = -math.sin(th) * g[0] + math.cos(th) * g[1]
+        k = max(-k_max, min(k_max, 2.0 * lat / max(float(g @ g), 1.0)))
+        th += k * ds
+        p = p + ds * np.array((math.cos(th), math.sin(th)))
+        traj.append(p)
+    T = np.asarray(traj)
+    return np.hypot(pts[:, None, 0] - T[None, :, 0], pts[:, None, 1] - T[None, :, 1]).min(1)
+
+
+def _suaviza(xy, direction, parking, park_w, pillars, unknown, prm, lock, anchor, O, V, D, side_rules):
+    """Línea de curvatura mínima alrededor de la ruta de la DP, por el mismo lado de cada señal.
+
+    Junto a la esquina de la isla las estaciones quedan a ~27 mm y d salta de 20 en 20: la DP solo puede dar el
+    arco concéntrico (R ~180) aunque haya pasillo para abrirlo. None si el resultado rompe una regla de lado.
+    """
+    h, tol = 60.0, 50.0
+    obst = [(px, py) for px, py, _c in pillars] + [section_to_world(s, *SEATS[q]) for s, q in (unknown or ()) if q in SEATS]
+    signs = np.array(obst).reshape(-1, 2)
+    r_sign = SIGN_MM / 2.0 * math.sqrt(2.0)
+    bar = np.array([(a, b) for box in (_barrier_corners(parking, *(() if park_w is None else (park_w,))) if parking is not None else ())
+                    for a in np.linspace(min(q[0] for q in box), max(q[0] for q in box), 3)
+                    for b in np.linspace(min(q[1] for q in box), max(q[1] for q in box), 9)]).reshape(-1, 2)
+    fixed = [xy[int(k) % len(xy)] for k in (lock or {})]
+    if anchor is not None:
+        ka = int(np.argmin(np.hypot(xy[:, 0] - anchor[0], xy[:, 1] - anchor[1])))
+        fixed += [xy[(ka + j) % len(xy)] for j in range(-1, 4)]
+    fixed = np.array(fixed).reshape(-1, 2)
+
+    def uniform(p):
+        c = np.vstack([p, p[:1]])
+        s = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(c, axis=0).T))])
+        q = np.arange(m) * s[-1] / m
+        return np.stack((np.interp(q, s, c[:, 0]), np.interp(q, s, c[:, 1])), axis=1)
+
+    r0 = _resample(xy, prm.step_mm, direction)
+    m = max(int(round(r0.length_mm / h)), 40)
+    fixed0, extra_fx, frz = fixed, np.empty((0, 2)), None
+    xy_dp = np.stack((r0.x, r0.y), axis=1)
+    for _try in range(4 if prm.suaviza_pp_mm > 0.0 else 1):
+        fixed = np.vstack((fixed0, extra_fx)).reshape(-1, 2)
+        P = uniform(np.stack((r0.x, r0.y), axis=1))
+        off = np.arange(-tol, tol + 1.0, 10.0)
+        z = len(off) // 2
+        I = np.eye(m)
+        D2 = np.roll(I, -1, 0) - 2.0 * I + np.roll(I, 1, 0)
+        c_req = None
+        for _ in range(6):
+            T = np.roll(P, -1, 0) - np.roll(P, 1, 0)
+            T /= np.maximum(np.linalg.norm(T, axis=1, keepdims=True), 1e-9)
+            N = np.stack((T[:, 1], -T[:, 0]), axis=1)
+            hd = np.repeat(np.arctan2(T[:, 0], T[:, 1])[:, None], len(off), axis=1)
+            X, Y = P[:, None, 0] + off * N[:, None, 0], P[:, None, 1] + off * N[:, None, 1]
+            c = _static_clearance(X, Y, hd, None)
+            if len(signs):
+                c = np.minimum(c, _rect_dist_pose(signs[:, 0], signs[:, 1], X, Y, hd).min(-1) - r_sign + 10.0)
+            if len(bar):
+                c = np.minimum(c, _rect_dist_pose(bar[:, 0], bar[:, 1], X, Y, hd).min(-1))
+            if prm.suaviza_fija:
+                # Antes cada iteración tomaba la holgura de la ruta YA movida como mínimo: perdía unos mm por vuelta
+                # (rumbo de huella viejo, remuestreo) y en 6 iteraciones la señal pasaba de 58 a 28-33 mm (sf_s130).
+                if c_req is None:
+                    c_req = np.minimum(c[:, z] + prm.suaviza_extra, prm.suaviza_mm)
+                ok = c >= c_req[:, None] - 0.01
+                bad = ~ok[:, z]
+                if bad.any():
+                    # ya por debajo: ir al desplazamiento con más holgura de la fila y fijarlo ahí
+                    jb = np.argmax(c[bad], axis=1)
+                    ok[bad] = False
+                    ok[np.flatnonzero(bad), jb] = True
+            else:
+                ok = c >= np.minimum(c[:, z], prm.suaviza_mm)[:, None] - 0.01
+            hi = off[z + np.cumprod(ok[:, z:], axis=1).sum(axis=1) - 1]
+            lo = off[z - np.cumprod(ok[:, z::-1], axis=1).sum(axis=1) + 1]
+            if prm.suaviza_fija and bad.any():
+                lo[bad] = hi[bad] = off[jb]
+            if len(fixed):
+                f = np.hypot(P[:, None, 0] - fixed[None, :, 0], P[:, None, 1] - fixed[None, :, 1]).min(1) < h
+                lo[f] = hi[f] = 0.0
+            A = np.vstack((D2 * N[:, 0], D2 * N[:, 1]))
+            H = A.T @ A + 1e-4 * I
+            g = -A.T @ np.concatenate((D2 @ P[:, 0], D2 @ P[:, 1]))
+            a, act = np.zeros(m), np.zeros(m, dtype=bool)
+            for _k in range(25):
+                fr = ~act
+                if not fr.any():
+                    break
+                a[fr] = np.linalg.solve(H[np.ix_(fr, fr)], g[fr] - H[np.ix_(fr, act)] @ a[act])
+                out = fr & ((a > hi) | (a < lo))
+                a = np.clip(a, lo, hi)
+                if not out.any():
+                    break
+                act |= out
+            P = uniform(P + a[:, None] * N)
+        if prm.suaviza_pp_mm <= 0.0 or not len(signs):
+            break
+        # El seguidor del ESP (pure pursuit) recorta por dentro: la suavizada que gira antes en diagonal lo
+        # metía en la señal de después de la esquina (gemelo sv: ac1 N/T3, ac3 N/T2, ac6 S/X2). Donde la
+        # trayectoria simulada pasa más cerca de una señal que la de la DP, esa zona se queda como la DP.
+        d_s = _pp_min_dist(P, prm.suaviza_pp_mm, signs)
+        d_d = _pp_min_dist(xy_dp, prm.suaviza_pp_mm, signs)
+        bad = np.flatnonzero(d_s < d_d - prm.suaviza_pp_tol_mm)
+        if not len(bad):
+            break
+        near = np.hypot(xy_dp[:, None, 0] - signs[None, bad, 0], xy_dp[:, None, 1] - signs[None, bad, 1]).min(1) < prm.suaviza_pp_zona_mm
+        frz_new = near if frz is None else (frz | near)
+        if frz is not None and (frz_new == frz).all():
+            break
+        frz = frz_new
+        extra_fx = xy_dp[frz]
+    route = _resample(P, prm.step_mm, direction)
+    dx, dy = route.x[None, :] - O[:, None, 0], route.y[None, :] - O[:, None, 1]
+    d = dx * V[:, None, 0] + dy * V[:, None, 1]
+    perp = np.abs(dx * V[:, None, 1] - dy * V[:, None, 0]) + np.where((d < 0.0) | (d > 1000.0 * math.sqrt(2.0)), 1e9, 0.0)
+    i = perp.argmin(axis=1)
+    d = d[np.arange(len(O)), i]
+    for st, mask in side_rules:
+        if not mask[int(np.argmin(np.abs(D - d[st])))]:
+            return None
+    return route, d
 
 
 def station_of(route: Route, x: float, y: float) -> int:
