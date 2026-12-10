@@ -1580,7 +1580,7 @@ ROUTE_PROV_RULES = False
 ROUTE_HALF_SEEN = True
 SALIDA_UN_ASIENTO = False  # salida_cajon: un solo bin por lado en la ventana (orillas513)
 ROUTE_REPLAN_STALE_MAP = False  # reintento con asientos congelados contradictorios y tope al interrumpir una carga estrecha
-ROUTE_REPLAN_V2 = False   # True: un replan al llegar a tc 4 aunque el mapa ya esté completo (ancla nueva para V2-3)
+ROUTE_REPLAN_V2 = True   # True: un replan al llegar a tc 4 aunque el mapa ya esté completo (ancla nueva para V2-3)
 ROUTE_SKIP_UNKNOWN_SHRINK = True  # no recalcula si lo único nuevo es un asiento desconocido visto vacío (738/739: mismas señales, plan nuevo)
 ROUTE_CONF_GHOST_TC = 4   # vuelta 1 (tc < esto): la señal confirmada también esquiva la otra fila de su columna si la mediana lateral cae a <= ROUTE_CONF_GHOST_TOL_MM; None = apagado
 ROUTE_CONF_GHOST_TOL_MM = 150.0
