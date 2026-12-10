@@ -347,7 +347,7 @@ const float RUTA_LOOK_MAX_MM       = 450.0f;
 const float RUTA_LOOK_R_K          = 1.2f;    // L <= k x R_min adelante
 const float RUTA_LOOK_CURV_WIN_MM  = 400.0f;
 const float RUTA_LOOK_CURV_BACK_MM = 0.0f;   // >0: incluye curvatura detrás de la proyección en V2-3
-const float RUTA_EXIT_HOLD_MM      = 0.0f;   // >0: conserva L corto tras una curva cerrada en V2-3
+const float RUTA_EXIT_HOLD_MM      = 600.0f;   // >0: conserva L corto tras una curva cerrada en V2-3
 // Amortiguamiento de giro (2026-11-25, orillas263-265: rumbo rebota ~0.75 s en rectas, roza pared al salir de la esquina).
 // Pure pursuit solo mira la posición: si el carro ya gira más de lo que pide la ruta, sigue metiendo volante hasta que el
 // error cambia de signo. Aquí: rueda -= K x (rueda equivalente al giro MEDIDO por el gyro - rueda que pide la curvatura de
