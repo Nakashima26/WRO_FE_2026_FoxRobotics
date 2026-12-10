@@ -77,7 +77,7 @@ class SteeringParams:
     deadband_deg: float = 0.5   # zona muerta electrónica del servo; el juego mecánico va en backlash_deg
     # Juego mecánico servo->ruedas (unidades de servo a cada lado): las llantas se quedan
     # atrás del cuerno del servo hasta que el juego se cierra (histéresis).
-    backlash_deg: float = 1.5
+    backlash_deg: float = float(os.environ.get("TWIN_BACKLASH_DEG") or 1.5)
     # TWIN_REV_BACKLASH_DEG: juego (unidades de servo) en reversa/coast; la 70/2 real sigue girando 0.05 °/mm (antihorario,
     # servo nuevo) / 0.025 (horario) tras el tope con el volante al centro, el twin 0.016/0.028 (1.5 de juego).
     backlash_rev_deg: float = float(os.environ.get("TWIN_REV_BACKLASH_DEG") or 1.5)
