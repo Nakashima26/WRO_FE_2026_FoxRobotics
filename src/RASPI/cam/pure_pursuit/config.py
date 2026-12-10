@@ -1558,6 +1558,7 @@ ROUTE_L1_PURSUIT_KAPPA = False   # vuelta 1: el perfil mide la curva con la κ d
 ROUTE_CORR_EXCESS_DEG = None
 ROUTE_CORR_PWM = 150
 ROUTE_CORR_HOLD_S = 0.6
+ROUTE_CORR_CTE_MIN_MM = None  # opt-in: el tope de corrección solo si |cte| > esto
 ROUTE_CORR_ROUTE_MAX_DEG = None  # solo donde la ruta va casi recta (|rueda de la ruta| <= esto)
 ROUTE_TF_RAMP_MM_S = None   # correcciones de pose al ESP en rampa (mm/s); None = de golpe (orillas750-757 recta N vuelta 3)
 ROUTE_TF_RAMP_DEG_S = 10.0
@@ -1692,6 +1693,7 @@ ROUTE_PROFILE_ISLAND_NEAR_MM = 150.0
 ROUTE_ISLAND_TOF_CM = 12.0
 ROUTE_ISLAND_TOF_NEAR_CM = 8.0
 ROUTE_ISLAND_TOF_PWM = 130
+ROUTE_ISLAND_TOF_PLAN_MARGIN_MM = None  # opt-in: sin cap si 10*dL >= holgura planeada a la isla - margen (topes 12-09)
 # Igual para la pared EXTERIOR (CW->dL, CCW->dR): None = apagado. 18 = WALL_PANIC_CM del ESP.
 ROUTE_WALL_TOF_CM = None
 ROUTE_WALL_TOF_NEAR_CM = 10.0

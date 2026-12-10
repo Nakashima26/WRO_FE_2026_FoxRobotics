@@ -1572,6 +1572,10 @@ class RouteMode:
         tof_cm = getattr(C, "ROUTE_ISLAND_TOF_CM", None)
         if tof_cm is not None and ack and dm.direction in ("CCW", "CW"):
             d_int = _ack_num(ack, "dL" if dm.direction == "CCW" else "dR")
+            plan_m = getattr(C, "ROUTE_ISLAND_TOF_PLAN_MARGIN_MM", None)
+            if (plan_m is not None and d_int is not None and self.follower is not None
+                    and 10.0 * d_int >= self._plan_island_gap() - float(plan_m)):
+                d_int = None   # el ToF ve lo que la ruta ya planeó: el cap solo vale si el carro está más cerca que el plan
             if d_int is not None and 0.0 < d_int < float(tof_cm):
                 near = float(getattr(C, "ROUTE_ISLAND_TOF_NEAR_CM", 10.0))
                 lo = int(getattr(C, "ROUTE_ISLAND_TOF_PWM", 120))
@@ -1768,6 +1772,19 @@ class RouteMode:
         reserve = 40.0
         available = max(0.0, min((clearance - reserve) / abs(cte), 1.0))
         return urgent_pwm + int(available * (grip_pwm - urgent_pwm))
+
+    def _plan_island_gap(self) -> float:
+        """Holgura de la huella a la isla sobre la ruta planeada (sin cte), horizonte ROUTE_CTE_HORIZON_MM."""
+        r = self.follower.route
+        n = len(r.kappa)
+        i = max(self.follower.i, 0)
+        m = int(float(getattr(C, "ROUTE_CTE_HORIZON_MM", 600.0)) / (r.length_mm / n)) + 1
+        j = (i + np.arange(m)) % n
+        ih = float(INNER_HALF_MM)
+        g = 1e9
+        for cx, cy in RR._corners_pose(r.x[j], r.y[j], np.radians(r.heading_deg[j])):
+            g = min(g, float(np.hypot(np.maximum(np.abs(cx) - ih, 0.0), np.maximum(np.abs(cy) - ih, 0.0)).min()))
+        return g
 
     def _offset_body(self, conf, *, empty=None) -> tuple[float, float, float]:
         """Holgura de la huella (pared, lata confirmada, isla), corrida el cte y sobre la ruta."""
@@ -3288,6 +3305,9 @@ class RouteMode:
         rmax = getattr(C, "ROUTE_CORR_ROUTE_MAX_DEG", None)
         if rmax is not None and abs(w_route) > float(rmax):
             e = 0.0   # en curva la rueda del PP se adelanta a la curvatura: no es corrección (780-782: ~100 topes por run)
+        cmin = getattr(C, "ROUTE_CORR_CTE_MIN_MM", None)
+        if cmin is not None and abs(float(self.follower.cte)) <= float(cmin):
+            e = 0.0   # rueda fuerte con cte chico = retardo de dirección, no desvío (RVSRC 1111-1121)
         now = time.monotonic()
         on = getattr(self, "_corr_on", None)
         if e > float(exc):
