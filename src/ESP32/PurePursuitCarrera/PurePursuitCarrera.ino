@@ -346,6 +346,8 @@ const float RUTA_LOOK_T_S          = 0.30f;   // s de anticipación a la velocid
 const float RUTA_LOOK_MAX_MM       = 450.0f;
 const float RUTA_LOOK_R_K          = 1.2f;    // L <= k x R_min adelante
 const float RUTA_LOOK_CURV_WIN_MM  = 400.0f;
+const float RUTA_LOOK_CURV_BACK_MM = 0.0f;   // >0: incluye curvatura detrás de la proyección en V2-3
+const float RUTA_EXIT_HOLD_MM      = 0.0f;   // >0: conserva L corto tras una curva cerrada en V2-3
 // Amortiguamiento de giro (2026-11-25, orillas263-265: rumbo rebota ~0.75 s en rectas, roza pared al salir de la esquina).
 // Pure pursuit solo mira la posición: si el carro ya gira más de lo que pide la ruta, sigue metiendo volante hasta que el
 // error cambia de signo. Aquí: rueda -= K x (rueda equivalente al giro MEDIDO por el gyro - rueda que pide la curvatura de
@@ -5848,23 +5850,45 @@ static void rutaAnclaParedSalida(float &x, float &y, float h) {
 }
 #endif
 
-// Lookahead adaptativo (RUTA_LOOK_ADAPT): largo a velocidad planeada alta, acotado por la curva más cerrada de adelante.
+// Cambio de rumbo entre dos segmentos separados dos pasos de ruta.
+static float rutaCurvatura(int a) {
+  const int b = (a + 1) % rutaN, c = (a + 2) % rutaN, d = (a + 3) % rutaN;
+  const float h1 = atan2f(rutaX[b] - rutaX[a], rutaY[b] - rutaY[a]);
+  const float h2 = atan2f(rutaX[d] - rutaX[c], rutaY[d] - rutaY[c]);
+  return fabsf(remainderf(h2 - h1, 2.0f * PI)) / (2.0f * rutaPaso);
+}
+
+// Lookahead adaptativo (RUTA_LOOK_ADAPT): largo a velocidad planeada alta, acotado por la curva más cerrada.
 float rutaLookAdapt(float base) {
   float v = (rutaVel >= 0) ? vMando((float)rutaVel, 1) : fabsf(encVelMmS);
   if (LAZO_V_MAX_L1 > 0.0f && turnsCompleted < 4) v = min(v, LAZO_V_MAX_L1);
   float L = constrain(RUTA_LOOK_T_S * v, base, RUTA_LOOK_MAX_MM);
-  // Curvatura: cambio de rumbo entre segmentos separados 2 pasos, en la ventana de adelante.
-  int n = (int)(RUTA_LOOK_CURV_WIN_MM / rutaPaso + 0.5f);
+  const bool v23 = turnsCompleted >= 4 && turnsCompleted < TURNS_PER_RACE;
+  const int n = (int)(RUTA_LOOK_CURV_WIN_MM / rutaPaso + 0.5f);
   float kMax = 0.0f;
-  for (int o = 0; o + 3 <= n && rutaN > 4; o++) {
-    int a = (rutaI + o) % rutaN, b = (a + 1) % rutaN, c = (a + 2) % rutaN, d = (a + 3) % rutaN;
-    float h1 = atan2f(rutaX[b] - rutaX[a], rutaY[b] - rutaY[a]);
-    float h2 = atan2f(rutaX[d] - rutaX[c], rutaY[d] - rutaY[c]);
-    float dh = fabsf(remainderf(h2 - h1, 2.0f * PI));
-    float k = dh / (2.0f * rutaPaso);
-    if (k > kMax) kMax = k;
+  if (rutaN > 4) {
+    int back = 0;
+    if (v23 && RUTA_LOOK_CURV_BACK_MM > 0.0f)
+      back = min(rutaN - 3, (int)(RUTA_LOOK_CURV_BACK_MM / rutaPaso + 0.5f));
+    for (int o = -back; o + 3 <= n; o++)
+      kMax = max(kMax, rutaCurvatura((rutaI + o + rutaN) % rutaN));
   }
   if (kMax > 1e-5f) L = min(L, max(base, RUTA_LOOK_R_K / kMax));
+
+  if (v23 && RUTA_EXIT_HOLD_MM > 0.0f && rutaN > 4) {
+    constexpr float kCerrada = 1.0f / 600.0f;
+    constexpr float rampaMm = 150.0f;
+    // Busca la muestra cerrada más reciente en la ruta activa, incluso tras un replan.
+    // Su centro está a medio paso detrás de rutaI para la primera muestra.
+    for (int pasos = 2; pasos < rutaN && (pasos - 1.5f) * rutaPaso < RUTA_EXIT_HOLD_MM + rampaMm; pasos++) {
+      if (rutaCurvatura((rutaI - pasos + rutaN) % rutaN) <= kCerrada) continue;
+      const float desdeCurva = (pasos - 1.5f) * rutaPaso;
+      const float f = constrain((desdeCurva - RUTA_EXIT_HOLD_MM) / rampaMm, 0.0f, 1.0f);
+      const float corto = min(L, RUTA_LOOKAHEAD_MM);
+      L = corto + f * (L - corto);
+      break;
+    }
+  }
   return L;
 }
 
