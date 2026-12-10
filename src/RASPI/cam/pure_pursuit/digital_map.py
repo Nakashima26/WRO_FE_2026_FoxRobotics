@@ -336,7 +336,13 @@ class DigitalMap:
                 self.pose_xy[0], self.pose_xy[1], self.section)
         self._aligned = (not self.in_stall) and self._odom0 is not None
 
+        lk = getattr(C, "DIGITAL_MAP_LOCK_TC", None)
+        snap = dict(self.confirmed) if (lk is not None and self._tc >= int(lk) and self.confirmed) else None
         self._vote(feet)
+        if snap is not None and self.confirmed != snap:
+            # Vuelta 3: si llegó aquí el mapa ya estaba bien; ninguna señal se mueve, borra ni agrega (1119: N/T1 -> N/T3 en tc 9, choque).
+            self.confirmed.clear()
+            self.confirmed.update(snap)
         if not self.in_stall:
             self.along_mm, self.lat_mm = self._section_frame(
                 self.pose_xy[0], self.pose_xy[1], self.section)
