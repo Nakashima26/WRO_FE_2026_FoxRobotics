@@ -2145,6 +2145,7 @@ ROUTE_FINAL_BARRIER_EXTRA_MM = 0.0  # margen a las maderas en el plan final (hug
 ROUTE_BARRIER_EXIT_EXTRA_MM = None  # margen (mm) a las maderas en los primeros 500 mm de la recta (salida de esquina); None = bar_extra
 ROUTE_FINAL_D_MM = 640.0       # distancia objetivo a la isla (mm); mas = mas pegado a la pared (640 -> 700: h de llegada al escaneo ~310, el ToF ve mejor las maderas)
 ROUTE_FINAL_LEAD_MM = 1300.0
+ROUTE_FINAL_HUG_STRAIGHT_ONLY = False  # limita el castigo hug a las estaciones de la recta del cajón
 ROUTE_FINAL_PWM = None   # tope de rv desde tc >= ROUTE_FINAL_TC (recta del cajón al final); None = sin tope
 ROUTE_PARK_NEAR_PWM = 140       # tope rv cerca del cajon a la salida de la esquina (orillas402/403: rozaba la 1a madera al llegar)
 ROUTE_PARK_NEAR_MM = 900.0

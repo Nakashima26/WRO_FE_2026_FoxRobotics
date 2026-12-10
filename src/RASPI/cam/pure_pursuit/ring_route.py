@@ -595,9 +595,14 @@ def _plan(direction: str, seats: dict, parking: str | None = None,
     if hug is not None:
         d_h, a0, a1, w_h = hug
         dsig = 4.0 * _SEC_SIGMA / n
-        k_par = (order.index(parking) if parking in order else 0) * (n // 4)   # estación donde empieza la recta del cajón
+        parking_idx = order.index(parking) if parking in order else 0
+        k_par = parking_idx * (n // 4)   # estación donde empieza la recta del cajón
         row = w_h * ((D[None, :] - d_h) / 100.0) ** 2
+        straight_only = C.ROUTE_FINAL_HUG_STRAIGHT_ONLY
         for k in range(n):
+            # Un a0 largo puede alcanzar la esquina y la recta anteriores.
+            if straight_only and (sec_idx[k] != parking_idx or loc[k] >= _LANE_MM):
+                continue
             a = -0.5 * _LANE_MM + (((k - k_par + n // 2) % n) - n // 2) * dsig
             if a0 <= a <= a1:
                 pen[k] += row

@@ -59,6 +59,20 @@ def test_plan_valida(seed):
         assert (right < 0) == (s.color == "Red"), (s.section, s.seat, s.color)
 
 
+def test_hug_en_recta_conserva_holgura_en_recta_anterior(monkeypatch):
+    seats = {("W", "X2"): "Green"}
+    hug = (640.0, -1692.0, -88.0, 20.0)
+    normal = RR.plan("CW", seats, "N", park_w=1108.0)
+    amplio = RR.plan("CW", seats, "N", park_w=1108.0, hug=hug)
+    monkeypatch.setattr(C, "ROUTE_FINAL_HUG_STRAIGHT_ONLY", True)
+    recta = RR.plan("CW", seats, "N", park_w=1108.0, hug=hug)
+
+    assert normal.report["feasible"] and amplio.report["feasible"] and recta.report["feasible"]
+    assert amplio.report["sign_mm"] < normal.report["sign_mm"] - 50.0
+    assert recta.report["sign_mm"] == pytest.approx(normal.report["sign_mm"], abs=2.0)
+    assert not np.array_equal(recta.d_stations, normal.d_stations)
+
+
 def test_plan_desconocidos_y_ancla():
     """Con asientos sin ver la ruta los esquiva; el ancla la hace pasar por el carro."""
     f = randomize(3)
