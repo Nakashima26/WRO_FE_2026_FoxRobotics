@@ -2133,6 +2133,17 @@ PARK_AJ float PARK_S2_TB_FIN         = 48.0f;  // 52/2 sigue tras el tope hasta 
 PARK_AJ float PARK_S2_EXTRA_MAX_MM   = 60.0f;  // tope extra; si patina el ToF no baja y corta tras (tb-48)/0.75 mm
 PARK_AJ float PARK_S_FRENTE_TB_MM     = 80.0f;  // tramo adelante del acomodo sin ToF frontal: corta con el trasero a esto (x cos th)
 PARK_AJ float PARK_S_TOK             = 2.0f;   // |theta| final
+PARK_AJ float PARK_SKIP_TOL_DEG      = 0.0f;   // 0 desactiva el corte de tramos 55+
+PARK_AJ float PARK_SKIP_MIN_MM       = 0.0f;   // 0 desactiva el corte de tramos 55+
+
+// Prediccion del arco al umbral TH sin adelanto por tasa. Radio efectivo conservador.
+bool parkSOmitirTramo(int tramo, float errorDeg) {
+  if (tramo < 5 || PARK_SKIP_TOL_DEG <= 0.0f || PARK_SKIP_MIN_MM <= 0.0f) return false;
+  const float radioMm = 200.0f;
+  const float arcoMm = radioMm * DEG_TO_RAD * max(0.0f, errorDeg - PARK_S_TOK * 0.5f);
+  return errorDeg <= PARK_SKIP_TOL_DEG && arcoMm < PARK_SKIP_MIN_MM;
+}
+
 // 506/508/509: el tramo del acomodo cortaba en 0-1 grados y al frenar (~0.3 s, el volante tarda en volver) seguia
 // girando 2.6/7.2/5.1 grados (rate 29/40/46 grados/s). Corta antes: |th| <= TOK/2 + rate*LAG (solo si th va hacia 0).
 // 12-09: lag efectivo medido 0.15 (968-1045) / 0.22 s (casa), pasada med 3.3 / 9.8 grados -> 0.20 y tope 14.
@@ -10544,7 +10555,7 @@ void loop() {
           if (millis() - parkFaseMs < (unsigned long)PARK_PL_PAUSA_MS || fabsf(encVelMmS) >= 15.0f) break;   // que pare y el volante llegue al centro
           // Angulo ya parado: si se paso (o no llego) mas de TOK, otro tramo del acomodo.
           const float th62 = -(parkParedEsIzquierda ? 1.0f : -1.0f) * (anguloGyro - parkRumboRef);
-          if (fabsf(th62) > PARK_S_TOK && parkSLeg < 3 + PARK_S_LEGS) {
+          if (fabsf(th62) > PARK_S_TOK && parkSLeg < 3 + PARK_S_LEGS && !parkSOmitirTramo(parkSLeg, fabsf(th62))) {
             char mt[32]; snprintf(mt, sizeof(mt), "CENTRAR th %.1f", th62); parkPEv(mt);
             parkFase = 50 + min(parkSLeg, 9); parkSMov = false; parkSPausa = PARK_PL_PAUSA_MS; parkFaseMs = millis(); parkOdom0 = odomMm;
             break;
@@ -10725,6 +10736,12 @@ void loop() {
         const bool tfOk = tofMm[3] >= 0 &&   /* 0 = status 0 a 0 mm: tocando (000403/000625 la nariz pego con tF -1 -> 0) */ millis() - PARK_S_TOFT(3) <= 80UL;
         const float tb = tbOk ? (float)tofMm[2] : 1e9f, tf = tfOk ? (float)tofMm[3] : 1e9f;
         if (!parkSMov) {
+          if (fabsf(encVelMmS) < 8.0f && parkSOmitirTramo(parkSLeg, fabsf(anguloGyro - parkRumboRef))) {
+            parkPEv("S omite tramo corto");
+            if (parkGSesion) parkCentrarGuiado("SIMPLE alineado", th);
+            else parkCerrarCentrando("SIMPLE alineado", th);
+            break;
+          }
           // parado: elige sentido y volante del tramo, espera al servo y a que el carro pare
           if (parkSLeg == 0)      { parkSDir = -1; parkSSrv = servoHaciaPared; }
           else if (parkSLeg == 1) { parkSDir = -1; parkSSrv = centroServo; }
