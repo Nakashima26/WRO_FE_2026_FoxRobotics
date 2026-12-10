@@ -190,6 +190,7 @@ LOC_TOF_MAX_MM = {"tL": 650.0, "tR": 450.0, "tF": 400.0, "tB": 240.0}  # tF 240-
 # LOC_TOF_EXPECT_MAX_MM[key] (si no está, LOC_TOF_MAX_MM[key]).
 LOC_TOF_EXPECT_GATE = True
 LOC_TOF_EXPECT_MAX_MM = {"tL": 700.0}
+LOC_EDGE_ALONG_MM = None  # opt-in: tL/tR en carrera solo corrigen si la misma cara sigue en el rayo con la pose ±este mm a lo largo (gemelo acomodo 8: tL junto a la punta de la isla leyó 360 vs 172 y movió la pose +184 mm)
 # orillas673 (vuelta 3, S->W): la odometría se fue ~170 mm al este en la recta S y tF a la pared W (369 vs 567)
 # se tiraba por LOC_TOF_MAX_MM["tF"]. Con valor (mm): en carrera (tc 3..11) se acepta tF hasta este rango solo si lo
 # esperado es la pared exterior casi de frente (<=20°) y van 3 lecturas tF seguidas con innovación del mismo signo y

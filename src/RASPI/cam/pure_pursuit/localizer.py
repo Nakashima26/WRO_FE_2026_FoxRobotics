@@ -691,6 +691,21 @@ class Localizer:
                 continue
             if far_exp and not far_tf:
                 continue   # la superficie queda más lejos que el rango útil: la lectura puede venir saturada
+            edge_d = getattr(C, "LOC_EDGE_ALONG_MM", None)
+            if edge_d is not None and not shifts and kind == "tof" and key in ("tL", "tR"):
+                fx, fy = math.sin(self.x[2]), math.cos(self.x[2])
+                edge_bad = False
+                for s in (-float(edge_d), float(edge_d)):
+                    st = self.x.copy()
+                    st[0] += s * fx
+                    st[1] += s * fy
+                    z2, surf2, _c2 = self._expect(st, mount, kind)
+                    if surf2 != surf or not math.isfinite(z2) or abs(z2 - zh) > 25.0:
+                        edge_bad = True
+                        break
+                if edge_bad:
+                    self.n_rej += 1
+                    continue   # cerca del borde de la cara (punta de isla): el cono puede ver más allá
             if shifts:
                 stable = True
                 for dx, dy in shifts:
