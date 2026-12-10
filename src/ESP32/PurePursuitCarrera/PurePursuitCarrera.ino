@@ -2333,6 +2333,13 @@ PARK_AJ float PARK_CT_M2_REL    = -120.0f;  // along - pka del eje trasero cuand
 PARK_AJ float PARK_GT_PASO_MM = 50.0f;
 PARK_AJ float PARK_GT_ANG_DEG = 6.0f;
 float parkGI = 0.0f;        // integral del rumbo (servo): 461 se quedo +2.5 grados con P solo (servo 70 = recto real)
+PARK_AJ int   PARK_UNA_PASADA = 0;                  // experimental: fase 45 -> replay, sin escaneo 42
+PARK_AJ float PARK_UNA_ECO_WIN_MM = 135.0f;          // ventana del eco proyectado respecto a pka
+PARK_AJ float PARK_UNA_BAJADA_MM = 70.0f;            // dos muestras dentro de la ventana
+PARK_AJ float PARK_UNA_BAJADA_FUERTE_MM = 130.0f;   // una muestra, seguida de pared limpia
+PARK_AJ float PARK_UNA_YAW_MAX_DEG = 25.0f;          // para medir el eco
+PARK_AJ float PARK_UNA_ENTREGA_YAW_DEG = 12.0f;      // para iniciar el replay
+PARK_AJ float PARK_UNA_BORDE_MAX_MM = 100.0f;        // recorrido máximo entre bajada y pared limpia
 PARK_AJ float PARK_G_BAJADA_MM = 100.0f;  // madera = lectura <= pared - esto (461: madera 2 en 176 con pared 370; el 160 fijo no la vio)
 PARK_AJ float PARK_G_SUBIDA_MM = 50.0f;   // fin de madera (hueco) = lectura >= pared - esto
 float parkGMediana() {
@@ -4048,6 +4055,7 @@ void silPreParkSeed() {
   SIL_AJ(PARK_UTURN_ARRANQUE_MM); SIL_AJ(PARK_UTURN_ESPERA_MM); SIL_AJ(PARK_UTURN_EXT_OBJ_CM);
   SIL_AJ(PARK_UTURN_ALEJAR_CM); SIL_AJ(PARK_UTURN_ALEJAR_ANG); SIL_AJ(PARK_UTURN_ALEJAR_MAX_MM);
   SIL_AJ(PARK_UTURN_FONDO_ALONG_MIN);  SIL_AJ(PARK_SINU_FORZAR_U); SIL_AJ(PARK_RESCATE_LENTO); SIL_AJ(PARK_UTURN_ENDEREZA); SIL_AJ(PARK_UTURN_ENDEREZA_REST_MM); SIL_AJ(PARK_UTURN_ENDEREZA_REST_TOL); SIL_AJ(PARK_UTURN_ALEJAR_PWM); SIL_AJ(PARK_UTURN_PWM); SIL_AJ(PARK_UTURN_SIN_SETTLE); SIL_AJ(PARK_PEGADO_CICLA); SIL_AJ(PARK_UTURN_TOPE); SIL_AJ(PARK_SCAN_TOPE);
+  SIL_AJ(PARK_UNA_PASADA);
   SIL_AJ(PARK_SCAN_RAPIDO_PWM); SIL_AJ(PARK_SCAN_U_PWM); SIL_AJ(PARK_SCAN_RAPIDO_MM); SIL_AJ(PARK_SINU_GEOMETRIA);
   SIL_AJ(PARK_UTURN_RUTA_ALONG_MM); SIL_AJ(PARK_UTURN_RUTA_ANG_MAX); SIL_AJ(PARK_UTURN_RUTA_PKA_MM); SIL_AJ(PARK_UTURN_ADELANTO_MM); SIL_AJ(PARK_UTURN_ADELANTO_EXT_CM);
 #undef SIL_AJ
@@ -4503,16 +4511,86 @@ static uint8_t parkM2Reint = 0;     // 965: 1 = tras frenar retrocede enderezand
 const float PARK_M2_REINT_REL_MM = 0.0f;    // frente topado antes de esto (rel): el ToF no ha pasado la madera 2, la 42 solo veria la 1
 const float PARK_M2_REINT_MM     = 250.0f;  // tope del retroceso de la fase 47
 // M2 fase 45/44 (de ida, ~300 mm/s): along de la ultima lectura de madera del ToF lateral (la madera 2) para frenar la 42 antes de ella.
-static void parkM2FwdTrack() {
+#if FOX_TOF
+static int parkUnaMuestras = 0;
+#if FOX_ENCODER
+static bool parkUnaFuerte = false;
+static float parkUnaOd = 0.0f;
+
+float parkM2SesgoCm();
+
+static bool parkM2UnaPasada(float r) {
+  const float err = rutaErrCarrilDeg();
+  if (!isfinite(err) || fabsf(err) > PARK_UNA_YAW_MAX_DEG || encVelMmS <= 0.0f) {
+    parkUnaMuestras = 0;
+    return false;
+  }
+  const float yaw = err * DEG_TO_RAD;
+  const float lado = parkParedEsIzquierda ? -1.0f : 1.0f;
+  const float rel = alongSalidaMm() - rutaPka;
+  const float eco = rel + PARK_S_TOF_EJE_MM * cosf(yaw) + lado * (r + 35.2f) * sinf(yaw);
+  const float normal = (r + 35.2f) * cosf(yaw) - 35.2f - lado * PARK_S_TOF_EJE_MM * sinf(yaw);
+  const float pose = (rutaExtTapeteCm() + parkM2SesgoCm()) * 10.0f + PARK_S_TOF_LAT_OFS_MM;
+  // Limita el sesgo de la base: mientras se acerca, una pared vieja y lejana
+  // puede parecer madera. El punto del eco también debe caer cerca de M2.
+  const float base = constrain(parkM2FwdBase, pose - 70.0f, pose + 70.0f);
+  const float caida = base - normal;
+  const float avance = odomMmF - parkUnaOd;
+  if (!isfinite(eco) || !isfinite(base)) return false;
+  if (avance > PARK_UNA_BORDE_MAX_MM) {
+    parkUnaMuestras = 0;
+  }
+  if (parkUnaMuestras > 0 && fabsf(caida) <= PARK_G_SUBIDA_MM) {
+    const bool confirmado = parkUnaFuerte || parkUnaMuestras >= 2;
+    parkUnaMuestras = 0;
+    // La primera lectura fija el origen de tramo 0. Ya se avanzó hasta
+    // pared limpia, así que el replay sólo recorre el resto antes de invertir.
+    if (confirmado && avance > 0.0f && fabsf(err) <= PARK_UNA_ENTREGA_YAW_DEG
+        && !(distF_filtrada > 0 && distF_filtrada <= PARK_UTURN_DF_FORZAR_CM)
+        && normal >= 220.0f && normal <= 400.0f && fabsf(eco) <= PARK_UNA_ECO_WIN_MM + PARK_UNA_BORDE_MAX_MM) {
+      parkPEvf("M2 UNA rel%d avance%d pared%d yaw%.1f", (int)rel, (int)avance, (int)r, err);
+      parkM2ReversaActiva = false;
+      iniciarParkGuiadoEnMadera2();
+      parkROd0 = parkUnaOd;
+      parkPX = avance;
+      parkRSepBase = r;
+      return true;
+    }
+  } else if (fabsf(eco) <= PARK_UNA_ECO_WIN_MM && caida >= PARK_UNA_BAJADA_MM) {
+    if (parkUnaMuestras++ == 0) {
+      parkUnaOd = odomMmF;
+      parkUnaFuerte = false;
+    }
+    parkUnaFuerte = parkUnaFuerte || caida >= PARK_UNA_BAJADA_FUERTE_MM;
+    if (parkUnaMuestras == 1) {
+      parkPEvf("M2 UNA eco%d r%d base%d caida%d yaw%.1f", (int)eco, (int)r, (int)base, (int)caida, err);
+    }
+  } else {
+    parkUnaMuestras = 0;
+  }
+  return false;
+}
+#endif
+#endif
+
+static bool parkM2FwdTrack() {
 #if FOX_TOF && FOX_ENCODER
   const int sd = parkParedEsIzquierda ? 0 : 1;
-  if (PARK_S_TOFT(sd) == parkM2FwdMs) return;
+  if (PARK_S_TOFT(sd) == parkM2FwdMs) return false;
   parkM2FwdMs = PARK_S_TOFT(sd);
   const float r = (float)tofMm[sd];
-  if (r <= 0.0f || r >= 700.0f) return;
+  if (r <= 0.0f || r >= 700.0f) {
+    parkUnaMuestras = 0;
+    return false;
+  }
+#if FOX_ENCODER
+  if (PARK_UNA_PASADA && parkFase == 45 && parkM2Reint == 0 && parkM2FwdBase > 0.0f
+      && millis() - parkM2FwdMs <= 80UL && parkM2UnaPasada(r)) return true;
+#endif
   if (parkM2FwdBase <= 0.0f || r >= parkM2FwdBase - 85.0f) parkM2FwdBase = parkM2FwdBase <= 0.0f ? r : 0.7f * parkM2FwdBase + 0.3f * r;   // pared
   else if (r <= parkM2FwdBase - PARK_G_BAJADA_MM) parkM2FwdAl = alongSalidaMm();
 #endif
+  return false;
 }
 
 static void parkIniciarGeom(float errorCarril, bool acercar) {
@@ -4528,6 +4606,9 @@ static void parkIniciarGeom(float errorCarril, bool acercar) {
   parkRevBase = 0.0f; parkRevDrop = 0; parkRevAnc = false; parkRevEnMadera = false; parkRevModo = true; parkGeomModo = true;
   parkFase = acercar ? 45 : 44; parkFaseMs = millis(); parkOdom0 = odomMm;
   parkM2FwdAl = NAN; parkM2FwdBase = 0.0f;
+#if FOX_TOF
+  parkUnaMuestras = 0;
+#endif
   parkM2Along0 = alongSalidaMm();
   parkM2Reint = 0;
 }
@@ -10258,7 +10339,7 @@ void loop() {
 
       // Fase 45: acerca hacia la pared exterior y vuelve al rumbo del carril.
       if (parkFase == 45) {
-        if (parkM2ReversaActiva) parkM2FwdTrack();
+        if (parkM2ReversaActiva && parkM2FwdTrack()) break;
         const float extF45 = parkM2ReversaActiva ? parkM2ExtCm() : rutaExtTapeteCm();
         const float errorCm = extF45 - (parkM2ReversaActiva ? PARK_M2_PARED_OBJ_CM : PARK_PARED_CM);
         const float rumbo = rutaErrCarrilDeg();
