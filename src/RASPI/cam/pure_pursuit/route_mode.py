@@ -3159,6 +3159,15 @@ class RouteMode:
     @staticmethod
     def _solve_plan(direction, conf, parking, unknown, anchor, lock, park_w, extra, hug, *, fb, tc, stale=(), fallback=None,
                     fb_prov=None):
+        if (getattr(C, "ROUTE_L1_GAP", False) and unknown and 1.0 <= float(tc or 0) < 4.0
+                and extra is None and hug is None):
+            # Vuelta 1 reactiva (sin DP): centro del carril + punto medio señal-pared en cada señal conocida. La salida
+            # (tc0) no se toca. Si la huella no cabe, la DP de siempre.
+            route = RR.plan_gap(direction, conf, parking, prm=_prm_for(unknown, tc), lock=lock,
+                                anchor=anchor if anchor is not None else fallback, park_w=park_w)
+            if route is not None:
+                return route, conf, unknown
+            print("[ROUTE] gap no cabe: DP", flush=True)
         tries = [(conf, unknown)]
         if fb is not None and getattr(C, "ROUTE_GHOST_FALLBACK", False):
             tries.append(fb)
@@ -3216,7 +3225,7 @@ class RouteMode:
               f"vacios={len(empty)} desconocidos={len(unknown)} feasible={rep.get('feasible')} "
               f"sign={rep.get('sign_mm', 0):.0f} wall={rep.get('wall_mm', 0):.0f} "
               f"isla={rep.get('island_mm', 0):.0f} Rmin={rep.get('r_min_mm', 0):.0f} "
-              f"L={route.length_mm:.0f} {rep.get('solve_ms', 0):.0f}ms cont={rep.get('continuidad', '?')} "
+              f"L={route.length_mm:.0f} {rep.get('solve_ms', 0):.0f}ms cont={rep.get('continuidad', '?')}{' GAP' if rep.get('gap') else ''} "
               f"señales=[{' '.join(f'{sc}/{sd}{str(col)[0]}' for (sc, sd), col in sorted(conf.items()))}]", flush=True)
 
     def _late_dodge_update(self, late) -> None:

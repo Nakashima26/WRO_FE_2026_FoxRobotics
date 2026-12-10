@@ -38,6 +38,7 @@ import numpy as np
 from .wro_field import (
     INNER_HALF_MM,
     OUTER_HALF_MM,
+    PARK_BARRIER_INTO_MM,
     SECTIONS_CW,
     SEATS,
     SIGN_MM,
@@ -832,6 +833,99 @@ def _solve(direction, seats, parking, prm, start_section, laps, unknown, anchor,
     route.station_O = O
     route.station_V = V
     route.feasible = bool(feasible)
+    return route
+
+
+def plan_gap(direction: str, seats: dict, parking: str | None = None, prm: RouteParams | None = None,
+             start_section: str | None = None, lock=None, anchor=None, park_w: float | None = None):
+    """ROUTE_L1_GAP (vuelta 1 reactiva, como los rivales): sin DP. Centro del carril (d=500) y, en cada señal
+    conocida, el punto medio del hueco libre entre su cara y la pared del lado obligatorio (isla o pared exterior),
+    con rampas cosenoidales de radio ~ROUTE_L1_GAP_RAMP_R_MM. Los asientos sin ver no cuentan: al verse, replan.
+    lock {estación: d} / anchor (x, y, ...) como en plan(). None si la huella no cabe (el llamador usa la DP)."""
+    t0 = time.perf_counter()
+    prm = prm or RouteParams()
+    order = _order(direction, start_section or "N")
+    secs = [_sec(nm, direction) for nm in order]
+    n = prm.n_stations
+    _sig, O, V, _k, _loc = _stations(secs, n)
+    dsig = 4.0 * _SEC_SIGMA / n
+    m_car = _HALF_W + prm.hard_clear_mm
+    kn = {}   # estación -> [objetivo, mín, máx] del eje trasero
+    apex = float(getattr(C, "ROUTE_L1_GAP_APEX_MM", 250.0))
+    face = {}
+    pillars = []
+    for (sname, seat), color in seats.items():
+        if sname not in order or seat not in SEATS:
+            continue
+        px, py = section_to_world(sname, *SEATS[seat])
+        pillars.append((px, py, color))
+        k = order.index(sname)
+        u, d_p = secs[k].frame(px, py)
+        st = int(round((k * _SEC_SIGMA + (u - 1000.0)) / dsig))
+        go_in = (color == "Red") == (direction == "CW")
+        wall = _LANE_MM - (PARK_BARRIER_INTO_MM if sname == parking else 0.0)   # recta del cajón: la madera es la pared
+        for j in range(-2, 2):   # eje trasero: de ~150 mm antes (trompa en la señal) a ~75 mm después (cola)
+            lo, hi = face.get((st + j) % n, (0.0, wall))
+            face[(st + j) % n] = (lo, min(hi, d_p - SIGN_MM / 2.0)) if go_in else (max(lo, d_p + SIGN_MM / 2.0), hi)
+    for i, (lo, hi) in face.items():   # punto medio del hueco libre; el intervalo deja la huella + holgura dura
+        a_, b_ = lo + m_car, hi - m_car
+        kn[i] = [min(max(0.5 * (lo + hi), a_), b_), a_, max(a_, b_)]
+    for k in range(4):   # ápice de cada esquina; con una señal a <8 estaciones manda la señal (el ápice la abombaba)
+        ka = int(round((k * _SEC_SIGMA + _LANE_MM + 0.5 * _CORNER_SIGMA) / dsig)) % n
+        if all(min((ka - i) % n, (i - ka) % n) >= 8 for i in kn):
+            kn[ka] = [apex, prm.d_min, _REF_D]
+    for k, dv in (lock or {}).items():
+        kn[int(k) % n] = [float(dv)] * 3
+    if not lock and anchor is not None:
+        dd = np.clip((anchor[0] - O[:, 0]) * V[:, 0] + (anchor[1] - O[:, 1]) * V[:, 1], 0.0, _LANE_MM)
+        ka = int(np.argmin(np.hypot(O[:, 0] + dd * V[:, 0] - anchor[0], O[:, 1] + dd * V[:, 1] - anchor[1])))
+        kn[ka] = [float(dd[ka])] * 3
+    r_ramp = float(getattr(C, "ROUTE_L1_GAP_RAMP_R_MM", 400.0))
+    ramp = lambda dlt: int(math.ceil(math.pi * math.sqrt(abs(dlt) * r_ramp / 2.0) / dsig))
+    K = sorted(kn)
+    pairs = list(zip(K, K[1:] + K[:1]))
+    r_tight = 1.25 * prm.r_min_mm
+    for _ in range(30):   # dos objetivos que no caben con radio r_tight: se acercan dentro de sus intervalos
+        moved = False
+        for a, b in pairs:
+            g = int((b - a) % n) or n
+            dmax = 2.0 * (g * dsig / math.pi) ** 2 / r_tight
+            ex = abs(kn[b][0] - kn[a][0]) - dmax
+            if ex > 1.0:
+                sgn = 1.0 if kn[b][0] > kn[a][0] else -1.0
+                kn[a][0] = min(max(kn[a][0] + sgn * ex / 2.0, kn[a][1]), kn[a][2])
+                kn[b][0] = min(max(kn[b][0] - sgn * ex / 2.0, kn[b][1]), kn[b][2])
+                moved = True
+        if not moved:
+            break
+    d = np.full(n, _REF_D)
+    for a, b in pairs:
+        da, db, g = kn[a][0], kn[b][0], int((b - a) % n) or n
+        d[a] = da
+        ra, rb = ramp(da - _REF_D), ramp(db - _REF_D)
+        if ra + rb < g:   # hay lugar para volver al centro entre las dos
+            segs = ((a, ra, da, _REF_D), ((b - rb) % n, rb, _REF_D, db))
+        else:
+            segs = ((a, g, da, db),)
+        for s0, L, v0, v1 in segs:
+            for j in range(1, L):
+                d[(s0 + j) % n] = v0 + (v1 - v0) * 0.5 * (1.0 - math.cos(math.pi * j / L))
+    d = np.clip(d, prm.d_min, prm.d_max)
+    route = _resample(O + d[:, None] * V, prm.step_mm, direction)
+    # Malla no uniforme en las esquinas (a d chico las estaciones quedan a ~30 mm): la B-spline deja picos de κ de
+    # ~30 mm que el pure pursuit (mira 200 mm) no ve; κ promediado en 150 mm para el radio y el perfil de velocidad.
+    w = max(1, int(round(75.0 / prm.step_mm)))
+    route.kappa = np.convolve(np.concatenate([route.kappa[-w:], route.kappa, route.kappa[:w]]), np.ones(2 * w + 1) / (2 * w + 1), "valid")
+    rep = route.report = check(route, pillars, parking, park_w)
+    clear = min(rep.get("sign_mm", 1e9), rep["wall_mm"], rep["island_mm"], rep.get("barrier_mm", 1e9))
+    # la DP mide la holgura dura en su malla: check() de sus rutas da hasta ~15 mm menos (52-63 con hard 70)
+    if clear < prm.hard_clear_mm - 15.0 or rep["r_min_mm"] < prm.r_min_mm:
+        if os.environ.get("FOX_GAP_DEBUG"):
+            print("[GAP] no cabe", {k: round(v) for k, v in rep.items()}, {k: [round(x) for x in v] for k, v in sorted(kn.items())})
+        return None
+    rep.update(feasible=True, gap=True, continuidad="lock" if lock else ("ancla" if anchor is not None else "libre"),
+               junction_dd=0.0, solve_ms=(time.perf_counter() - t0) * 1000.0)
+    route.d_stations, route.pillars, route.station_O, route.station_V, route.feasible = d, pillars, O, V, True
     return route
 
 
