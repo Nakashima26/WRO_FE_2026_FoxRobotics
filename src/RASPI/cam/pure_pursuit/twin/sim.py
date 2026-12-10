@@ -128,13 +128,12 @@ PRESETS["hw_nuevo"] = {
     # carro: las ventanas en frames duran lo mismo que allá (cambiarlo es del carro).
     # 2026-11-11: la cámara por el ISP (Picamera2) + grabber que espera frame nuevo + PROCESS_EVERY 1
     # dejan el loop en ~33 Hz de frames nuevos (parado, 83 °C) -> 0.030. Re-medir en carrera.
-    "pi_period_s": 0.030,
+    # 12-09: el periodo sale de PI_FPS del código bajo prueba (config/carrera.json), ver Sim.__init__.
     "pi_overrides": {
         **PRESETS["giro_rapido"]["pi_overrides"],
         # La pose del mapa derivaba 150–430 mm (encoder + gyro) sin latas
         # confirmadas que la corrigieran: sonares contra paredes conocidas.
         "DIGITAL_MAP_WALL_FIX": True,
-        "PI_FPS": 40.0,
         # Compensación del TWIN, no del carro: con los voladizos del CAD v2 (cola a 5 mm
         # de la madera, wro_field.stall_start_xy) la pared magenta ocupa ~0.25 del cuadro
         # simulado y el umbral real (0.28, calibrado en el carro) no dispara el INICIO.
@@ -449,6 +448,10 @@ class Sim:
                 raise KeyError(f"TWIN_PARAMS: {key} no existe")
             setattr(obj, name, type(getattr(obj, name))(val) if not isinstance(getattr(obj, name), tuple) else tuple(tuple(x) if isinstance(x, list) else x for x in val))
         esp_loop_ms = os.environ.get("TWIN_ESP_LOOP_MS", "").strip()
+        if not esp_loop_ms:
+            # Hardware actual: sin servoFlush el ledcWrite del servo deja el loop real en ~40 ms; con servoFlush ~8 ms (12-09).
+            from pure_pursuit.twin.firmware.build import load_ino_text
+            esp_loop_ms = "8" if "servoFlush" in load_ino_text(cfg.get("fw_source", "worktree")) else "40"
         self.esp_loop_us = None
         if esp_loop_ms.lower() not in ("", "none"):
             period_ms = float(esp_loop_ms)
@@ -486,8 +489,12 @@ class Sim:
             for key, val in self.motor_fisico.items():
                 setattr(self.params.motor, key, val)
         self.max_time_s = max_time_s
+        if pi_period_s is None and os.environ.get("TWIN_PERIOD"):
+            pi_period_s = float(os.environ["TWIN_PERIOD"])
         if pi_period_s is None:
-            pi_period_s = cfg.get("pi_period_s", self.params.timing.pi_proc_s)
+            # Hardware actual: el cuadro de la Pi va a PI_FPS del código bajo prueba (57-60 fps 12-09), no un 30 ms fijo.
+            fps = float((cfg.get("pi_overrides") or {}).get("PI_FPS", C.PI_FPS))
+            pi_period_s = cfg.get("pi_period_s", 1.0 / fps)
         self.pi_period_s = pi_period_s
         self.cam_latency_s = cam_latency_s if cam_latency_s is not None else self.params.timing.cam_latency_s
         self.log_dir = Path(log_dir) if log_dir else None
