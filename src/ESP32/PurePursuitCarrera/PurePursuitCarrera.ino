@@ -2247,6 +2247,8 @@ PARK_AJ bool  PARK_R_T0_PARADO     = true;
 PARK_AJ float PARK_R_T0_V_PARADO   = 8.0f;    // mm/s
 PARK_AJ int   PARK_R_T0_QUIETO_MS  = 150;     // sugerencia para prueba aparte: 60-80 ms
 PARK_AJ int   PARK_R_T0_PWM        = 85;      // mando en lazo (~90 mm/s recto)
+PARK_AJ int   PARK_R_T0_PWM_LEJOS  = 0;       // 0 conserva el PWM fijo del T0 parado
+PARK_AJ float PARK_R_T0_LENTO_MM   = 30.0f;   // distancia al corte para volver al PWM normal
 PARK_AJ bool PARK_R_T0_LIBRE      = true;   // 12-04: tramo 0 (adelante, recto) tambien a PARK_R_PWM_LIBRE con frenado al corte XS (852-903: 135 mm en ~1 s a PARK_G_PWM)
 const int   PARK_R_PWM_LIBRE_T1    = 100;    // 70/1 a tope: 141 mm/s = lo que iba en 605-615 (121-143); a 213 patina con pila llena (618-620)
 const float PARK_LIBRE_DECEL       = 700.0f; // mm/s2 para la zona de frenado; real sin motor: ~820 desde 200, ~1100 desde 90
@@ -8827,6 +8829,7 @@ void loop() {
         if (parkRLeg == 0 && PARK_R_T0_RUMBO && parkGSesion && (!PARK_TEST_GUIADO || PARK_TEST_REVERSA)) servoRumboPark(parkRumboRef);
         else escribirServo(srv);
         const float hecho = fabsf(odomMmF - parkROd0);
+        const float v = fabsf(encVelMmS), coast = v * v / (2.0f * PARK_R_XS_COAST_A);
         const bool tbOk = tofMm[2] > 0 && millis() - PARK_S_TOFT(2) <= 80UL;
         // mm que quedan al corte mas cercano; -1 = sin rapido (sin ToF trasero sano)
         float remLibre = -1.0f;
@@ -8847,7 +8850,11 @@ void loop() {
           parkArranquePwm = max(PARK_PL_ARRANQUE_PWM, parkPisoMov);
           const int base = (parkRLeg == 0) ? PARK_G_PWM : ((dir > 0) ? PARK_PL_PWM_FWD : PARK_PL_PWM_REV);
           if (parkRLeg == 0 && parkRSepN >= 2) remLibre = parkRXs - parkPX;   // XS ya calculado; antes de eso va a base
-          const int mando = (parkRLeg == 0) ? (PARK_R_T0_PARADO ? PARK_R_T0_PWM : (PARK_R_T0_LIBRE && remLibre >= 0.0f) ? max(base, PARK_R_PWM_LIBRE) : base)   /* 904: con la zona de frenado gateaba 50 mm a PARK_G_PWM; el corte XS ya descuenta el coast (2700 mm/s2) */
+          const float remCorteT0 = min(parkRXs - parkPX - coast, 260.0f - hecho);
+          const bool rapidoT0 = PARK_R_T0_PWM_LEJOS > PARK_R_T0_PWM && parkRSepN >= 2
+                               && remCorteT0 > PARK_R_T0_LENTO_MM;
+          const int pwmT0 = rapidoT0 ? PARK_R_T0_PWM_LEJOS : PARK_R_T0_PWM;
+          const int mando = (parkRLeg == 0) ? (PARK_R_T0_PARADO ? pwmT0 : (PARK_R_T0_LIBRE && remLibre >= 0.0f) ? max(base, PARK_R_PWM_LIBRE) : base)   /* 904: con la zona de frenado gateaba 50 mm a PARK_G_PWM; el corte XS ya descuenta el coast (2700 mm/s2) */
                                             : parkMandoLibre(base, remLibre, dir, 70 * 16 + parkRLeg);
           setMotor(min(mando + extra, 255));
           parkArranquePwm = 0; parkPisoMov = 0;
@@ -8882,7 +8889,6 @@ void loop() {
             }
           }
         }
-        const float v = fabsf(encVelMmS), coast = v * v / (2.0f * PARK_R_XS_COAST_A);
         const bool tfOk = tofMm[3] > 0 && millis() - PARK_S_TOFT(3) <= 80UL;
         const char *why = nullptr;
         if (parkRLeg == 0 && parkPX + coast >= parkRXs) why = "XS";
