@@ -2333,7 +2333,7 @@ PARK_AJ float PARK_CT_M2_REL    = -120.0f;  // along - pka del eje trasero cuand
 PARK_AJ float PARK_GT_PASO_MM = 50.0f;
 PARK_AJ float PARK_GT_ANG_DEG = 6.0f;
 float parkGI = 0.0f;        // integral del rumbo (servo): 461 se quedo +2.5 grados con P solo (servo 70 = recto real)
-PARK_AJ int   PARK_UNA_PASADA = 0;                  // experimental: fase 45 -> replay, sin escaneo 42
+PARK_AJ int   PARK_UNA_PASADA = 1;                  // experimental: fase 45 -> replay, sin escaneo 42
 PARK_AJ float PARK_UNA_ECO_WIN_MM = 135.0f;          // ventana del eco proyectado respecto a pka
 PARK_AJ float PARK_UNA_BAJADA_MM = 70.0f;            // dos muestras dentro de la ventana
 PARK_AJ float PARK_UNA_BAJADA_FUERTE_MM = 130.0f;   // una muestra, seguida de pared limpia
