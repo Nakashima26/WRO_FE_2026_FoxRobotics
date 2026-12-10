@@ -128,13 +128,12 @@ PRESETS["hw_nuevo"] = {
     # carro: las ventanas en frames duran lo mismo que allá (cambiarlo es del carro).
     # 2026-11-11: la cámara por el ISP (Picamera2) + grabber que espera frame nuevo + PROCESS_EVERY 1
     # dejan el loop en ~33 Hz de frames nuevos (parado, 83 °C) -> 0.030. Re-medir en carrera.
-    "pi_period_s": 0.030,
+    # 12-09: el periodo sale de PI_FPS del código bajo prueba (config/carrera.json), ver Sim.__init__.
     "pi_overrides": {
         **PRESETS["giro_rapido"]["pi_overrides"],
         # La pose del mapa derivaba 150–430 mm (encoder + gyro) sin latas
         # confirmadas que la corrigieran: sonares contra paredes conocidas.
         "DIGITAL_MAP_WALL_FIX": True,
-        "PI_FPS": 40.0,
         # Compensación del TWIN, no del carro: con los voladizos del CAD v2 (cola a 5 mm
         # de la madera, wro_field.stall_start_xy) la pared magenta ocupa ~0.25 del cuadro
         # simulado y el umbral real (0.28, calibrado en el carro) no dispara el INICIO.
@@ -448,6 +447,17 @@ class Sim:
             if not hasattr(obj, name):
                 raise KeyError(f"TWIN_PARAMS: {key} no existe")
             setattr(obj, name, type(getattr(obj, name))(val) if not isinstance(getattr(obj, name), tuple) else tuple(tuple(x) if isinstance(x, list) else x for x in val))
+        esp_loop_ms = os.environ.get("TWIN_ESP_LOOP_MS", "").strip()
+        if not esp_loop_ms:
+            # Hardware actual: sin servoFlush el ledcWrite del servo deja el loop real en ~40 ms; con servoFlush ~8 ms (12-09).
+            from pure_pursuit.twin.firmware.build import load_ino_text
+            esp_loop_ms = "8" if "servoFlush" in load_ino_text(cfg.get("fw_source", "worktree")) else "40"
+        self.esp_loop_us = None
+        if esp_loop_ms.lower() not in ("", "none"):
+            period_ms = float(esp_loop_ms)
+            if not math.isfinite(period_ms) or period_ms < 0.001:
+                raise ValueError("TWIN_ESP_LOOP_MS debe ser al menos 0.001 ms")
+            self.esp_loop_us = round(period_ms * 1000)
         self.battery = battery
         self.battery_voltage_v = float(os.environ.get("TWIN_VBAT") or 12.0)
         pack_resistance = os.environ.get("TWIN_BATTERY_RESISTANCE_OHM")
@@ -479,8 +489,12 @@ class Sim:
             for key, val in self.motor_fisico.items():
                 setattr(self.params.motor, key, val)
         self.max_time_s = max_time_s
+        if pi_period_s is None and os.environ.get("TWIN_PERIOD"):
+            pi_period_s = float(os.environ["TWIN_PERIOD"])
         if pi_period_s is None:
-            pi_period_s = cfg.get("pi_period_s", self.params.timing.pi_proc_s)
+            # Hardware actual: el cuadro de la Pi va a PI_FPS del código bajo prueba (57-60 fps 12-09), no un 30 ms fijo.
+            fps = float((cfg.get("pi_overrides") or {}).get("PI_FPS", C.PI_FPS))
+            pi_period_s = cfg.get("pi_period_s", 1.0 / fps)
         self.pi_period_s = pi_period_s
         self.cam_latency_s = cam_latency_s if cam_latency_s is not None else self.params.timing.cam_latency_s
         self.log_dir = Path(log_dir) if log_dir else None
@@ -875,6 +889,9 @@ class Sim:
                         deltas.append(rate * dt_ms / 1000 if abs(rate) >= 1.0 else 0.0)
                     bias = fw.calibrate_stationary_yaw(deltas, dt)
                     print(f"[ZUPT] stationary_s=3.00 bias_dps={bias:.4f}", flush=True)
+                if self.esp_loop_us is not None:
+                    # The slow configuration represents the blocking 50 Hz driver.
+                    fw.configure_servo_timing(blocking=self.esp_loop_us >= 20000)
                 fw.push_serial2("READY")
                 fw.setup()
 
@@ -884,6 +901,7 @@ class Sim:
                 unarmed_left = _UNARMED_FRAMES
                 max_us = int(self.max_time_s * 1e6) + fw.now_us
                 loops = 0
+                next_esp_us = fw.now_us
                 loop_e_us = float(os.environ["TWIN_FW_LOOP_E_US"]) if os.environ.get("TWIN_FW_LOOP_E_US") else None
                 loop_base_us = float(self.fw_params.get("loop_overhead_us", 300.0))
                 loop_prev_est = None
@@ -896,11 +914,20 @@ class Sim:
                     if collision_cause:
                         break
                     t_loop_start = time.perf_counter()
-                    if self.battery is not None:
-                        fw.set_param("battery_voltage_v", self.battery.terminal_voltage_v)
-                    fw.loop()
+                    if self.esp_loop_us is None or fw.now_us >= next_esp_us:
+                        if self.battery is not None:
+                            fw.set_param("battery_voltage_v", self.battery.terminal_voltage_v)
+                        if self.esp_loop_us is not None:
+                            next_esp_us = fw.now_us + self.esp_loop_us
+                        fw.loop()
+                        loops += 1
+                    else:
+                        # Run Pi frames during the idle time, without exposing
+                        # future firmware outputs or skipping the next ESP tick.
+                        next_pi_us = math.ceil((t_k + self.pi_period_s) * 1e6)
+                        wake_us = min(next_esp_us, next_pi_us, max_us)
+                        fw.advance(max(1, wake_us - fw.now_us))
                     link.drain_tx()
-                    loops += 1
                     sim_t = _t_s()
                     t_loop_end = time.perf_counter()
 

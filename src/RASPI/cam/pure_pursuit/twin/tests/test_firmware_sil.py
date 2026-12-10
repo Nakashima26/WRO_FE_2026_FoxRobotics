@@ -142,6 +142,35 @@ def test_average_loop_period(capsys):
     assert 1.0 < dt_ms < 200.0
 
 
+@pytest.mark.parametrize("blocking", [False, True])
+def test_servo_timing_keeps_physics_clock_fine(monkeypatch, blocking):
+    monkeypatch.setenv("TWIN_INO", "carrera")
+    fw = FirmwareSIL(defines={"FOX_ENCODER": "1", "FOX_TOF": "1"})
+    snapshots = []
+    fw.set_callbacks(
+        advance=lambda us: snapshots.append((fw.now_us, us, fw.servo_angle())),
+        sonar=lambda _sid: SONAR_50CM_US,
+        gyro=lambda: 0.0,
+    )
+    try:
+        fw.configure_servo_timing(blocking=blocking)
+        fw.push_serial2("READY")
+        fw.setup()
+        fw.push_serial2(V2_LINE.replace("prio=0", "prio=1"))
+        for _ in range(8):
+            fw.loop()
+            fw.advance(8000)
+        changes = [t - dt for (_, _, old), (t, dt, new) in zip(snapshots, snapshots[1:])
+                   if old != new]
+        assert changes
+        assert all(t % 20000 == 0 for t in changes)
+        assert all(0 < dt <= 1000 for _, dt, _ in snapshots)
+        assert all(t == prev_t + dt for (prev_t, _, _), (t, dt, _)
+                   in zip(snapshots, snapshots[1:]))
+    finally:
+        fw.close()
+
+
 def test_two_instances_isolated():
     fw1 = FirmwareSIL()
     fw1.push_serial2("READY")

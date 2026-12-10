@@ -274,6 +274,13 @@ class MotorParams:
             self.forward_curve = forward_curve(float(vb) if vb else 12.0)
             _prov("motor.forward_curve", "medido", "N30 2026-11-17, PWM en piso a 11.88 V y carga plena")
 
+        bk = os.environ.get("TWIN_BREAKAWAY")
+        if bk:
+            # 12-09 real 1111-1118 (56 arranques de parking): con pw 70-88 y volante a tope el carro se mueve en <0.1 s; el gemelo
+            # (92 + 49 a tope = 141) esperaba 0.3-0.36 s a que el ESP subiera el pwm: fase 70 5.0 s vs 4.4, parking 14.7 vs 10.9-12.6 s.
+            self.breakaway_pwm, self.breakaway_turn_pwm = (float(v) for v in bk.split(","))
+            _prov("motor.breakaway", "medido", f"TWIN_BREAKAWAY={bk} (base,vuelta): arranque en parking real 1111-1118")
+
 
 def physical_motor(mass_kg=0.70, gear=1.5, v_batt=12.6, mu=0.8, rear_frac=0.55,
                    eff=0.9, wheel_d_mm=43.0, j_rotor=2.5e-9) -> dict:

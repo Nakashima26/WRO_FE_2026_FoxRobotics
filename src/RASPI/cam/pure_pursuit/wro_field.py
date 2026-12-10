@@ -514,12 +514,17 @@ def _layout_field(spec: str, start: str = "cajon") -> Field:
         sec, seat = sec_seat.split("/")
         x, y = section_to_world(sec, *SEATS[seat])
         signs.append(Sign(x, y, _G if c.upper().startswith("G") else _R, sec, seat))
+    # TWIN_PARK_GAP_MM / TWIN_STALL_TAIL_MM: el cajón físico del gemelo (la Pi sigue con PARK_GAP_MM). Se pasan como
+    # argumento: el valor por defecto de _barrier_corners/stall_start_xy se fija al importar y el parche de globales de
+    # layout_field no los alcanzaba (12-09: TWIN_PARK_GAP_MM=270 con TWIN_LAYOUT dejaba el hueco en 264).
+    gap = float(os.environ.get("TWIN_PARK_GAP_MM") or PARK_GAP_MM)
+    tail = float(os.environ.get("TWIN_STALL_TAIL_MM") or STALL_TAIL_GAP_MM)
     if start == "cajon":
-        sx, sy = stall_start_xy(parking, direction, park_w)
+        sx, sy = stall_start_xy(parking, direction, park_w, gap_mm=gap, tail_mm=tail)
     else:
         sx, sy = _start_of(parking)
     return Field(seed=0, direction=direction, single_section=parking, parking_section=parking, cards={},
-                 signs=signs, barriers=_barrier_corners(parking, park_w), start_x=sx, start_y=sy,
+                 signs=signs, barriers=_barrier_corners(parking, park_w, gap_mm=gap), start_x=sx, start_y=sy,
                  start_heading=_heading(parking, direction), start_mode=start, parking_w=park_w)
 
 
