@@ -1425,10 +1425,10 @@ ROUTE_W_VISIBLE = 60.0
 ROUTE_W_UNKNOWN_NEAR = 1.5
 ROUTE_L1_ISLAND_MM = 350.0   # vuelta 1 (asientos sin ver): castigo blando en las rectas a menos de esto de la isla (eje); 0 = apagado
 ROUTE_L1_W_ISLAND = 20.0
-ROUTE_SUAVIZA_MM = 0.0         # >0: la ruta de la DP se abre a la de curvatura mínima con esta holgura (110); mapa completo
+ROUTE_SUAVIZA_MM = 110.0       # gemelo 12-10 (con PP 340): 0/66 1/66 0/18 y 0/66 2/66 vs C 0 1 0 · 0 3, 3v −0.07..−0.35 s. >0: la ruta de la DP se abre a la de curvatura mínima con esta holgura (110); mapa completo
 ROUTE_SUAVIZA_FIJA = False     # holgura exigida al suavizar fija desde la DP (sin trinquete)
 ROUTE_SUAVIZA_EXTRA_MM = 0.0   # con FIJA: holgura de más exigida donde la DP pasa justa (abre junto a señales)
-ROUTE_SUAVIZA_PP_MM = 0.0      # >0: no abrir donde el seguidor simulado (lookahead) pasa más cerca de una señal que con la DP
+ROUTE_SUAVIZA_PP_MM = 340.0    # >0: no abrir donde el seguidor simulado (lookahead) pasa más cerca de una señal que con la DP
 ROUTE_SUAVIZA_L1 = False       # lo mismo en la vuelta 1 (tc >= 1)
 ROUTE_DP_VIEW_MIN_MM = 250.0    # vista que premia la DP para asientos sin ver (vuelta 1)
 ROUTE_DP_VIEW_MAX_MM = 550.0    # orillas542: 1000 (alcance de SURPRISE_SPECIAL_MAX) muestra el verde 50 de E/T1 desde ~810 mm
