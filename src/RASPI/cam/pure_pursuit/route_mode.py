@@ -142,6 +142,10 @@ def _prm_for(unknown, tc=0.0):
     l1s = getattr(C, "ROUTE_L1_SOFT_CLEAR_MM", None)
     if unknown and l1s is not None and float(tc or 0) >= 1.0:
         prm.soft_clear_mm = float(l1s)   # vuelta 1 tras la salida: margen propio (en tc=0 rompe la salida: s3/s33/s45)
+    if float(tc or 0) < 1.0:
+        # salida del cajón (tc0) no se toca: V20/V60 chocaban S/T2 rojo al salir (acomodo 9)
+        prm.w_view_far = prm.w_dodge = 0.0
+        prm.rival_corner = 0
     if unknown and float(tc or 0) < 4.0:
         prm.l1_island_mm = float(getattr(C, "ROUTE_L1_ISLAND_MM", 0.0) or 0.0)   # solo vuelta 1: en la 2 empujaba hacia S/T1 verde (banco isla350 4/66)
     if not unknown:
@@ -181,6 +185,18 @@ def _route_params():
         view_half_deg=float(getattr(C, "ROUTE_DP_VIEW_HALF_DEG", 40.0)),
         w_unknown_near=float(getattr(C, "ROUTE_W_UNKNOWN_NEAR", 1.5)),
         w_l1_island=float(getattr(C, "ROUTE_L1_W_ISLAND", 20.0)),
+        w_dodge=float(getattr(C, "ROUTE_DP_W_DODGE", 0.0) or 0.0),
+        dodge_ok_mm=float(getattr(C, "ROUTE_DP_DODGE_OK_MM", 260.0)),
+        dodge_from_mm=float(getattr(C, "ROUTE_DP_DODGE_FROM_MM", 600.0)),
+        dodge_to_mm=float(getattr(C, "ROUTE_DP_DODGE_TO_MM", 1400.0)),
+        w_view_far=float(getattr(C, "ROUTE_DP_W_VIEW_FAR", 0.0) or 0.0),
+        view_far_entry=bool(getattr(C, "ROUTE_DP_VIEW_FAR_ENTRY", False)),
+        rival_corner=int(getattr(C, "ROUTE_DP_RIVAL_CORNER", 0) or 0),
+        w_center=float(getattr(C, "ROUTE_DP_W_CENTER", 40.0)),
+        center_band_mm=float(getattr(C, "ROUTE_DP_CENTER_BAND_MM", 80.0)),
+        center_u0=float(getattr(C, "ROUTE_DP_CENTER_U0_MM", 600.0)),
+        center_u1=float(getattr(C, "ROUTE_DP_CENTER_U1_MM", 1600.0)),
+        view_far_half_deg=float(getattr(C, "ROUTE_DP_VIEW_FAR_HALF_DEG", 35.0)),
     )
 
 
@@ -196,6 +212,18 @@ def _pwm(name):
     if v is not None:
         return int(v)
     return int(getattr(C, "ROUTE_SLOW_PWM", 100))
+
+
+def _cam_sees(cx, cy, fx, fy, sx, sy, tan_h, rng) -> bool:
+    """Asiento dentro del campo y alcance de la cámara y no tapado por la isla (segmento cámara-asiento)."""
+    dx, dy = sx - cx, sy - cy
+    fwd = dx * fx + dy * fy
+    lat = dx * fy - dy * fx
+    if fwd <= 0.0 or abs(lat) > fwd * tan_h or math.hypot(dx, dy) > rng:
+        return False
+    h = INNER_HALF_MM
+    # shortcut: muestreo de 12 puntos del segmento contra el cuadrado de la isla (lados de 1 m, señales a >= 400 mm)
+    return not any(abs(cx + dx * t) < h and abs(cy + dy * t) < h for t in np.linspace(0.05, 0.95, 12))
 
 
 _COL = {"T4": 0, "T2": 0, "X2": 1, "X1": 1, "T3": 2, "T1": 2}    # columna (w 1000/1500/2000)
@@ -3320,6 +3348,24 @@ class RouteMode:
         best = None          # el más cercano
         best_vis = None      # el más cercano que la cámara está viendo ahora
         wall = None          # el más cercano de la fila exterior que la ruta pasa por el lado de la pared
+        vis_only = getattr(C, "ROUTE_UNSEEN_VIS_ONLY", False) and float(getattr(self, "_tc_max", 0) or 0) >= 1   # salida (tc0) no se toca
+        if vis_only:
+            # Reales CW 1115/1117/1118: la recta S quedaba sin ver detrás de la esquina E->S y el tope corría 2-3 s en la
+            # recta E (y por toda la S): solo frena un asiento que la cámara podría ver ya, o uno más cerca que la
+            # distancia para esquivarlo al lado contrario a la velocidad mandada (v·t_lat + v·sqrt(2·dy/a_lat)).
+            # velocidad medida con la pose (>= 0.1 s de ventana; el gemelo parcha time.monotonic al reloj simulado)
+            now = time.monotonic()
+            prev = getattr(self, "_uv_prev", None)
+            if prev is None or now - prev[0] > 0.5:
+                self._uv_prev, self._uv_v = (now, x, y), getattr(self, "_uv_v", 0.0)
+            elif now - prev[0] >= 0.1:
+                self._uv_v = math.hypot(x - prev[1], y - prev[2]) / (now - prev[0])
+                self._uv_prev = (now, x, y)
+            v_cmd = self._uv_v
+            d_feas = v_cmd * float(getattr(C, "ROUTE_UNSEEN_T_LAT_S", 0.30)) + v_cmd * math.sqrt(
+                2.0 * float(getattr(C, "ROUTE_UNSEEN_DY_MM", 380.0)) / float(getattr(C, "ROUTE_UNSEEN_A_LAT", 1500.0)))
+            tan_h = math.tan(math.radians(float(C.CAMERA_HFOV_DEG) / 2.0))
+            rng = float(getattr(C, "ROUTE_UNSEEN_VIS_RANGE_MM", 1300.0))
         for sec, seat in unknown:
             sx, sy = section_to_world(sec, *SEATS[seat])
             cand = []
@@ -3339,6 +3385,8 @@ class RouteMode:
             if not cand:
                 continue
             s = min(cand)
+            if vis_only and s > d_feas and not _cam_sees(cx, cy, fx, fy, sx, sy, tan_h, rng):
+                continue
             best = s if best is None else min(best, s)
             if (sec, seat) in self.visible:
                 best_vis = s if best_vis is None else min(best_vis, s)

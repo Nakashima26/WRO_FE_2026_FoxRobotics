@@ -93,6 +93,26 @@ class RouteParams:
     sign_extra_mm: float = 0.0      # holgura extra solo blanda (castigo) contra señales; la dura sigue en hard_clear_mm
     l1_island_mm: float = 0.0       # vuelta 1 (hay asientos sin ver): castigo blando en las rectas a d < esto de la isla; 0 = apagado
     w_l1_island: float = 20.0       # por estación · ((l1_island_mm - d) / 100 mm)²
+    # Esquivable (vuelta 1): con un asiento sin ver entre dodge_from y dodge_to mm adelante (eje trasero, marco de su
+    # recta), castigo por estación · (peor desplazamiento lateral a cualquiera de los dos lados de paso − dodge_ok)/100.
+    # Así el carro llega al alcance de confirmación desde un carril que todavía alcanza el lado contrario. 0 = apagado.
+    w_dodge: float = 0.0
+    dodge_ok_mm: float = 260.0
+    dodge_from_mm: float = 600.0
+    dodge_to_mm: float = 1400.0
+    # Vista lejana (vuelta 1): castigo por estado (rumbo incluido) con un asiento sin ver en esa ventana adelante y
+    # fuera del campo de la cámara (como los rivales: salir de la esquina mirando la recta). 0 = apagado.
+    w_view_far: float = 0.0
+    view_far_half_deg: float = 35.0
+    view_far_entry: bool = False    # solo antes de la primera fila sin ver de su recta (recta anterior + esquina)
+    # Esquina tipo rival (Greenbotics/Carltron): 1 = rectas con asientos sin ver, 2 = todas. En esas rectas los
+    # asientos sin ver dejan de ser obstáculo duro (sin compromiso de lado hasta confirmar; el tope sin_ver de
+    # route_mode sigue) y la ruta va al centro del pasillo (±center_band_mm) entre center_u0 y center_u1 (along).
+    rival_corner: int = 0
+    w_center: float = 40.0          # por estación · (exceso fuera de la banda / 100 mm)
+    center_band_mm: float = 80.0
+    center_u0: float = 600.0        # along de la recta (la 1a fila está en 1000): fin de la esquina
+    center_u1: float = 1600.0
 
 
 def _order(direction: str, start: str = "N") -> list[str]:
@@ -459,8 +479,11 @@ def _plan(direction: str, seats: dict, parking: str | None = None,
         _STATIC_CACHE[ckey] = clear
     clear = clear.copy()
     centers = [(px, py) for px, py, _c in pillars] + extra_centers
+    soft_secs = set()
+    if prm.rival_corner and unknown:
+        soft_secs = {sname for sname, seat in unknown if sname in order and seat in SEATS and (sname, seat) not in seats}
     for sname, seat in (unknown or ()):
-        if sname in order and seat in SEATS and (sname, seat) not in seats:
+        if sname in order and seat in SEATS and (sname, seat) not in seats and sname not in soft_secs:
             centers.append(section_to_world(sname, *SEATS[seat]))
     exit_signs = {}
     if prm.corner_exit_clear_mm > 0.0:
@@ -519,7 +542,7 @@ def _plan(direction: str, seats: dict, parking: str | None = None,
     bonus = np.zeros((n, m, m))
     if prm.w_unknown_near > 0.0:
         for sname, seat in (unknown or ()):
-            if sname not in order or seat not in SEATS or (sname, seat) in seats:
+            if sname not in order or seat not in SEATS or (sname, seat) in seats or sname in soft_secs:
                 continue
             ux, uy = section_to_world(sname, *SEATS[seat])
             nk = (gridkey, "near", float(ux), float(uy), prm.w_unknown_near, prm.unknown_near_mm)
@@ -560,6 +583,8 @@ def _plan(direction: str, seats: dict, parking: str | None = None,
                     nz = np.nonzero(vis)
                     _VIS_CACHE[vk] = np.ravel_multi_index((kv[nz[0]],) + nz[1:], bonus.shape)
                 bonus.reshape(-1)[_VIS_CACHE[vk]] -= prm.w_visible   # ~1 % de celdas visibles: solo esas
+    if (prm.w_dodge > 0.0 or prm.w_view_far > 0.0) and unknown:
+        _dodge_view_pen(pen, unknown, seats, order, secs, gridkey, P, xx, yy, hd, prm, direction)
     if hug is not None:
         d_h, a0, a1, w_h = hug
         dsig = 4.0 * _SEC_SIGMA / n
@@ -569,11 +594,75 @@ def _plan(direction: str, seats: dict, parking: str | None = None,
             a = -0.5 * _LANE_MM + (((k - k_par + n // 2) % n) - n // 2) * dsig
             if a0 <= a <= a1:
                 pen[k] += row
+    if prm.rival_corner and unknown:
+        for sname in (order if prm.rival_corner >= 2 else sorted(soft_secs)):
+            ck = (gridkey, "center", sname, prm.w_center, prm.center_band_mm, prm.center_u0, prm.center_u1)
+            if ck not in _VIS_CACHE:
+                sec = secs[order.index(sname)]
+                rel = P - sec.c0
+                u = rel @ sec.f
+                d = _REF_D - rel @ sec.n_in
+                win = (u >= prm.center_u0) & (u <= prm.center_u1) & (d >= -300.0) & (d <= 1100.0)
+                _VIS_CACHE[ck] = prm.w_center * np.clip(np.abs(d - _REF_D) - prm.center_band_mm, 0.0, None) / 100.0 * win
+            pen += _VIS_CACHE[ck][:, None, :]
     if prm.l1_island_mm > 0.0 and unknown:
         # Vuelta 1: pegado a la isla la cámara ve tarde las dos filas (936-944 CCW: mediana 180-245 mm de la isla).
         pen[loc < _LANE_MM] += prm.w_l1_island * np.clip((prm.l1_island_mm - D) / 100.0, 0.0, None) ** 2
     return _solve(direction, seats, parking, prm, start_section, laps, unknown, anchor, lock, park_w, extra, hug,
                   t0, n, m, D, P, O, V, pen, bonus, bad, side_rules, pillars, fallback_anchor=fallback_anchor)
+
+
+def _dodge_view_pen(pen, unknown, seats, order, secs, gridkey, P, xx, yy, hd, prm, direction):
+    """w_dodge / w_view_far (ver RouteParams), sumados a pen in situ. Solo depende de la malla y del asiento: caché.
+
+    Ventana = distancia en línea recta (cámara o eje) al asiento entre dodge_from y dodge_to: así cuenta también la
+    recta anterior y la esquina (reales CW 1114-1118: S/T2 interior de la primera fila nunca entró a la cámara porque
+    la esquina E->S se tomó por fuera; quedó sin ver toda la vuelta 1 y sin_ver costó 6-8.6 s)."""
+    marg = SIGN_MM / 2.0 * math.sqrt(2.0) + _HALF_W + prm.hard_clear_mm
+    cam = float(getattr(C, "CAMERA_FWD_MM", 140.0))
+    live = [(sname, seat) for sname, seat in unknown if sname in order and seat in SEATS and (sname, seat) not in seats]
+    first = {}                                                             # recta -> along de su primera fila sin ver
+    for sname, seat in live:
+        u = secs[order.index(sname)].frame(*section_to_world(sname, *SEATS[seat]))[0]
+        first[sname] = min(first.get(sname, u), u)
+    tan_v = math.tan(math.radians(prm.view_far_half_deg))
+    for sname, seat in live:
+        ux, uy = section_to_world(sname, *SEATS[seat])
+        u_end = first[sname] - 150.0   # esquivable: solo antes de la primera fila sin ver de su recta
+        key = (gridkey, "dodge", float(ux), float(uy), u_end, direction, prm.w_dodge, prm.dodge_ok_mm, prm.dodge_from_mm,
+               prm.dodge_to_mm, prm.w_view_far, prm.view_far_half_deg, prm.view_far_entry, marg, cam)
+        if key not in _VIS_CACHE:
+            sec = secs[order.index(sname)]
+            u_s, d_s = sec.frame(ux, uy)
+            dist = np.hypot(P[..., 0] - ux, P[..., 1] - uy)                 # (n, m)
+            near = (dist >= prm.dodge_from_mm - cam) & (dist <= prm.dodge_to_mm)
+            ks = np.flatnonzero(near.any(axis=1))
+            row = None
+            if prm.w_dodge > 0.0 and len(ks):
+                rel = P[ks] - sec.c0
+                u = rel @ sec.f
+                d = _REF_D - rel @ sec.n_in
+                win = near[ks] & (u <= u_end) & (u >= u_end - prm.dodge_to_mm)
+                row = prm.w_dodge * np.clip(np.abs(d - d_s) + marg - prm.dodge_ok_mm, 0.0, None) / 100.0 * win
+            cells = np.empty(0, np.intp)
+            if prm.w_view_far > 0.0 and len(ks):
+                s, c = np.sin(hd[ks]), np.cos(hd[ks])                       # (k, m, m): rumbo del tramo j->i
+                dx = ux - (xx[ks] + cam * s)
+                dy = uy - (yy[ks] + cam * c)
+                fwd = dx * s + dy * c
+                lat = dx * c - dy * s
+                r = np.hypot(dx, dy)
+                out = ((r >= prm.dodge_from_mm) & (r <= prm.dodge_to_mm)
+                       & ((fwd <= 0.0) | (np.abs(lat) > fwd * tan_v)))
+                out &= (((P[ks] - sec.c0) @ sec.f) < (u_end if prm.view_far_entry else u_s))[:, None, :]   # antes de pasarlo
+                nz = np.nonzero(out)
+                cells = np.ravel_multi_index((ks[nz[0]],) + nz[1:], pen.shape)
+            _VIS_CACHE[key] = (ks, row, cells)
+        ks, row, cells = _VIS_CACHE[key]
+        if row is not None:
+            pen[ks] += row[:, None, :]
+        if len(cells):
+            pen.reshape(-1)[cells] += prm.w_view_far
 
 
 def _shorter(lock: dict, n: int) -> dict:

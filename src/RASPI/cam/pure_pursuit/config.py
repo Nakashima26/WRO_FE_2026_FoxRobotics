@@ -1427,6 +1427,23 @@ ROUTE_L1_W_ISLAND = 20.0
 ROUTE_DP_VIEW_MIN_MM = 250.0    # vista que premia la DP para asientos sin ver (vuelta 1)
 ROUTE_DP_VIEW_MAX_MM = 550.0    # orillas542: 1000 (alcance de SURPRISE_SPECIAL_MAX) muestra el verde 50 de E/T1 desde ~810 mm
 ROUTE_DP_VIEW_HALF_DEG = 40.0
+# Vuelta 1, asientos sin ver (esquiva 12-09, opt-in): ROUTE_DP_W_DODGE castiga llegar al alcance de confirmación
+# (FROM..TO mm adelante del eje) desde un carril que no alcanza los dos lados de paso (|d - d_asiento| + margen > OK);
+# ROUTE_DP_W_VIEW_FAR castiga los estados con ese asiento fuera del campo de la cámara (salir de la esquina mirando la recta).
+ROUTE_DP_W_DODGE = 0.0
+ROUTE_DP_DODGE_OK_MM = 260.0
+ROUTE_DP_DODGE_FROM_MM = 600.0
+ROUTE_DP_DODGE_TO_MM = 1400.0
+ROUTE_DP_W_VIEW_FAR = 0.0
+ROUTE_DP_VIEW_FAR_ENTRY = False   # True: el castigo de vista solo antes de la 1a fila sin ver de cada recta (esquina de entrada)
+# Esquina tipo rival (esquiva 12-10, opt-in): 1 = solo rectas con asientos sin ver, 2 = siempre. Asientos sin ver de esas
+# rectas sin obstáculo duro (lado hasta confirmar; tope sin_ver sigue) y centro del pasillo ±BAND entre U0 y U1 (along).
+ROUTE_DP_RIVAL_CORNER = 0
+ROUTE_DP_W_CENTER = 40.0
+ROUTE_DP_CENTER_BAND_MM = 80.0
+ROUTE_DP_CENTER_U0_MM = 600.0
+ROUTE_DP_CENTER_U1_MM = 1600.0
+ROUTE_DP_VIEW_FAR_HALF_DEG = 35.0
 ROUTE_STOP_MM = 750.0
 ROUTE_SLOWDOWN_MM = 1300.0
 ROUTE_SLOW_PWM = 100
@@ -1589,6 +1606,14 @@ ROUTE_LAP1_OPEN = False   # vuelta 1: sin asiento sin ver a < ROUTE_SLOWDOWN_MM 
 # ROUTE_SLOWDOWN_MM, rampa física: llegar a ROUTE_UNSEEN_PWM a esta distancia (mm) del asiento
 # frenando con ROUTE_PROFILE_A_BRAKE_MM_S2 y latencia ROUTE_PROFILE_LATENCY_S. None = escalón.
 ROUTE_UNSEEN_RAMP_MM = None
+# Vuelta 1 (esquiva 12-09, opt-in): el tope sin_ver solo cuenta asientos que la cámara podría ver ya (campo
+# CAMERA_HFOV_DEG, alcance ROUTE_UNSEEN_VIS_RANGE_MM, sin la isla en medio) o más cerca que v·T_LAT + v·sqrt(2·DY/A_LAT)
+# a la velocidad mandada. Reales CW 1115/1117/1118: 2-3 s de tope en la recta E por asientos de S tras la esquina.
+ROUTE_UNSEEN_VIS_ONLY = False
+ROUTE_UNSEEN_VIS_RANGE_MM = 1300.0
+ROUTE_UNSEEN_T_LAT_S = 0.30
+ROUTE_UNSEEN_DY_MM = 380.0
+ROUTE_UNSEEN_A_LAT = 1500.0
 # Medición (seat_roi.py): registra [ROI] por asiento de frente a la cámara. Solo log.
 SEAT_ROI_LOG = False
 SEAT_ROI_MIN_FRAC = 0.25   # fracción mínima de píxeles de un color en la ROI para decidir color

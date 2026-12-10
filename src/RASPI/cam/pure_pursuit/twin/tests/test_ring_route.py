@@ -170,3 +170,21 @@ def test_vuelta1_se_aleja_de_la_isla_en_rectas():
     # mapa completo (sin asientos sin ver): no cambia
     full = RR.plan("CCW", {}, "W", prm=RR.RouteParams(l1_island_mm=350.0), unknown=[])
     assert isla(full, "NES") == pytest.approx(isla(RR.plan("CCW", {}, "W", prm=RR.RouteParams(), unknown=[]), "NES"))
+
+
+def test_cam_sees_fov_and_island():
+    from pure_pursuit.route_mode import _cam_sees
+    t = math.tan(math.radians(41.5))
+    assert _cam_sees(700, 0, 0, -1, 500, -900, t, 1300)            # recta E hacia el sur: S/T2 adelante
+    assert not _cam_sees(700, 0, 0, -1, 0, -900, t, 1300)          # la isla tapa el segmento
+    assert not _cam_sees(1200, -261, 0, -1, 500, -900, t, 1300)    # 47° de lado: fuera del campo
+
+
+def test_view_far_off_is_identical_and_on_changes_route():
+    unk = [("S", s) for s in SEATS] + [("W", s) for s in SEATS]
+    seats = {("E", "T1"): "Green", ("E", "T2"): "Red"}
+    a = RR.plan("CW", seats, "W", prm=RR.RouteParams(), unknown=unk)
+    b = RR.plan("CW", seats, "W", prm=RR.RouteParams(w_view_far=0.0, w_dodge=0.0, rival_corner=0), unknown=unk)
+    assert np.array_equal(a.x, b.x) and np.array_equal(a.y, b.y)
+    c = RR.plan("CW", seats, "W", prm=RR.RouteParams(w_view_far=60.0), unknown=unk)
+    assert c.report["feasible"] and not np.array_equal(a.x, c.x)
