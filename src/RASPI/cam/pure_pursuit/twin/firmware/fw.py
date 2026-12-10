@@ -121,6 +121,10 @@ class FirmwareSIL:
         lib.sil_setup.restype = ctypes.c_int
         lib.sil_loop.argtypes = []
         lib.sil_loop.restype = None
+        lib.sil_advance.argtypes = [ctypes.c_uint64]
+        lib.sil_advance.restype = None
+        lib.sil_configure_servo_timing.argtypes = [ctypes.c_bool, ctypes.c_bool]
+        lib.sil_configure_servo_timing.restype = None
         lib.sil_now_us.argtypes = []
         lib.sil_now_us.restype = ctypes.c_uint64
         lib.sil_set_now_us.argtypes = [ctypes.c_uint64]
@@ -239,6 +243,14 @@ class FirmwareSIL:
 
     def loop(self) -> None:
         self._lib.sil_loop()
+        if self._native_sync:
+            self._native_sync()
+
+    def configure_servo_timing(self, *, blocking: bool) -> None:
+        self._lib.sil_configure_servo_timing(True, blocking)
+
+    def advance(self, us: int) -> None:
+        self._lib.sil_advance(us)
         if self._native_sync:
             self._native_sync()
 
