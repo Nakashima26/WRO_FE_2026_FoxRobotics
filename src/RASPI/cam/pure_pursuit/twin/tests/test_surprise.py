@@ -630,6 +630,24 @@ def test_tall_near_min(monkeypatch, near_min, z, expected):
     assert o['confirmed_mm'] == expected
 
 
+@pytest.mark.parametrize('color,z,expected', [('Red', 125.0, 100), ('Red', 128.0, 100), ('Red', 133.0, 150),
+                                              ('Green', 125.0, 150)])
+def test_red_tall_near_min(monkeypatch, color, z, expected):
+    # orillas1132 E/T3: rojo normal 122-125 a ~800 mm se declaró 150; verdes 150 reales bajan a 130 (1131).
+    import pure_pursuit.surprise as S
+    monkeypatch.setattr(C, 'SURPRISE_TALL_NEAR_MIN_MM', 120.0, raising=False)
+    monkeypatch.setattr(C, 'SURPRISE_TALL_NEAR_MIN_RED_MM', 130.0, raising=False)
+    monkeypatch.setattr(S, 'estimate_height', lambda *a, **k: z)
+    params = TwinParams(); cam = CameraModel(params.camera, params); bev, _ = cam.build_bev()
+    interpreter = SurpriseInterpreter()
+    other = 'Green' if color == 'Red' else 'Red'
+    for _ in range(C.SURPRISE_CONFIRM_FRAMES + 1):
+        interpreter.interpret({color: [(300, 300, 60, 60)], other: []}, bev, (480, 640, 3))
+    o = interpreter.observations[-1]
+    assert o['foot_distance_mm'] <= C.SURPRISE_TALL_NEAR_MM
+    assert o['confirmed_mm'] == expected
+
+
 @pytest.mark.parametrize('near_min,expected', [(120.0, 100), (None, None)])
 def test_orillas1036_normal_between_tol_and_near_min(monkeypatch, near_min, expected):
     # 1036 S/T1: rojo normal con caja limpia midió 114-124 a 0.78-0.94 m; ni normal (100±14) ni alto (>=120): sin votos.

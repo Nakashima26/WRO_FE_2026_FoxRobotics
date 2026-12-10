@@ -482,6 +482,16 @@ class SurpriseInterpreter:
                 # Banco 12-05 (calib a3aa6829): el 150 mide 123-133 de 0.5 a 1.5 m. Normales reales 1013-1021 a <=800 mm:
                 # rojo <=116, verde <=106. De cerca el corte 100/150 baja de 125 (clase más cercana) a este valor.
                 near_min = getattr(C, "SURPRISE_TALL_NEAR_MIN_MM", None)
+                # orillas1132 E/T3: rojo normal movido contra la pared negra midió 122-125 a ~800 mm y se declaró 150.
+                # Los rojos 150 reales con la calib 27d446fa miden 143-160 (1119/1124/1129); los verdes 150 bajan a 130
+                # (1131), así que el corte de cerca sube solo para el rojo. Entre 100+tol y este corte el rojo es normal.
+                red_near = getattr(C, "SURPRISE_TALL_NEAR_MIN_RED_MM", None)
+                if red_near is not None and color == "Red":
+                    near_min = red_near
+                    if (candidate == 150 and not clipped_tall and height is not None and height < float(red_near)
+                            and foot is not None
+                            and (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX <= float(C.SURPRISE_TALL_NEAR_MM)):
+                        candidate = 100
                 if (near_min is not None and candidate == 100 and height >= float(near_min) and foot is not None
                         and (C.ROBOT_BEV_Y-foot[1])*C.MM_PER_PX <= float(C.SURPRISE_TALL_NEAR_MM)):
                     candidate = 150

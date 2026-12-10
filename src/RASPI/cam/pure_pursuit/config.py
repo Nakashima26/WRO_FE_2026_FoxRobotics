@@ -2031,6 +2031,7 @@ SURPRISE_RED_TALL_MIN_MM = 0.0   # rojo medido >= esto = 150, también arriba de
 SURPRISE_RED_TALL_MAX_MM = None   # pie máximo de ese 150 rojo; None = SURPRISE_TALL_MAX_MM
 SURPRISE_TALL_NEAR_MM = 800.0   # pie: más cerca, una lata leída 125-150 es la de 150 (cima subestimada de cerca, orillas604); más lejos ±tolerancia
 SURPRISE_TALL_NEAR_MIN_MM = None   # pie <= TALL_NEAR_MM: altura >= esto = 150 (None = corte 125 por clase más cercana)
+SURPRISE_TALL_NEAR_MIN_RED_MM = None   # corte de cerca solo del rojo (None = SURPRISE_TALL_NEAR_MIN_MM); orillas1132: rojo normal 122-125
 SURPRISE_CLEAN_SPECIAL_EARLY = False   # confirma especiales cercanos con una racha limpia, aunque el pie se aleje
 SURPRISE_START_APPROACH_MM = 0.0   # acercamiento exigido en el arranque
 SURPRISE_SIDE_CLIP_SMALL = False   # opt-in: caja cortada solo de lado (cima y pie enteros) que mide 50 cuenta como chico y publica su pie (orillas558/561/562)
