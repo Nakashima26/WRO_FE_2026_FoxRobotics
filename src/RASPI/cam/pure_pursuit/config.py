@@ -1615,7 +1615,7 @@ ROUTE_PROFILE_A_LAT_MM_S2 = 1500.0    # aceleración lateral máxima
 ROUTE_PROFILE_A_BRAKE_MM_S2 = 600.0   # desaceleración disponible para frenar antes de una curva
 ROUTE_PROFILE_LATENCY_S = 0.25        # adelanto por latencia Pi->ESP->motor
 # Optional race-lap speed envelope. Distances are measured from the route centerline.
-ROUTE_L23_A_LAT_LIBRE_MM_S2 = None
+ROUTE_L23_A_LAT_LIBRE_MM_S2 = 2500.0
 ROUTE_L23_LIBRE_HAZ_MM = 350.0
 ROUTE_L23_PROFILE_CLEAR_A_LAT_MM_S2 = None
 ROUTE_L1_PROFILE_CLEAR_A_LAT_MM_S2 = None
