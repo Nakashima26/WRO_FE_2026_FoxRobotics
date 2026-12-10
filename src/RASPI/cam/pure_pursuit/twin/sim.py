@@ -40,6 +40,7 @@ _STUCK_WINDOW_S = 8.0
 _STUCK_PROGRESS_MM = 50.0
 _STOP_M2 = os.environ.get("TWIN_STOP_M2") == "1"
 _STOP_TC = int(os.environ.get("TWIN_STOP_TC") or 0)
+_LOG_T = os.environ.get("TWIN_LOG_T") == "1"   # pi.log con "[TWT] t" por cuadro: hora de DMAP/RVSRC como el log real (paridad_runs.py)
 _STOP_EXIT = os.environ.get("TWIN_STOP_EXIT") == "1"   # corta al salir de INICIO (est I -> otro): banco de salida del cajón
 _STOPPED_SPEED_MM_S = 15.0
 _STOPPED_HOLD_S = 0.5
@@ -1087,6 +1088,8 @@ class Sim:
                             frame_callback, "wants_images", lambda: True)()
                         if sim_clk is not None:
                             sim_clk[0] = t_end
+                        if _LOG_T:
+                            print(f"[TWT] {t_end:.3f}")
                         result = runtime.process_frame(
                             frame, now=t_end, armed=armed,
                             need_bev_frame=want_img, oracle=ofr,
