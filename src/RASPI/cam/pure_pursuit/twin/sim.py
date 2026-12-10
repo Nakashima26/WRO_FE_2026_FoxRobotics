@@ -40,6 +40,8 @@ _STUCK_WINDOW_S = 8.0
 _STUCK_PROGRESS_MM = 50.0
 _STOP_M2 = os.environ.get("TWIN_STOP_M2") == "1"
 _STOP_TC = int(os.environ.get("TWIN_STOP_TC") or 0)
+REAL_1209_PARAMS = {"steering.servo_center_deg": 81.0, "steering.backlash_deg": 9.0,
+                    "steering.table_left": [[0, 0], [15, 8.44], [35, 17.94], [60, 29.54], [90, 53.0]]}
 _STOP_EXIT = os.environ.get("TWIN_STOP_EXIT") == "1"   # corta al salir de INICIO (est I -> otro): banco de salida del cajón
 _STOPPED_SPEED_MM_S = 15.0
 _STOPPED_HOLD_S = 0.5
@@ -441,7 +443,11 @@ class Sim:
         self.park_pos = park_pos
         self.params = params or TwinParams()
         # TWIN_PARAMS='{"tof.noise_sigma_mm": 15}': calibración contra corridas reales sin tocar params.py.
-        for key, val in json.loads(os.environ.get("TWIN_PARAMS") or "{}").items():
+        # TWIN_REAL_1209=1: dirección ajustada a los ACK reales 1109-1121 (paridad.noindex/fitsteer.py: juego total ~14-16 u de servo,
+        # tau 0.06-0.10 s, centro 81, izq/der 0.87); el gemelo da lo mismo con media holgura 9, centro 81 e izquierda x0.94. TWIN_PARAMS manda encima.
+        over = dict(REAL_1209_PARAMS) if os.environ.get("TWIN_REAL_1209") == "1" else {}
+        over.update(json.loads(os.environ.get("TWIN_PARAMS") or "{}"))
+        for key, val in over.items():
             grp, name = key.split(".")
             obj = getattr(self.params, grp)
             if not hasattr(obj, name):
@@ -523,6 +529,13 @@ class Sim:
         # (desenfoque por movimiento, 3 renders a lo largo de ella); TWIN_CAM_NOISE = sigma del grano (niveles 0-255).
         cam_exp = float(os.environ.get("TWIN_CAM_EXPOSURE_S") or 0.0)
         cam_noise = float(os.environ.get("TWIN_CAM_NOISE") or 0.0)
+        # TWIN_CAM_WARP="k1,dy[,dy_sd]": residuo de lente/montaje que la calibración de la Pi no conoce (12-09, votos reales
+        # 1109-1121: error de rango +111 mm a 1.1-1.4 m y +313 a >1.4 m, p75 233 mm a 28-35° del eje; el gemelo, que dibuja con
+        # la misma lente que la Pi deshace, daba -59 y 99). k1 radial (r normalizado a media anchura), dy px hacia arriba, dy_sd por cuadro,
+        # roll grados de giro sobre el eje óptico (real: un lado sale +176/+234 mm más lejos a >1.1 m y el otro -35/-103 = cámara girada).
+        # Opt-in aparte de TWIN_REAL_1209: "0,3,2,2" reproduce los votos reales por lado, pero a 6 ruidos no sube la paridad (4/12 vs 6/12).
+        cam_warp = [float(x) for x in os.environ["TWIN_CAM_WARP"].split(",")] if os.environ.get("TWIN_CAM_WARP") else None
+        cam_warp_maps = None
         cam_sjit = float(os.environ.get("TWIN_CAM_SIGN_JITTER_MM") or 0.0)
         cam_jit = np.zeros(2)
         sim_clk = None
@@ -1077,6 +1090,19 @@ class Sim:
                                 qx, qy, qh = _pose_at(history, max(0.0, t_cam - cam_exp * _i / (_n - 1)))
                                 acc += cam.render_camera(rfield, qx, qy, qh)
                             frame = (acc / _n).astype(np.uint8)
+                        if frame is not None and cam_warp is not None:
+                            import cv2
+                            if cam_warp_maps is None:
+                                hh, ww = frame.shape[:2]
+                                yy, xx = np.mgrid[0:hh, 0:ww].astype(np.float32)
+                                cx, cy, rn = (ww - 1) / 2.0, (hh - 1) / 2.0, ww / 2.0
+                                r2 = ((xx - cx) ** 2 + (yy - cy) ** 2) / rn ** 2
+                                ux, uy = (xx - cx) / (1 + cam_warp[0] * r2), (yy - cy) / (1 + cam_warp[0] * r2)
+                                ro = np.radians(cam_warp[3]) if len(cam_warp) > 3 else 0.0
+                                cam_warp_maps = ((cx + np.cos(ro) * ux - np.sin(ro) * uy).astype(np.float32), (cy + np.sin(ro) * ux + np.cos(ro) * uy).astype(np.float32))
+                            dy = cam_warp[1] + (float(cam_rng.normal(0.0, cam_warp[2])) if len(cam_warp) > 2 and cam_warp[2] > 0 else 0.0)
+                            # obs(p) = modelo(c + (p - c)/(1 + k1 r^2) + dy): con k1 > 0 lo de la orilla sale más afuera, dy > 0 sube la imagen
+                            frame = cv2.remap(frame, cam_warp_maps[0], cam_warp_maps[1] + np.float32(dy), cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
                         if frame is not None and cam_noise > 0.0:
                             frame = np.clip(frame + cam_rng.normal(0.0, cam_noise, frame.shape), 0, 255).astype(np.uint8)
                         render_s += time.perf_counter() - t_render0
