@@ -905,7 +905,7 @@ class RouteMode:
                 self.loc.cam_update(self.cam_feet, dm.confirmed, apply=(cam_mode == "on"), ack=ack or "")
             except Exception as e:
                 print(f"[CAMLOC] error {e}", flush=True)
-        self.cam_feet = None
+        self._g2_feet, self.cam_feet = self.cam_feet, None
         pose = self.loc.pose() if self.loc.odom is not None else (dm.pose_xy[0], dm.pose_xy[1], float(dm.heading))
         if self.loc.odom is not None:
             self._sync_map(dm, ack, pose)
@@ -1493,6 +1493,12 @@ class RouteMode:
             self._rvt("cte_l0")
         self.pi_steer = (bool(self.upload) and not self.hold
                          and bool(getattr(C, "ROUTE_UPLOAD_PI_STEER", False)) and self._upload_risky())
+        self._g2_pq = None
+        if (getattr(C, "ROUTE_L1_GAP2", False) and self.fixed and not self.hold and unknown
+                and tc is not None and 1 <= tc < 4):
+            self._g2_pq = self._gap2_points(dm, pose, ack or "")
+            if self._g2_pq:
+                self.pi_steer = True   # modo Q del ESP: pure pursuit hacia estos puntos en vez de la ruta
         if self.upload:
             # Mientras la ruta nueva no llega completa al ESP, lento; detenido
             # si cambió desde la pose (otro carril cerca del carro).
@@ -3549,9 +3555,62 @@ class RouteMode:
         self._tf_prev = (tx_n, ty_n, th_n, now)
         return tx_n, ty_n, th_n
 
+    def _gap2_points(self, dm, pose, ack) -> list:
+        """ROUTE_L1_GAP2 (como los rivales): la señal más cercana que la cámara ve ahora (pie crudo, sin mapa ni asiento)
+        y la pared/isla del lado de paso por el ToF de ese lado (geometría si no la ve), todo desde la pose actual: el
+        error de pose se cancela. Objetivo = punto medio cara-pared a la altura de la señal; puntos pq (marco del ESP)
+        de una rampa cosenoidal desde el carro hasta ahí. [] sin señal a la vista."""
+        x, y, hd = pose
+        best = None
+        for wx, wy, color, fwd, _lat in feet_world(self._g2_feet or (), (x, y), hd):
+            if 250.0 <= fwd <= float(getattr(C, "ROUTE_L1_GAP2_RANGE_MM", 1000.0)) and (best is None or fwd < best[3]):
+                best = (wx, wy, color, fwd)
+        if best is None:
+            return []
+        wx, wy, color, _f = best
+        for nm in "NESW":
+            sec = RR._sec(nm, dm.direction)
+            u_s, d_s = sec.frame(wx, wy)
+            if 700.0 <= u_s <= 2300.0 and -100.0 <= d_s <= 1100.0:
+                break
+        else:
+            return []
+        u_c, d_c = sec.frame(x, y)
+        h = math.radians(hd)
+        psi = math.atan2(math.sin(h) * sec.f[1] - math.cos(h) * sec.f[0], math.sin(h) * sec.f[0] + math.cos(h) * sec.f[1])
+        if u_s - u_c < 150.0 or abs(psi) > math.radians(35.0):
+            return []
+        cw = dm.direction == "CW"
+        go_in = (color == "Red") == cw
+        face = d_s - SIGN_MM / 2.0 if go_in else d_s + SIGN_MM / 2.0
+        right = go_in == cw   # la isla queda a la derecha en CW
+        t = _ack_num(ack, "tR" if right else "tL")
+        mx = abs(C.SENSOR_MOUNTS["tof_right" if right else "tof_left"][0])
+        if t is not None and 30.0 < t < 900.0 and abs(psi) < math.radians(25.0):
+            wall = d_c + (-1.0 if go_in else 1.0) * (mx + t) * math.cos(psi)
+        else:
+            wall = 0.0 if go_in else 1000.0 - (200.0 if sec.name == dm.parking else 0.0)
+        m = C.ROBOT_WIDTH_MM / 2.0 + 40.0
+        d_t = 0.5 * (face + wall)
+        d_t = min(d_t, face - m) if go_in else max(d_t, face + m)
+        d_t = min(max(d_t, 100.0), 900.0)
+        u_t = u_s - 150.0   # el eje trasero llega al objetivo con la trompa en la señal
+        ds = self.shift - self.esp_shift
+        ax, ay = self.axis
+        out = []
+        for a in range(100, 801, 100):
+            u = u_c + a
+            k = min(max((u - u_c) / max(u_t - u_c, 1.0), 0.0), 1.0)
+            d = d_c + (d_t - d_c) * 0.5 * (1.0 - math.cos(math.pi * k))
+            px, py = sec.c0 + sec.f * u + sec.n_in * (RR._REF_D - d)
+            out.append((float(px) - ds * ax, float(py) - ds * ay))
+        return out
+
     def _pi_points(self) -> list:
         """ps=1: puntos de la ruta nueva adelante del punto más cercano de la Pi (ROUTE_UPLOAD_PI_POINTS_MM),
         en el marco de la ruta activa del ESP. El ESP sigue con ellos su propio pure pursuit (ver config)."""
+        if getattr(self, "_g2_pq", None):
+            return self._g2_pq
         offs = getattr(C, "ROUTE_UPLOAD_PI_POINTS_MM", ()) or ()
         f = self.follower
         if not offs or f is None or f.i < 0:

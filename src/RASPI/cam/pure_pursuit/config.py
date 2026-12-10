@@ -1427,6 +1427,8 @@ ROUTE_L1_ISLAND_MM = 350.0   # vuelta 1 (asientos sin ver): castigo blando en la
 ROUTE_L1_GAP = False          # vuelta 1 (1<=tc<4, asientos sin ver) sin DP: centro del carril + punto medio señal-pared (RR.plan_gap); no cabe -> DP
 ROUTE_L1_GAP_APEX_MM = 250.0  # ROUTE_L1_GAP: d (a la isla) del ápice de cada esquina
 ROUTE_L1_GAP_RAMP_R_MM = 400.0  # ROUTE_L1_GAP: radio de las rampas de regreso al centro del carril
+ROUTE_L1_GAP2 = False         # vuelta 1: con señal a la vista, el ESP (modo Q) va al punto medio cara-pared medido desde el carro (pie crudo + ToF)
+ROUTE_L1_GAP2_RANGE_MM = 1000.0  # ROUTE_L1_GAP2: alcance (adelante del eje trasero) de la señal que manda
 ROUTE_L1_W_ISLAND = 20.0
 ROUTE_DP_VIEW_MIN_MM = 250.0    # vista que premia la DP para asientos sin ver (vuelta 1)
 ROUTE_DP_VIEW_MAX_MM = 550.0    # orillas542: 1000 (alcance de SURPRISE_SPECIAL_MAX) muestra el verde 50 de E/T1 desde ~810 mm
