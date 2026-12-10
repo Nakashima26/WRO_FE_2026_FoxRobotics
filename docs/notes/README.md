@@ -15,7 +15,7 @@ These are the team's day-to-day working notes: hand-offs between work sessions, 
 |---|---|
 | [`MODO_RUTA.md`](MODO_RUTA.md) | Route mode design (README §8) |
 | [`twin_plan.md`](twin_plan.md), [`TODO_twin.md`](TODO_twin.md) | Digital twin plan, task list and history (README §9) |
-| [`HANDOFF.md`](HANDOFF.md), [`HANDOFF_PARKING.md`](HANDOFF_PARKING.md), [`HANDOFF_PERFIL.md`](HANDOFF_PERFIL.md), [`HANDOFF_LOCALIZACION_TOF.md`](HANDOFF_LOCALIZACION_TOF.md), [`GROK_HANDOFF.md`](GROK_HANDOFF.md), [`PROMPT_SIGUIENTE.md`](PROMPT_SIGUIENTE.md) | Hand-offs between work sessions: state, open problems, next steps |
+| [`HANDOFF.md`](HANDOFF.md), [`HANDOFF_PARKING.md`](HANDOFF_PARKING.md), [`HANDOFF_PERFIL.md`](HANDOFF_PERFIL.md), [`HANDOFF_LOCALIZACION_TOF.md`](HANDOFF_LOCALIZACION_TOF.md) | Hand-offs between work sessions: state, open problems, next steps |
 | [`PLAN_v2.md`](PLAN_v2.md), [`PLAN_TIEMPO.md`](PLAN_TIEMPO.md), [`VUELTA1.md`](VUELTA1.md) | v2 plan; lap-time and lap-1 improvement plans |
 | [`CALIBRACION.md`](CALIBRACION.md) | Step-by-step calibration of the car for the twin (README §12.4) |
 | [`SURPRISE_RULE_2026.md`](SURPRISE_RULE_2026.md) | Notes on the 2026 extra task (surprise rule) |

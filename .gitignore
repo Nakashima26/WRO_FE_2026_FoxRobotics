@@ -59,3 +59,6 @@ src/RASPI/cam/runs/
 # Grabaciones de corridas (journals, capturas) — se quedan locales
 video/corridas_*/
 video/campo_seed*.png
+
+# Local AI-assistant config and worktrees
+.claude/
