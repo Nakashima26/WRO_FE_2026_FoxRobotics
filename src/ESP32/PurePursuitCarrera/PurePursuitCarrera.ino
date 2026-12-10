@@ -238,6 +238,7 @@ int velocidadMotor = 160;
 int centroServo    = 81;   // 2026-12-01 servo nuevo: recto ~80-82 (orillas686: 72-77 curveaba +24°/m a la derecha). Antes 75, recto medido 2026-10-24 (rectas a PWM 150 llegando desde 55 y desde 95; SeguirRuta va derecho con 75). El 78 era la mitad de 1..156
 const int SERVO_MIN_DEG = 1;    // tope derecho medido 2026-10-22
 const int SERVO_MAX_DEG = 173;  // tope izquierdo mecánico del servo nuevo (usuario 2026-12-01: de ahí en adelante zumba). Antes 156 (servo viejo, medido 2026-10-22)
+const float SERVO_JUEGO_COMP = 0.0f;   // u servo: al invertir el sentido del comando suma ±esto (compensa el juego); 0 = apagado
 // Dirección medida 2026-10-22 en el tapete (twin/calib/medidas_20261022): grados de rueda
 // equivalente (bicicleta, atan(113/R)) por tick de servo desde el centro, uno por lado.
 // Der lineal hasta el tope (servo 1 -> R 123 mm); izq lineal hasta 144 y de 148 a 156 se
@@ -2720,8 +2721,17 @@ void servoFlush() {
 
 void escribirServo(int angulo) {
   angulo = constrain(angulo, 0, 180);
-  ultimoServo = angulo;
-  int pulso = map(angulo, 0, 180, 500, 2500);
+  // juegoDir: sentido del último movimiento del comando (+1/-1/0); solo cambia al invertirse
+  static int juegoDir = 0;
+  if (SERVO_JUEGO_COMP > 0) {
+    int d = angulo - ultimoServo;
+    if (d >= 1) juegoDir = 1;
+    else if (d <= -1) juegoDir = -1;
+  }
+  ultimoServo = angulo;   // el ACK y la Pi ven el comando sin compensar
+  int escrito = angulo;
+  if (SERVO_JUEGO_COMP > 0) escrito = constrain((int)lroundf(angulo + juegoDir * SERVO_JUEGO_COMP), 0, 180);
+  int pulso = map(escrito, 0, 180, 500, 2500);
   int duty  = (pulso * ((1 << resServo) - 1)) / 20000;
   servoDutyPend = duty;
   servoFlush();
