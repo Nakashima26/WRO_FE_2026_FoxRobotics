@@ -719,7 +719,7 @@ const float LAZO_CODO_PWM    = 155.0f;
 const float LAZO_V_255       = 1575.0f; // mm/s a PWM 255 (adelante) = máx. del N30 con pila cargada (N30Test 2026-11-17)
 const float LAZO_V_MAX       = 0.0f;  // mm/s; 0 = sin tope
 const float LAZO_V_MAX_L1    = 0.0f;    // mm/s tope propio de vuelta 1 (tc<4, fuera de INICIO); 0 = usa LAZO_V_MAX
-const float LAZO_V_MAX_L23   = 1300.0f;   // mm/s tope de vueltas 2-3 (antes sin tope: real 948-954 pila nueva 1430-1500; usuario -200); 0 = sin tope
+const float LAZO_V_MAX_L23   = 1500.0f;   // mm/s tope de vueltas 2-3 (antes sin tope: real 948-954 pila nueva 1430-1500; usuario -200); 0 = sin tope
 const float LAZO_KP          = 0.10f;   // PWM por mm/s
 const float LAZO_KI          = 0.60f;   // PWM por mm/s·s
 const float LAZO_I_MAX       = 80.0f;   // PWM
