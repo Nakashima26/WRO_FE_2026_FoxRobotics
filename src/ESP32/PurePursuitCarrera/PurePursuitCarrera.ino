@@ -2133,6 +2133,17 @@ PARK_AJ float PARK_S2_TB_FIN         = 48.0f;  // 52/2 sigue tras el tope hasta 
 PARK_AJ float PARK_S2_EXTRA_MAX_MM   = 60.0f;  // tope extra; si patina el ToF no baja y corta tras (tb-48)/0.75 mm
 PARK_AJ float PARK_S_FRENTE_TB_MM     = 80.0f;  // tramo adelante del acomodo sin ToF frontal: corta con el trasero a esto (x cos th)
 PARK_AJ float PARK_S_TOK             = 2.0f;   // |theta| final
+PARK_AJ float PARK_SKIP_TOL_DEG      = 0.0f;   // 0 desactiva el corte de tramos 55+
+PARK_AJ float PARK_SKIP_MIN_MM       = 0.0f;   // 0 desactiva el corte de tramos 55+
+
+// Prediccion del arco al umbral TH sin adelanto por tasa. Radio efectivo conservador.
+bool parkSOmitirTramo(int tramo, float errorDeg) {
+  if (tramo < 5 || PARK_SKIP_TOL_DEG <= 0.0f || PARK_SKIP_MIN_MM <= 0.0f) return false;
+  const float radioMm = 200.0f;
+  const float arcoMm = radioMm * DEG_TO_RAD * max(0.0f, errorDeg - PARK_S_TOK * 0.5f);
+  return errorDeg <= PARK_SKIP_TOL_DEG && arcoMm < PARK_SKIP_MIN_MM;
+}
+
 // 506/508/509: el tramo del acomodo cortaba en 0-1 grados y al frenar (~0.3 s, el volante tarda en volver) seguia
 // girando 2.6/7.2/5.1 grados (rate 29/40/46 grados/s). Corta antes: |th| <= TOK/2 + rate*LAG (solo si th va hacia 0).
 // 12-09: lag efectivo medido 0.15 (968-1045) / 0.22 s (casa), pasada med 3.3 / 9.8 grados -> 0.20 y tope 14.
@@ -2234,8 +2245,10 @@ const int   PARK_R_PWM_LIBRE       = 120;    // mando en lazo cerrado (vMando RE
 // por PARK_R_T0_QUIETO_MS) y avanza lento y parejo a PARK_R_T0_PWM hasta XS (sin PARK_R_T0_LIBRE).
 PARK_AJ bool  PARK_R_T0_PARADO     = true;
 PARK_AJ float PARK_R_T0_V_PARADO   = 8.0f;    // mm/s
-PARK_AJ int   PARK_R_T0_QUIETO_MS  = 150;
+PARK_AJ int   PARK_R_T0_QUIETO_MS  = 150;     // sugerencia para prueba aparte: 60-80 ms
 PARK_AJ int   PARK_R_T0_PWM        = 85;      // mando en lazo (~90 mm/s recto)
+PARK_AJ int   PARK_R_T0_PWM_LEJOS  = 0;       // 0 conserva el PWM fijo del T0 parado
+PARK_AJ float PARK_R_T0_LENTO_MM   = 30.0f;   // distancia al corte para volver al PWM normal
 PARK_AJ bool PARK_R_T0_LIBRE      = true;   // 12-04: tramo 0 (adelante, recto) tambien a PARK_R_PWM_LIBRE con frenado al corte XS (852-903: 135 mm en ~1 s a PARK_G_PWM)
 const int   PARK_R_PWM_LIBRE_T1    = 100;    // 70/1 a tope: 141 mm/s = lo que iba en 605-615 (121-143); a 213 patina con pila llena (618-620)
 const float PARK_LIBRE_DECEL       = 700.0f; // mm/s2 para la zona de frenado; real sin motor: ~820 desde 200, ~1100 desde 90
@@ -2320,6 +2333,13 @@ PARK_AJ float PARK_CT_M2_REL    = -120.0f;  // along - pka del eje trasero cuand
 PARK_AJ float PARK_GT_PASO_MM = 50.0f;
 PARK_AJ float PARK_GT_ANG_DEG = 6.0f;
 float parkGI = 0.0f;        // integral del rumbo (servo): 461 se quedo +2.5 grados con P solo (servo 70 = recto real)
+PARK_AJ int   PARK_UNA_PASADA = 1;                  // experimental: fase 45 -> replay, sin escaneo 42
+PARK_AJ float PARK_UNA_ECO_WIN_MM = 135.0f;          // ventana del eco proyectado respecto a pka
+PARK_AJ float PARK_UNA_BAJADA_MM = 70.0f;            // dos muestras dentro de la ventana
+PARK_AJ float PARK_UNA_BAJADA_FUERTE_MM = 130.0f;   // una muestra, seguida de pared limpia
+PARK_AJ float PARK_UNA_YAW_MAX_DEG = 25.0f;          // para medir el eco
+PARK_AJ float PARK_UNA_ENTREGA_YAW_DEG = 12.0f;      // para iniciar el replay
+PARK_AJ float PARK_UNA_BORDE_MAX_MM = 100.0f;        // recorrido máximo entre bajada y pared limpia
 PARK_AJ float PARK_G_BAJADA_MM = 100.0f;  // madera = lectura <= pared - esto (461: madera 2 en 176 con pared 370; el 160 fijo no la vio)
 PARK_AJ float PARK_G_SUBIDA_MM = 50.0f;   // fin de madera (hueco) = lectura >= pared - esto
 float parkGMediana() {
@@ -3925,6 +3945,7 @@ PARK_AJ float PARK_G_CENTRAR_OFF_MM = 0.0f;    // tF - tB objetivo
 PARK_AJ int   PARK_G_CENTRAR_MIN_MM = 25;      // corta si el ToF del lado al que va baja a esto
 PARK_AJ float PARK_G_CENTRAR_TH_MAX = 5.0f;    // mas chueco no centra (el tramo recto se mete de lado)
 PARK_AJ int   PARK_G_CENTRAR_HOLGURA_MM = 30;  // tF y tB ya con esto: paralelo y dentro basta, no centra (624-632: tB 38-61, tF 86-109, centrar costaba 0.5-0.66 s)
+PARK_AJ float PARK_PAUSA_ADAPT_VMAX_MM_S = 0.0f;  // 0 conserva la pausa fija
 void parkCentrarGuiado(const char *motivo, float th) {
   (void)th;   // el angulo se revisa ya parado, en la fase 62
   if (!PARK_G_CENTRAR) { finalizarPark(motivo); return; }
@@ -4034,6 +4055,7 @@ void silPreParkSeed() {
   SIL_AJ(PARK_UTURN_ARRANQUE_MM); SIL_AJ(PARK_UTURN_ESPERA_MM); SIL_AJ(PARK_UTURN_EXT_OBJ_CM);
   SIL_AJ(PARK_UTURN_ALEJAR_CM); SIL_AJ(PARK_UTURN_ALEJAR_ANG); SIL_AJ(PARK_UTURN_ALEJAR_MAX_MM);
   SIL_AJ(PARK_UTURN_FONDO_ALONG_MIN);  SIL_AJ(PARK_SINU_FORZAR_U); SIL_AJ(PARK_RESCATE_LENTO); SIL_AJ(PARK_UTURN_ENDEREZA); SIL_AJ(PARK_UTURN_ENDEREZA_REST_MM); SIL_AJ(PARK_UTURN_ENDEREZA_REST_TOL); SIL_AJ(PARK_UTURN_ALEJAR_PWM); SIL_AJ(PARK_UTURN_PWM); SIL_AJ(PARK_UTURN_SIN_SETTLE); SIL_AJ(PARK_PEGADO_CICLA); SIL_AJ(PARK_UTURN_TOPE); SIL_AJ(PARK_SCAN_TOPE);
+  SIL_AJ(PARK_UNA_PASADA);
   SIL_AJ(PARK_SCAN_RAPIDO_PWM); SIL_AJ(PARK_SCAN_U_PWM); SIL_AJ(PARK_SCAN_RAPIDO_MM); SIL_AJ(PARK_SINU_GEOMETRIA);
   SIL_AJ(PARK_UTURN_RUTA_ALONG_MM); SIL_AJ(PARK_UTURN_RUTA_ANG_MAX); SIL_AJ(PARK_UTURN_RUTA_PKA_MM); SIL_AJ(PARK_UTURN_ADELANTO_MM); SIL_AJ(PARK_UTURN_ADELANTO_EXT_CM);
 #undef SIL_AJ
@@ -4489,16 +4511,86 @@ static uint8_t parkM2Reint = 0;     // 965: 1 = tras frenar retrocede enderezand
 const float PARK_M2_REINT_REL_MM = 0.0f;    // frente topado antes de esto (rel): el ToF no ha pasado la madera 2, la 42 solo veria la 1
 const float PARK_M2_REINT_MM     = 250.0f;  // tope del retroceso de la fase 47
 // M2 fase 45/44 (de ida, ~300 mm/s): along de la ultima lectura de madera del ToF lateral (la madera 2) para frenar la 42 antes de ella.
-static void parkM2FwdTrack() {
+#if FOX_TOF
+static int parkUnaMuestras = 0;
+#if FOX_ENCODER
+static bool parkUnaFuerte = false;
+static float parkUnaOd = 0.0f;
+
+float parkM2SesgoCm();
+
+static bool parkM2UnaPasada(float r) {
+  const float err = rutaErrCarrilDeg();
+  if (!isfinite(err) || fabsf(err) > PARK_UNA_YAW_MAX_DEG || encVelMmS <= 0.0f) {
+    parkUnaMuestras = 0;
+    return false;
+  }
+  const float yaw = err * DEG_TO_RAD;
+  const float lado = parkParedEsIzquierda ? -1.0f : 1.0f;
+  const float rel = alongSalidaMm() - rutaPka;
+  const float eco = rel + PARK_S_TOF_EJE_MM * cosf(yaw) + lado * (r + 35.2f) * sinf(yaw);
+  const float normal = (r + 35.2f) * cosf(yaw) - 35.2f - lado * PARK_S_TOF_EJE_MM * sinf(yaw);
+  const float pose = (rutaExtTapeteCm() + parkM2SesgoCm()) * 10.0f + PARK_S_TOF_LAT_OFS_MM;
+  // Limita el sesgo de la base: mientras se acerca, una pared vieja y lejana
+  // puede parecer madera. El punto del eco también debe caer cerca de M2.
+  const float base = constrain(parkM2FwdBase, pose - 70.0f, pose + 70.0f);
+  const float caida = base - normal;
+  const float avance = odomMmF - parkUnaOd;
+  if (!isfinite(eco) || !isfinite(base)) return false;
+  if (avance > PARK_UNA_BORDE_MAX_MM) {
+    parkUnaMuestras = 0;
+  }
+  if (parkUnaMuestras > 0 && fabsf(caida) <= PARK_G_SUBIDA_MM) {
+    const bool confirmado = parkUnaFuerte || parkUnaMuestras >= 2;
+    parkUnaMuestras = 0;
+    // La primera lectura fija el origen de tramo 0. Ya se avanzó hasta
+    // pared limpia, así que el replay sólo recorre el resto antes de invertir.
+    if (confirmado && avance > 0.0f && fabsf(err) <= PARK_UNA_ENTREGA_YAW_DEG
+        && !(distF_filtrada > 0 && distF_filtrada <= PARK_UTURN_DF_FORZAR_CM)
+        && normal >= 220.0f && normal <= 400.0f && fabsf(eco) <= PARK_UNA_ECO_WIN_MM + PARK_UNA_BORDE_MAX_MM) {
+      parkPEvf("M2 UNA rel%d avance%d pared%d yaw%.1f", (int)rel, (int)avance, (int)r, err);
+      parkM2ReversaActiva = false;
+      iniciarParkGuiadoEnMadera2();
+      parkROd0 = parkUnaOd;
+      parkPX = avance;
+      parkRSepBase = r;
+      return true;
+    }
+  } else if (fabsf(eco) <= PARK_UNA_ECO_WIN_MM && caida >= PARK_UNA_BAJADA_MM) {
+    if (parkUnaMuestras++ == 0) {
+      parkUnaOd = odomMmF;
+      parkUnaFuerte = false;
+    }
+    parkUnaFuerte = parkUnaFuerte || caida >= PARK_UNA_BAJADA_FUERTE_MM;
+    if (parkUnaMuestras == 1) {
+      parkPEvf("M2 UNA eco%d r%d base%d caida%d yaw%.1f", (int)eco, (int)r, (int)base, (int)caida, err);
+    }
+  } else {
+    parkUnaMuestras = 0;
+  }
+  return false;
+}
+#endif
+#endif
+
+static bool parkM2FwdTrack() {
 #if FOX_TOF && FOX_ENCODER
   const int sd = parkParedEsIzquierda ? 0 : 1;
-  if (PARK_S_TOFT(sd) == parkM2FwdMs) return;
+  if (PARK_S_TOFT(sd) == parkM2FwdMs) return false;
   parkM2FwdMs = PARK_S_TOFT(sd);
   const float r = (float)tofMm[sd];
-  if (r <= 0.0f || r >= 700.0f) return;
+  if (r <= 0.0f || r >= 700.0f) {
+    parkUnaMuestras = 0;
+    return false;
+  }
+#if FOX_ENCODER
+  if (PARK_UNA_PASADA && parkFase == 45 && parkM2Reint == 0 && parkM2FwdBase > 0.0f
+      && millis() - parkM2FwdMs <= 80UL && parkM2UnaPasada(r)) return true;
+#endif
   if (parkM2FwdBase <= 0.0f || r >= parkM2FwdBase - 85.0f) parkM2FwdBase = parkM2FwdBase <= 0.0f ? r : 0.7f * parkM2FwdBase + 0.3f * r;   // pared
   else if (r <= parkM2FwdBase - PARK_G_BAJADA_MM) parkM2FwdAl = alongSalidaMm();
 #endif
+  return false;
 }
 
 static void parkIniciarGeom(float errorCarril, bool acercar) {
@@ -4514,6 +4606,9 @@ static void parkIniciarGeom(float errorCarril, bool acercar) {
   parkRevBase = 0.0f; parkRevDrop = 0; parkRevAnc = false; parkRevEnMadera = false; parkRevModo = true; parkGeomModo = true;
   parkFase = acercar ? 45 : 44; parkFaseMs = millis(); parkOdom0 = odomMm;
   parkM2FwdAl = NAN; parkM2FwdBase = 0.0f;
+#if FOX_TOF
+  parkUnaMuestras = 0;
+#endif
   parkM2Along0 = alongSalidaMm();
   parkM2Reint = 0;
 }
@@ -8815,6 +8910,7 @@ void loop() {
         if (parkRLeg == 0 && PARK_R_T0_RUMBO && parkGSesion && (!PARK_TEST_GUIADO || PARK_TEST_REVERSA)) servoRumboPark(parkRumboRef);
         else escribirServo(srv);
         const float hecho = fabsf(odomMmF - parkROd0);
+        const float v = fabsf(encVelMmS), coast = v * v / (2.0f * PARK_R_XS_COAST_A);
         const bool tbOk = tofMm[2] > 0 && millis() - PARK_S_TOFT(2) <= 80UL;
         // mm que quedan al corte mas cercano; -1 = sin rapido (sin ToF trasero sano)
         float remLibre = -1.0f;
@@ -8835,7 +8931,11 @@ void loop() {
           parkArranquePwm = max(PARK_PL_ARRANQUE_PWM, parkPisoMov);
           const int base = (parkRLeg == 0) ? PARK_G_PWM : ((dir > 0) ? PARK_PL_PWM_FWD : PARK_PL_PWM_REV);
           if (parkRLeg == 0 && parkRSepN >= 2) remLibre = parkRXs - parkPX;   // XS ya calculado; antes de eso va a base
-          const int mando = (parkRLeg == 0) ? (PARK_R_T0_PARADO ? PARK_R_T0_PWM : (PARK_R_T0_LIBRE && remLibre >= 0.0f) ? max(base, PARK_R_PWM_LIBRE) : base)   /* 904: con la zona de frenado gateaba 50 mm a PARK_G_PWM; el corte XS ya descuenta el coast (2700 mm/s2) */
+          const float remCorteT0 = min(parkRXs - parkPX - coast, 260.0f - hecho);
+          const bool rapidoT0 = PARK_R_T0_PWM_LEJOS > PARK_R_T0_PWM && parkRSepN >= 2
+                               && remCorteT0 > PARK_R_T0_LENTO_MM;
+          const int pwmT0 = rapidoT0 ? PARK_R_T0_PWM_LEJOS : PARK_R_T0_PWM;
+          const int mando = (parkRLeg == 0) ? (PARK_R_T0_PARADO ? pwmT0 : (PARK_R_T0_LIBRE && remLibre >= 0.0f) ? max(base, PARK_R_PWM_LIBRE) : base)   /* 904: con la zona de frenado gateaba 50 mm a PARK_G_PWM; el corte XS ya descuenta el coast (2700 mm/s2) */
                                             : parkMandoLibre(base, remLibre, dir, 70 * 16 + parkRLeg);
           setMotor(min(mando + extra, 255));
           parkArranquePwm = 0; parkPisoMov = 0;
@@ -8870,7 +8970,6 @@ void loop() {
             }
           }
         }
-        const float v = fabsf(encVelMmS), coast = v * v / (2.0f * PARK_R_XS_COAST_A);
         const bool tfOk = tofMm[3] > 0 && millis() - PARK_S_TOFT(3) <= 80UL;
         const char *why = nullptr;
         if (parkRLeg == 0 && parkPX + coast >= parkRXs) why = "XS";
@@ -10240,7 +10339,7 @@ void loop() {
 
       // Fase 45: acerca hacia la pared exterior y vuelve al rumbo del carril.
       if (parkFase == 45) {
-        if (parkM2ReversaActiva) parkM2FwdTrack();
+        if (parkM2ReversaActiva && parkM2FwdTrack()) break;
         const float extF45 = parkM2ReversaActiva ? parkM2ExtCm() : rutaExtTapeteCm();
         const float errorCm = extF45 - (parkM2ReversaActiva ? PARK_M2_PARED_OBJ_CM : PARK_PARED_CM);
         const float rumbo = rutaErrCarrilDeg();
@@ -10541,10 +10640,19 @@ void loop() {
         escribirServo(centroServo);
         if (parkCentrarDir == 0) {
           motorCoast();
-          if (millis() - parkFaseMs < (unsigned long)PARK_PL_PAUSA_MS || fabsf(encVelMmS) >= 15.0f) break;   // que pare y el volante llegue al centro
+          const unsigned long ahora = millis(), espera = ahora - parkFaseMs;
+          const float velocidad = fabsf(encVelMmS);
+          if (velocidad >= 15.0f) break;   // guardia de velocidad original
+          if (espera < (unsigned long)PARK_PL_PAUSA_MS) {
+            const bool tofNuevo =
+                (tofMm[2] > 0 && ahora - PARK_S_TOFT(2) < espera && ahora - PARK_S_TOFT(2) <= 80UL) ||
+                (tofMm[3] > 0 && ahora - PARK_S_TOFT(3) < espera && ahora - PARK_S_TOFT(3) <= 80UL);
+            if (!(velocidad < PARK_PAUSA_ADAPT_VMAX_MM_S && tofNuevo)) break;
+            parkPEv("CENTRAR pausa adapt");
+          }
           // Angulo ya parado: si se paso (o no llego) mas de TOK, otro tramo del acomodo.
           const float th62 = -(parkParedEsIzquierda ? 1.0f : -1.0f) * (anguloGyro - parkRumboRef);
-          if (fabsf(th62) > PARK_S_TOK && parkSLeg < 3 + PARK_S_LEGS) {
+          if (fabsf(th62) > PARK_S_TOK && parkSLeg < 3 + PARK_S_LEGS && !parkSOmitirTramo(parkSLeg, fabsf(th62))) {
             char mt[32]; snprintf(mt, sizeof(mt), "CENTRAR th %.1f", th62); parkPEv(mt);
             parkFase = 50 + min(parkSLeg, 9); parkSMov = false; parkSPausa = PARK_PL_PAUSA_MS; parkFaseMs = millis(); parkOdom0 = odomMm;
             break;
@@ -10725,6 +10833,12 @@ void loop() {
         const bool tfOk = tofMm[3] >= 0 &&   /* 0 = status 0 a 0 mm: tocando (000403/000625 la nariz pego con tF -1 -> 0) */ millis() - PARK_S_TOFT(3) <= 80UL;
         const float tb = tbOk ? (float)tofMm[2] : 1e9f, tf = tfOk ? (float)tofMm[3] : 1e9f;
         if (!parkSMov) {
+          if (fabsf(encVelMmS) < 8.0f && parkSOmitirTramo(parkSLeg, fabsf(anguloGyro - parkRumboRef))) {
+            parkPEv("S omite tramo corto");
+            if (parkGSesion) parkCentrarGuiado("SIMPLE alineado", th);
+            else parkCerrarCentrando("SIMPLE alineado", th);
+            break;
+          }
           // parado: elige sentido y volante del tramo, espera al servo y a que el carro pare
           if (parkSLeg == 0)      { parkSDir = -1; parkSSrv = servoHaciaPared; }
           else if (parkSLeg == 1) { parkSDir = -1; parkSSrv = centroServo; }
