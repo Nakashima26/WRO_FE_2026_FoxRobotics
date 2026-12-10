@@ -1301,6 +1301,9 @@ class RouteMode:
         key = (dm.direction, dm.parking, self.park_w, self.shift,
                tuple(sorted(plan_seats.items())), tuple(sorted(plan_unknown)), extra_key, hug,
                bool(plan_unknown) and float(getattr(self, "_tc_max", 0) or 0) < 4.0)   # ROUTE_L1_ISLAND_MM: al llegar a tc 4 replanea sin el castigo
+        if getattr(C, "ROUTE_REPLAN_V2", False):
+            # Mapa completo antes de tc 4: replanear al entrar a V2 con ancla nueva (gemelo ehcut: P0 -0.17/-0.13/-0.28 s, fallas =).
+            key += (float(getattr(self, "_tc_max", 0) or 0) >= 4.0,)
         old = self.key
         if (getattr(C, "ROUTE_SKIP_UNKNOWN_SHRINK", False) and old is not None and self.fixed
                 and self.route is not None and key != old and key[:4] == old[:4] and key[4] == old[4]
