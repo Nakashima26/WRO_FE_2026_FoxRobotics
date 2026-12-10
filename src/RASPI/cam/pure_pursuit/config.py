@@ -1627,6 +1627,9 @@ ROUTE_PROFILE_KAPPA_WIN = 5           # muestras (20 mm c/u, route_planner out_d
 # Cerca de una señal o asiento sin resolver (a menos de esto, mm) la ruta va a la velocidad base:
 # el carro llega a la señal a velocidad base.
 ROUTE_PROFILE_SIGN_MM = 300.0
+ROUTE_SIGN_ARC_CAP = False          # opt-in (V2-3): v <= sqrt(A*d) cerca de señal confirmada (margen que crece con v)
+ROUTE_SIGN_ARC_A_LAT_MM_S2 = 2000.0
+ROUTE_SIGN_ARC_RANGE_MM = 500.0
 ROUTE_PROFILE_K_MM_S_PER_PWM = 3.5    # modelo v = K*(PWM-PWM0) (twin/params.py MotorParams)
 ROUTE_PROFILE_PWM0 = 25.0
 # Perfil v3 (None = igual que antes). MIN_PWM: piso real del perfil; las curvas cerradas

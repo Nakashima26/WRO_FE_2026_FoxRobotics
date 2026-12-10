@@ -2042,6 +2042,12 @@ class RouteMode:
             pxy = np.stack((r.x[j], r.y[j]), axis=1)                       # (m, 2)
             dd = np.hypot(pxy[:, None, 0] - signs[None, :, 0],
                           pxy[:, None, 1] - signs[None, :, 1]).min(axis=1)  # (m,)
+            if l23 and getattr(C, "ROUTE_SIGN_ARC_CAP", False):
+                # Tope de v cerca de senal confirmada: v <= sqrt(A_lat*d). Pasar a d mm de la senal a v
+                # exige el arco de ese radio; a mayor v el margen real necesario crece (orillas e: 110 mm a 427-836 mm/s).
+                r_arc = float(C.ROUTE_SIGN_ARC_RANGE_MM)
+                v_arc = np.sqrt(float(C.ROUTE_SIGN_ARC_A_LAT_MM_S2) * np.maximum(dd, 1.0))
+                v_c = np.where(dd < r_arc, np.minimum(v_c, v_arc), v_c)
             if mn is None:
                 v_c = np.where(dd < sign_mm, v_base, v_c)                  # igual que antes
             else:
