@@ -2873,6 +2873,42 @@ class RouteMode:
             return pairs[0]
         return delta
 
+    def _fix_cam_resid(self, dm, delta_pose: float, cr: dict) -> float | None:
+        """Residuo de las latas vistas antes del arranque contra su asiento único, a lo largo del eje del cajón."""
+        ax, ay = self.axis
+        fr = list(dm._deferred or ())
+        if getattr(self, "_seat_pts_key", None) != dm.parking:
+            self._seat_pts = np.array([section_to_world(sec, h, w) for sec in SECTIONS_CW for seat, (h, w) in SEATS.items()
+                                       if not (sec == dm.parking and seat in PARKING_FORBIDDEN_SEATS)])
+            self._seat_pts_key = dm.parking
+        b0 = float(getattr(C, "LOC_CAM_FWD_BIAS_MM", 0.0)); b1 = float(getattr(C, "LOC_CAM_FWD_BIAS_K", 0.0))
+        res = []
+        for i, (feet, p, vh, *_) in enumerate(fr):
+            if any(abs((fr[j][2] - vh + 180.0) % 360.0 - 180.0) > 3.0 for j in (i - 1, i + 1) if 0 <= j < len(fr)):
+                continue   # cuadro girando: el pie se embarra
+            px, py = p[0] + delta_pose * ax, p[1] + delta_pose * ay
+            fx, fy = math.sin(math.radians(vh)), math.cos(math.radians(vh))
+            for x, y, _c, fwd, _l in feet_world(feet, (px, py), vh):
+                if not 250.0 <= fwd <= 900.0:
+                    continue
+                k = -(b0 + b1 * fwd)   # el pie de cerca sale corto (mismo sesgo que CAMLOC)
+                x, y = x + k * fx, y + k * fy
+                d = np.hypot(self._seat_pts[:, 0] - x, self._seat_pts[:, 1] - y)
+                o = np.argsort(d)
+                if d[o[0]] > 250.0 or (len(o) > 1 and d[o[1]] < d[o[0]] + 150.0):
+                    continue
+                sx, sy = self._seat_pts[o[0]]
+                if abs((sx - x) * ay - (sy - y) * ax) > 80.0:
+                    continue
+                res.append((sx - x) * ax + (sy - y) * ay)
+        if len(res) < int(cr.get("min_n", 8)):
+            return None
+        med = float(np.median(res))
+        iqr = float(np.percentile(res, 75) - np.percentile(res, 25))
+        ok = iqr <= float(cr.get("iqr", 60.0)) and float(cr.get("min", 60.0)) <= abs(med) <= float(cr.get("max", 250.0))
+        print(f"[FIXCAM] n={len(res)} med={med:+.0f} iqr={iqr:.0f} {'aplica' if ok else 'no'}", flush=True)
+        return med if ok else None
+
     def _apply_fix(self, dm, ack, delta: float, forced: bool, park_bias: float = 0.0):
         """Avance resuelto: corre la pose, vota lo guardado y repasa las vistas."""
         # w0 fuera de [PARK_W_MIN, PARK_W_MAX] no existe en el reglamento (corrida 99: 1820 con máx 1696).
@@ -2889,6 +2925,11 @@ class RouteMode:
             # físico. Una azul tardía aún puede corregir la pose con _post_blue.
             delta_pose = delta
         ax, ay = self.axis
+        cr = getattr(C, "ROUTE_FIX_CAM_RESID", None)
+        if cr and len(self._line_d) < 3:
+            corr = self._fix_cam_resid(dm, delta_pose, cr)
+            if corr is not None:
+                delta_pose += corr
         dx, dy = delta_pose * ax, delta_pose * ay
         mass = self.fix.estimate(float(getattr(C, "ROUTE_FIX_WIN_MM", 20.0)))[1]
         self.shift = float(delta_pose)

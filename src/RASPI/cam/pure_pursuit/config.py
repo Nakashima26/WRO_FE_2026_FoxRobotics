@@ -1457,6 +1457,7 @@ ROUTE_LATE_CONF_PRE_SEEN = True  # la señal del cajón vista antes del arranque
 ROUTE_FIX_UNIQUE_PREFIX_SEAT = False  # CCW: ancla la pose con una señal estable y un único asiento posible
 ROUTE_FIX_SEAT_PICK_LOGP = 3.0  # 2 asientos posibles: elige el que la masa ToF prefiere por >= esto (log); None = ninguno
 ROUTE_FIX_CAM_SEAT_MARGIN = None  # reales 662/663: movió el cajón de la orilla 1000 a 1685 (-178 -> +685) y chocó en tc=1 las dos; era 8.0. al fijar: si cámara (latas en asientos legales)+ToF prefieren otro δ por >= esto (log) y >100 mm, manda; None = no
+ROUTE_FIX_CAM_RESID = None  # opt-in dict {"min_n":8,"iqr":60,"min":60,"max":250}: al fijar sin cinta (<3 votos), corre la POSE por la mediana del residuo a lo largo del eje de los pies vistos (250-900 mm) contra su asiento único (gemelo acomodo 8: S/X1R vista ~150 mm corrida, ToF masa 0.52 mal)
 ROUTE_FIX_SEAT_ODO_OVER_MM = 0.0  # asiento único: tolera que la odometría de la salida se pase hasta esto (orillas360: 355)
 ROUTE_FIX_BLUE_RANGE_MARGIN_MM = None  # margen propio del voto azul (None = el de la naranja); orillas363: la odometría se pasó ~430
 ROUTE_PREFIX_STOP_CM = 40.0
