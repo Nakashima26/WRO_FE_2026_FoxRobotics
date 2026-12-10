@@ -1424,6 +1424,11 @@ ROUTE_VIEW_MAX_MM = 550.0
 ROUTE_W_VISIBLE = 60.0
 ROUTE_W_UNKNOWN_NEAR = 1.5
 ROUTE_L1_ISLAND_MM = 350.0   # vuelta 1 (asientos sin ver): castigo blando en las rectas a menos de esto de la isla (eje); 0 = apagado
+ROUTE_L1_GAP = False          # vuelta 1 (1<=tc<4, asientos sin ver) sin DP: centro del carril + punto medio señal-pared (RR.plan_gap); no cabe -> DP
+ROUTE_L1_GAP_APEX_MM = 250.0  # ROUTE_L1_GAP: d (a la isla) del ápice de cada esquina
+ROUTE_L1_GAP_RAMP_R_MM = 400.0  # ROUTE_L1_GAP: radio de las rampas de regreso al centro del carril
+ROUTE_L1_GAP2 = False         # vuelta 1: con señal a la vista, el ESP (modo Q) va al punto medio cara-pared medido desde el carro (pie crudo + ToF)
+ROUTE_L1_GAP2_RANGE_MM = 1000.0  # ROUTE_L1_GAP2: alcance (adelante del eje trasero) de la señal que manda
 ROUTE_L1_W_ISLAND = 20.0
 ROUTE_SUAVIZA_MM = 110.0       # gemelo 12-10 (con PP 340): 0/66 1/66 0/18 y 0/66 2/66 vs C 0 1 0 · 0 3, 3v −0.07..−0.35 s. >0: la ruta de la DP se abre a la de curvatura mínima con esta holgura (110); mapa completo
 ROUTE_SUAVIZA_FIJA = False     # holgura exigida al suavizar fija desde la DP (sin trinquete)
