@@ -54,6 +54,7 @@ from .centerline import (
 )
 from .surprise import SurpriseInterpreter, small_object_ok
 from .digital_map import DigitalMap
+from . import demo as _demo
 from .salida_cajon import SalidaCajon
 from .corner_lines import OrangeLineTracker, TurnDirectionTracker, is_interior_pass
 from .controller import PurePursuitController
@@ -345,6 +346,7 @@ class PPRuntime:
         # Corrección de color por el piso (otra iluminación), ver color_corr.py
         self.color_corr = FloorColorCorrector()
         self.digital = DigitalMap()
+        _demo.seed_map(self.digital)
         self._map_est = None
         # Updates del mapa en espera del sentido (ver _update_digital).
         self._dmap_pending: list = []
@@ -606,6 +608,9 @@ class PPRuntime:
         if getattr(self, "_rmode", None) is None:
             from .route_mode import RouteMode
             self._rmode = RouteMode()
+            _lay = _demo.layout()
+            if _lay:
+                self._rmode.empty = _demo.empty_seats(_lay)
         # Frame de perspectiva sin anotar (antes de Vision.process_frame) para SEAT_ROI_LOG
         self._rmode.frame = frame
         self._rmode.color_ranges = getattr(self.vision, "color_ranges", None)
@@ -1768,6 +1773,7 @@ class PPRuntime:
         # Mapa digital limpio en GO: lo votado desarmado (carro en la mano,
         # otra pose) no vale, y el ancla del odómetro es el primer ACK armado.
         self.digital = DigitalMap()
+        _demo.seed_map(self.digital)
         self._map_est = None
         self._rmode = None
         self._dmap_pending = []
@@ -1779,6 +1785,8 @@ class PPRuntime:
                       need_dig_map: bool = True, oracle=None) -> FrameResult:
         # oracle: OracleFrame del gemelo (TWIN_ORACULO) en lugar de imagen; ver twin/oracle.py
         self._oracle = oracle
+        if C.DEMO_LAYOUT and frame is not None:
+            frame = np.zeros_like(frame)   # modo demo: la cámara no ve nada (ni latas, ni cintas, ni rosa)
         # FPS contador
         self._fps_count += 1
         if now - self._last_fps_time >= 1.0:
@@ -3052,6 +3060,11 @@ def main():
         if "BAUDRATE" in data and not any(a.startswith("--baudrate") for a in sys.argv):
             args.baudrate = data["BAUDRATE"]
         print(f"[carrera] {sum(not k.startswith('_') for k in data)} valores de carrera.json", flush=True)
+
+    # Modo demo (~/wro_demo): acomodo conocido y cámara ignorada, encima de carrera.json.
+    _spec = _demo.load_from_file()
+    if _spec:
+        print(f"[DEMO] acomodo {_spec}: cámara ignorada, mapa precargado", flush=True)
 
     # Calibración de la sede (~/wro_calib.json, la escribe el dashboard) encima de carrera.json.
     try:
