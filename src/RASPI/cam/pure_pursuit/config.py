@@ -2014,6 +2014,10 @@ WARMUP_FRAMES  = 40      # frames descartados para estabilizar exposición
 # LED apagado, se cancela un botón pendiente y se repite el chequeo. Ya ARMADO no se
 # toca nada (reabrir a media ronda queda pendiente).
 CAM_CHECK_ENABLED   = True
+# Modo demo (demo.py): acomodo conocido "W/T1:R,N/X2:G,..." (marco del mapa, cajón en W) y cámara ignorada.
+# None = carrera normal. En la Pi se enciende con DEMO_FILE (primera línea = acomodo).
+DEMO_LAYOUT = None
+DEMO_FILE = "~/wro_demo"
 CAM_CHECK_FRAMES    = 15     # frames nuevos con imagen real para aprobar
 CAM_CHECK_TIMEOUT_S = 3.0    # tiempo máximo por intento
 CAM_CHECK_P99_MIN   = 60     # percentil 99 de luminancia por debajo = frame negro
